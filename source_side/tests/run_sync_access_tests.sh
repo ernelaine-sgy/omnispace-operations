@@ -22,6 +22,16 @@ for org in kpop progear; do
   out="$($P -d "$org" -t -A -v is_kpop=$is_kpop -f "$HERE/test_sync_access.sql")"
   echo "$out"
   echo "$out" | grep -q '^SYNC_ACCESS_RESULT [0-9]*/0$' || fail=1
+  # self-test: with the operational rows removed, the fixture checks must fail (an empty dataset
+  # must never let the "sync user sees 0 rows" checks pass silently)
+  if [ "$org" = kpop ]; then empty="truncate public.orders cascade"; else empty="truncate public.sales cascade"; fi
+  $P -d "$org" -c "delete from auth.users where id::text like '0a5c5e11-5f1c-4d0e-9b7a-%'" -c "$empty"
+  out2="$($P -d "$org" -t -A -v is_kpop=$is_kpop -f "$HERE/test_sync_access.sql")"
+  if echo "$out2" | grep -q '^FAIL  fixture: .* has rows (owner)'; then
+    echo "PASS  empty fixture is detected ($org)"
+  else
+    echo "FAIL  empty fixture was NOT detected ($org)"; fail=1
+  fi
 done
 echo "== 030 refuses to run without the adapter"
 $P -d postgres -c "drop database if exists sync_noadapter" -c "create database sync_noadapter"

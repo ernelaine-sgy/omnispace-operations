@@ -9,7 +9,9 @@ Order of installation, in the organization's SQL editor:
 3. `030_omnispace_sync_access.sql`: this folder (the gateway in schema `omnispace_sync`; the header lists the
    follow-up steps: create the sync user, add it to the allow-list, expose `omnispace_sync`).
 
-`030` is the same for every organization. Undo: `drop schema omnispace_sync cascade;` and un-expose the schema.
+`030` is the same for every organization. It controls access to the adapter only: the sync user can still read
+whatever the organization's own policies give every signed-in user (for ProSportsGear, nine public catalog tables).
+ Undo: `drop schema omnispace_sync cascade;` and un-expose the schema.
 
 Tests (local Postgres, never a real project):
 - `tests/run_sync_access_tests.sh <socket_dir> <port>`: builds both stores from a copy of the baseline and runs the checks.

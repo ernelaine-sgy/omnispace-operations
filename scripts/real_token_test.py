@@ -39,7 +39,7 @@ BCRYPT_RE = re.compile(r"^\$2a\$[0-9]{2}\$[./A-Za-z0-9]{53}$")
 
 def valid_domain(domain):
     d = (domain or "").strip().lower()
-    if not DOMAIN_RE.match(d):
+    if not DOMAIN_RE.fullmatch(d):
         sys.exit(f"REFUSED: '{domain}' is not a plain host name (letters, digits, hyphens and dots only, e.g. "
                  f"{DEFAULT_DOMAIN}). Nothing was written.")
     return d
@@ -47,9 +47,9 @@ def valid_domain(domain):
 
 def validate_state(st):
     """The state file is on disk and could be edited; check it before any of it reaches SQL."""
-    if not isinstance(st, dict) or not RUN_RE.match(str(st.get("run", ""))):
+    if not isinstance(st, dict) or not RUN_RE.fullmatch(str(st.get("run", ""))):
         sys.exit("REFUSED: the saved run id is not 8 lowercase hex characters. Delete .omnispace-rt/ and run 'prepare' again.")
-    if not DOMAIN_RE.match(str(st.get("domain", ""))):
+    if not DOMAIN_RE.fullmatch(str(st.get("domain", ""))):
         sys.exit("REFUSED: the saved e-mail domain is not a plain host name. Delete .omnispace-rt/ and run 'prepare' again.")
     return st
 KINDS = ("pending", "exec", "admin")
@@ -197,7 +197,7 @@ def cmd_prepare(args):
           "prepared_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
     # Supabase Auth writes $2a$ bcrypt hashes; $2b$ is the same algorithm, so emit the form Auth itself produces.
     pw_hash = bcrypt.hashpw(st["password"].encode(), bcrypt.gensalt(rounds=10)).decode().replace("$2b$", "$2a$", 1)
-    if not BCRYPT_RE.match(pw_hash):
+    if not BCRYPT_RE.fullmatch(pw_hash):
         sys.exit("Unexpected bcrypt hash format; nothing was written.")
     validate_state(st)
     with open(STATE_FILE, "w") as f:

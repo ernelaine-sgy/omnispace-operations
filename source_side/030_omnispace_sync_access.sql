@@ -22,6 +22,14 @@
 --   * It does not grant anything to anon. Calls without a signed-in user fail.
 --   * It does not change any of the organization's own tables, policies or roles.
 --   * The organization's secret / service_role key is never needed.
+--   * It does not make the sync user see LESS than other signed-in users. The sync user is an
+--     ordinary authenticated user, so it can still read, through the organization's own public
+--     API, whatever the organization's existing policies already give to every signed-in user
+--     (or to anon). Example: ProSportsGear's policies let anon and authenticated read nine
+--     catalog tables (products, product_variants, brands, departments, activities,
+--     activity_classifications, activity_classification_map, product_activities,
+--     product_audiences). That is pre-existing public data, not opened by this script.
+--     The gateway controls access to the ADAPTER only.
 --
 -- After running it:
 --   a. Create the sync user in Authentication > Users (email + strong password,

@@ -1,10 +1,17 @@
-# 030_omnispace_sync_access.sql local evidence
-# run: 2026-12-12T22:08:45Z  postgres: 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
-# 030 sha256: c66d05afe6deef6ed1d0d5bc485b81a8efb9c5db39b9b7da872ea90e0d994ad7
+# Source-side gateway + central regression evidence
+# run: 2026-12-12T22:31:46Z  postgres: 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+# 030 sha256: 816bbb95b07975e5087c34c26ee5d370d2ec7800fe1dd426365b20b012837834
+# baseline manifest: all entries OK
 
+## source_side/tests/run_sync_access_tests.sh
 == kpop: baseline build and adapter tests
 96 of 96 checks passed
 == kpop: apply 030 twice
+PASS  fixture: KPOP orders has rows (owner)
+PASS  fixture: KPOP order_items has rows (owner)
+PASS  fixture: KPOP customers has rows (owner)
+PASS  fixture: KPOP products has rows (owner)
+PASS  fixture: KPOP inventory has rows (owner)
 PASS  anon cannot execute get_page
 PASS  anon cannot execute meta
 PASS  anon has no usage on omnispace_sync
@@ -29,6 +36,8 @@ PASS  sync: cannot add a user to the allow-list
 PASS  sync: KPOP orders not readable directly (0 rows under store RLS)
 PASS  sync: KPOP order_items not readable directly
 PASS  sync: KPOP customers not readable directly
+PASS  sync: KPOP products not readable directly
+PASS  sync: KPOP inventory not readable directly
 PASS  sync: KPOP create_order refused (no write path)
 PASS  other user: get_page denied
 PASS  other user: meta denied
@@ -41,10 +50,16 @@ PASS  old sync user works while listed
 PASS  old sync user denied once removed from the list
 PASS  deleting the auth user removes its allow-list row
 PASS  main sync user still listed
-SYNC_ACCESS_RESULT 36/0
+SYNC_ACCESS_RESULT 43/0
+PASS  empty fixture is detected (kpop)
 == progear: baseline build and adapter tests
 92 of 92 checks passed
 == progear: apply 030 twice
+PASS  fixture: ProGear sales has rows (owner)
+PASS  fixture: ProGear sale_items has rows (owner)
+PASS  fixture: ProGear customers has rows (owner)
+PASS  fixture: ProGear returns has rows (owner)
+PASS  fixture: ProGear products has rows (owner)
 PASS  anon cannot execute get_page
 PASS  anon cannot execute meta
 PASS  anon has no usage on omnispace_sync
@@ -70,6 +85,7 @@ PASS  sync: ProGear sales not readable directly (0 rows under store RLS)
 PASS  sync: ProGear sale_items not readable directly
 PASS  sync: ProGear customers not readable directly
 PASS  sync: ProGear returns not readable directly
+PASS  sync: ProGear public catalog IS readable directly (pre-existing public policy)
 PASS  other user: get_page denied
 PASS  other user: meta denied
 PASS  no sub claim: get_page denied
@@ -77,16 +93,18 @@ PASS  no claims at all: meta denied
 PASS  forged sub that is not an auth user: denied
 PASS  anon: get_page denied
 PASS  anon: meta denied
+PASS  anon sees exactly the same nine ProGear catalog tables as the sync user (no more for sync)
 PASS  old sync user works while listed
 PASS  old sync user denied once removed from the list
 PASS  deleting the auth user removes its allow-list row
 PASS  main sync user still listed
-SYNC_ACCESS_RESULT 36/0
+SYNC_ACCESS_RESULT 43/0
+PASS  empty fixture is detected (progear)
 == 030 refuses to run without the adapter
 PASS  030 refuses to run without the adapter
 ALL_SYNC_ACCESS_TESTS_PASSED
 
-# mutation check
+## source_side/tests/mutation_check_sync_access.sh
 KILLED    gate skipped in get_page
 KILLED    gate skipped in meta
 KILLED    null user allowed
@@ -99,3 +117,17 @@ KILLED    limit ignored
 KILLED    wrapper not security definer search_path pinned
 KILLED    adapter grants opened to authenticated
 MUTATION_RESULT killed=11 survived=0
+
+## scripts/test_real_token_validation.py
+PASS  valid state accepted
+PASS  run id with trailing newline refused
+PASS  domain with trailing newline refused
+PASS  run id with extra text refused
+PASS  SQL in saved domain refused
+PASS  SQL in --email-domain refused
+PASS  plain --email-domain accepted
+PASS  bcrypt hash with trailing newline rejected
+PASS  well-formed bcrypt hash accepted
+VALIDATION_RESULT 9/0
+
+# baseline manifest after all runs: all entries OK
