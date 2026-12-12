@@ -1,102 +1,64 @@
-# OmniSpace architecture
+# OmniSpace backend architecture (as built)
 
-## How it fits together
+This describes what is actually in the central Supabase project (`icoygxjegprsfnilrolq`), not the schema names
+suggested in the original master prompt. The project owner approved keeping these schemas on 2026-12-13.
 
-- **Next.js (App Router)** on Vercel. Every push to `main` deploys.
-- **Supabase** holds the data and handles sign-in.
-- The browser talks to Supabase directly with the public URL and publishable key.
-  **Row Level Security (RLS)** in the database decides what each user may read, so the
-  app never needs a secret key.
+## Schemas
 
-## Folder map
+| Schema | Purpose | Reached by the browser? | Prompt's equivalent |
+|---|---|---|---|
+| `public` | **Kept empty on purpose.** Supabase exposes it to the Data API by default, so anything put there is one grant away from the internet. | No objects | (`public`) |
+| `api` | The only schema meant for the Data API: `security_invoker` views and `SECURITY DEFINER` RPCs. RLS on the underlying tables still applies. | Yes, signed-in users only | part of `public` |
+| `app` | Users and platform settings: `profiles` (role, active flag, preferences), `system_settings` (validated allow-list) | Only through `api` | part of `control` |
+| `org` | Organization registry, source systems, connection configuration (Vault secret *reference* only), capability snapshots, connection checks | Only through `api` | part of `control` |
+| `integration` | Synchronization: batches, checkpoints (composite cursor), sync log, quarantine. Staging tables will also live here once their grain is approved. | Only through `api` | `staging` + sync parts of `control` |
+| `core` | Conformed dimensions and facts (galaxy schema). **Empty until fact grain is approved (D1, D2, D10).** | Only through `api` | `warehouse` |
+| `reporting` | Aggregates and marts for dashboards. Empty until `core` exists. | Only through `api` | `warehouse` (marts) |
+| `audit` | Append-only audit log. UPDATE, DELETE and TRUNCATE are blocked by privileges and by triggers. | Only through `api` | `audit` |
 
-| Path | What it is |
-|---|---|
-| `app/login/` | Sign-in page |
-| `app/(app)/` | Every page that needs a signed-in user. `layout.js` adds the sidebar and the sign-in guard |
-| `app/(app)/<route>/page.js` | One page each: dashboard, sales, inventory, returns, expenses |
-| `app/api/health/` | Health check, returns `{"ok":true}` when Supabase is reachable |
-| `components/` | Shared UI: `AppShell`, `PageHeader`, `ComingSoon`, `Dashboard`, `LoginForm` |
-| `lib/config.js` | App name, organizations, sidebar navigation. **Start here when adjusting** |
-| `lib/auth.js` | `AuthProvider` and `useAuth()` (session, user, org, role, signOut) |
-| `lib/supabase.js` | The single browser Supabase client |
-| `lib/data.js` | `orgDb()`, `fetchAll()` and `loadDashboardData()` |
-| `lib/summary.js` | Pure functions that turn raw rows into dashboard numbers |
-| `lib/format.js` | Peso, percent and date formatting |
-| `app/globals.css` | All styles (light and dark mode) |
+Why not the prompt's names: the prompt allows a better arrangement when justified. Here the reasons are security
+(`public` stays empty and only `api` is exposed) and clearer ownership (users vs organizations vs sync).
 
-## Data model
+## Roles
 
-Each organization (`psg`, `kph`, `zpu`) has its own API schema: `api_psg`, `api_kph`, `api_zpu`.
-Each contains the same eight views (contract `v1`):
+| Role | What it is | Can do |
+|---|---|---|
+| `anon` | Not signed in | Nothing at all: no usage on `api`, no table grants, no function execute |
+| `authenticated` + inactive profile | Signed up, not yet approved | Sees only its own profile |
+| `authenticated` + active Executive | Approved user | Reads organizations, connections (no endpoint/secret columns), source systems, batch status, checkpoint freshness, audit log, user list; changes own preferences |
+| `authenticated` + active Super Admin | Approved administrator | Everything an Executive can, plus the sync log and quarantine; admin RPCs (activate/deactivate users, change roles, change settings, review quarantine) **only with an MFA (aal2) session** |
+| `omnispace_worker` | ETL worker. **NOLOGIN** until decision D3 (transport) | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
+| Database owner | Migrations and owner-only procedures | `app.bootstrap_super_admin`, real-token test setup/teardown |
 
-`contract_info`, `control_totals`, `expenses`, `inventory_snapshots`, `order_lines`,
-`products`, `returns`, `targets`.
+Role authority lives in `app.profiles`, never in JWT claims or user metadata. Deactivation takes effect on the next request.
 
-Money is PHP. Dates in `control_totals` are Asia/Manila business dates. Only completed
-orders count toward net sales.
+## Data flow (target; only the left part exists)
 
-## Who can see what
-
-A user's `app_metadata` decides it. Set it in Supabase (Authentication, Users) or with SQL:
-
-```sql
-update auth.users
-set raw_app_meta_data = raw_app_meta_data || '{"org":"psg","role":"omnispace_sync"}'
-where email = 'someone@example.com';
+```
+source DB --(approved adapter, contract v1.3)--> [D3: transport undecided] --> worker
+   worker --> integration.sync_batch / sync_log / quarantine_record / sync_checkpoint     (built, Milestone 3)
+   worker --> integration staging tables                                                 (not built: grain open)
+   worker --> core dimensions + facts --> reporting marts --> api views --> Next.js       (not built: Milestone 4-5)
 ```
 
-- `org`: which organization's data they can read (`psg`, `kph` or `zpu`).
-- `role`: `omnispace_sync` is read-only. `org_admin` can also write to the underlying tables.
+## Synchronization model (Milestone 3)
 
-Changes to `app_metadata` take effect after the user signs out and back in.
+- **Batch** = one run of one contract entity (`order_lines`, `returns`, `products`, `inventory_snapshots`, `expenses`,
+  `targets`, `control_totals`) for one source system, with the contract request window `updated_since`, `after_key`
+  and a fixed `updated_until` boundary. Lifecycle `queued -> running -> succeeded | partial | failed`, or `-> cancelled`.
+  Finished batches are immutable. At most one queued or running batch per source system and entity.
+  An `idempotency_key` makes batch creation safe to repeat.
+- **Checkpoint** = last composite cursor `(updated_at, key)` per source system and entity. It moves only through
+  `integration.advance_checkpoint`, never backwards, comparing keys byte-wise (`collate "C"`) exactly as the adapters order pages.
+- **Sync log** = append-only operational detail; top-level secret-looking keys are rejected.
+- **Quarantine** = rejected records kept with payload and reasons; cannot be edited or deleted. Super Admins review
+  them (discard/resolve with a note, request or cancel replay); the worker marks them replayed only via a replay batch.
 
-## Adding a page
+## Not built yet, and why
 
-1. Create `app/(app)/reports/page.js`:
-
-   ```js
-   import Reports from "../../../components/Reports";
-   export const metadata = { title: "Reports" };
-   export default function ReportsPage() { return <Reports />; }
-   ```
-
-2. Add it to `NAV` in `lib/config.js`.
-3. In the component, load data with the helpers:
-
-   ```js
-   "use client";
-   import { useAuth } from "../lib/auth";
-   import { getSupabase } from "../lib/supabase";
-   import { orgDb, fetchAll } from "../lib/data";
-
-   const { org } = useAuth();
-   const rows = await fetchAll(() =>
-     orgDb(getSupabase(), org).from("expenses").select("*").order("source_expense_id")
-   );
-   ```
-
-   Always add a stable `.order()` when using `fetchAll`.
-
-## Adding an organization
-
-1. Add it to `ORGS` in `lib/config.js`.
-2. Create its `api_<code>` schema in Supabase with the same eight views, expose the schema
-   in the API settings, and add RLS policies matching the existing organizations.
-3. Create or update users with `app_metadata.org` set to the new code.
-
-## Environment variables (Vercel and `.env.local`)
-
-| Name | Purpose |
+| Item | Blocked by |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public key, safe in the browser |
-
-Never put a service role key or database password in a `NEXT_PUBLIC_` variable.
-
-## Ideas for next steps
-
-- Fill in the Sales, Inventory, Returns and Expenses pages (they are stubs).
-- Move heavy calculations into SQL views if pages get slow.
-- Add an all-organizations overview for admin users.
-- Add tests for `lib/summary.js`.
+| Worker login, connection configuration RPCs, triggering a sync, retry/replay/backfill execution | D3 (transport), D4 (runtime) |
+| Staging tables, warehouse dimensions and facts, exchange rates | Fact grain (D1, D2, D10), FX source (D11) |
+| Reconciliation | Tolerance (D12) |
+| ZPU anything beyond a pending registry row | Source inspection and code approval (D9) |

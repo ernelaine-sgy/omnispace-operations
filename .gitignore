@@ -7,3 +7,6 @@ __pycache__/
 .venv/
 supabase/.temp/
 supabase/.branches/
+
+# real-token test local state (temporary password; deleted by teardown)
+.omnispace-rt/

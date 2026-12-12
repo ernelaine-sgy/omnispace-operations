@@ -1,0 +1,24 @@
+# Local clean install, 2026-12-12T17:11:11Z, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+M1 foundation checks passed: 63 (each printed as its own PASS line; any FAIL aborts the run)
+apply 20261212000001_schemas.sql
+apply 20261212000002_privilege_baseline.sql
+apply 20261212000003_app_settings.sql
+apply 20261212000004_audit_log.sql
+apply 20261212000005_org_registry.sql
+apply 20261212000006_seed_reference.sql
+apply 20261212000007_rls_default_deny.sql
+apply 20261212000008_settings_mfa_flag.sql
+apply 20261212000009_profiles.sql
+apply 20261212000010_authz_helpers.sql
+apply 20261212000011_rls_policies.sql
+apply 20261212000012_api_surface.sql
+apply 20261212000013_bootstrap_super_admin.sql
+apply 20261212000014_zpu_pending_record.sql
+apply 20261212000015_source_system_registry.sql
+apply 20261212000016_sync_batches_and_logs.sql
+apply 20261212000017_sync_checkpoints.sql
+apply 20261212000018_quarantine.sql
+apply 20261212000019_m3_access_and_api.sql
+psql:supabase/tests/m2_auth.sql:152: NOTICE:  PASS  M2 acceptance checks: 72 passed, 0 failed
+psql:supabase/tests/m3_sync.sql:273: NOTICE:  PASS  M3 acceptance checks: 84 passed, 0 failed
+ALL MILESTONE 1, 2 AND 3 CHECKS PASSED

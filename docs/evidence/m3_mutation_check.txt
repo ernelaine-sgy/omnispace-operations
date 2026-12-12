@@ -1,0 +1,12 @@
+CAUGHT: finished batches become editable (guard trigger dropped)  ->  failed: a batch whose source system belongs to another organization is rejected | a batch cannot be inserted already running | queued cannot
+CAUGHT: sync log readable by every active user  ->  failed: Executive sees no operational log lines
+CAUGHT: worker may write checkpoints directly  ->  failed: worker cannot write a checkpoint directly | advance_checkpoint records the first cursor | checkpoint holds the batch's composite cur
+CAUGHT: overlapping batches allowed (one-active index dropped)  ->  failed: a second active batch for the same source and entity is rejected
+CAUGHT: secret-looking log keys allowed  ->  failed: a log line carrying a secret-looking key is rejected
+CAUGHT: quarantined records deletable  ->  failed: quarantined records cannot be deleted
+CAUGHT: pending-org guard removed from capability snapshots  ->  failed: the worker cannot record capabilities for the pending ZPU record
+CAUGHT: checkpoint may move backwards  ->  failed: a cursor behind the checkpoint is refused, using byte-wise key order like the adapters
+CAUGHT: quarantine evidence editable (payload/reasons no longer compared)  ->  failed: the stored record and reasons can never be edited
+CAUGHT: quarantine review without admin gate  ->  failed: Executive cannot review quarantine | Super Admin needs MFA to review quarantine | Super Admin with MFA requests a replay; reviewer i
+
+mutations caught: 10 / 10
