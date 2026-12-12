@@ -19,9 +19,11 @@ jobs:
         run: |
           pip install jsonschema
           python3 -I baseline/approved_baseline/contract_v1.3/test_contract_v1_3.py | tail -1
-      - name: Clean install + Milestone 1 tests
+      - name: Clean install + Milestone 1 and 2 tests
         run: bash scripts/run_local_tests.sh
       - name: A broken migration must fail the run
         run: bash scripts/prove_failfast.sh
+      - name: Deliberate security breaks must be caught
+        run: bash scripts/mutation_check_m2.sh
 # NOTE: this workflow has not been run on GitHub yet. It was written alongside tests that pass on PostgreSQL 16;
 # CI uses PostgreSQL 17 (matching the Supabase projects), so the first run is a real compatibility check.

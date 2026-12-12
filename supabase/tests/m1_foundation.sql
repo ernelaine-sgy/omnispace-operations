@@ -33,10 +33,21 @@ select pg_temp.ok((select count(*) = 0 from pg_class c join pg_namespace n on n.
                     where c.relkind in ('r','p') and n.nspname in ('app','org','integration','core','reporting','audit') and not c.relrowsecurity), 'every table in owned schemas has RLS enabled');
 
 \echo == 2. Default deny: anon and authenticated
-select pg_temp.denied(format('select 1 from %s limit 1', t), r, format('%s cannot read %s', r, t))
+select pg_temp.denied(format('select 1 from %s limit 1', t), 'anon', format('anon cannot read %s', t))
 from (select format('%I.%I', n.nspname, c.relname) as t from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where c.relkind in ('r','p') and n.nspname in ('app','org','audit') ) tbl
-cross join (values ('anon'),('authenticated')) roles(r);
+      where c.relkind in ('r','p') and n.nspname in ('app','org','audit')) tbl;
+create or replace function pg_temp.rows_as_signed_out(t text) returns void language plpgsql as $$
+declare n bigint;
+begin
+  set local role authenticated;
+  execute format('select count(*) from %s', t) into n;
+  reset role;
+  if n = 0 then raise notice 'PASS  signed-in user with no profile sees 0 rows of %', t;
+  else raise exception 'FAIL  signed-in user with no profile sees % rows of %', n, t; end if;
+end $$;
+select pg_temp.rows_as_signed_out(format('%I.%I', n.nspname, c.relname))
+from pg_class c join pg_namespace n on n.oid=c.relnamespace
+where c.relkind in ('r','p') and n.nspname in ('app','org','audit');
 select pg_temp.denied('select audit.write_event(''x'')', 'anon',          'anon cannot call audit.write_event');
 select pg_temp.denied('select audit.write_event(''x'')', 'authenticated', 'authenticated cannot call audit.write_event');
 select pg_temp.denied('select app.validate_setting(''workspace_name'',''"a"'')', 'authenticated', 'authenticated cannot call app.validate_setting');
@@ -71,13 +82,19 @@ select pg_temp.rejects($$insert into org.organization(org_code, org_name) values
 select pg_temp.rejects($$update org.org_connection set is_enabled = true where org_key = 1$$, 'org_connection_enable_requires_config', 'a connection cannot be enabled before it is configured');
 select pg_temp.rejects($$update org.org_connection set schedule_minutes = 4 where org_key = 1$$, 'schedule_minutes_check', 'schedule_minutes below 5 is rejected');
 select pg_temp.rejects($$insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports) values (1,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true}')$$, 'org_capability_supports_check', 'capability snapshot must declare every supports flag');
-select pg_temp.ok((select count(*) = 4 from app.system_settings), 'only the four documented settings are seeded');
+select pg_temp.ok((select array_agg(setting_key order by setting_key) = array['base_currency','default_date_range','require_admin_mfa','sync_interval_minutes','workspace_name'] from app.system_settings), 'seeded settings are the four documented ones plus require_admin_mfa');
 select pg_temp.ok((select count(*) = 0 from app.system_settings where setting_key = 'reconciliation_tolerance_php'), 'no invented reconciliation tolerance (D12)');
 
 \echo == 6. Worker role and function hardening
 select pg_temp.ok((select not rolcanlogin and not rolbypassrls and not rolsuper from pg_roles where rolname='omnispace_worker'), 'worker role is NOLOGIN, not BYPASSRLS, not superuser');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit') and p.prokind='f'
+                    where n.nspname in ('app','org','audit','api') and p.prokind='f'
                       and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit') and (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE'))), 'no function in owned schemas is executable by anon or authenticated');
+                    where n.nspname in ('app','org','audit','api') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
+select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array[
+      'api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.update_my_preferences','api.whoami',
+      'app.has_role','app.is_active']
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('app','org','audit','api') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
+  'authenticated can execute exactly the approved helper and api functions');
