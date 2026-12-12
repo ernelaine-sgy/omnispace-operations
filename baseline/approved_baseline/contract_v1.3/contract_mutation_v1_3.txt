@@ -1,0 +1,6 @@
+### MUTATION: drop_not_tracked_zero_rule
+FAIL  Discount basis not_tracked but a discount amount is sent   <-- expected=['discount_amount'] got=[]
+160 of 161 checks passed, 1 FAILED
+### MUTATION: discount_basis_not_required
+FAIL  Discount basis missing   <-- expected=['discount_basis'] got=[]
+160 of 161 checks passed, 1 FAILED

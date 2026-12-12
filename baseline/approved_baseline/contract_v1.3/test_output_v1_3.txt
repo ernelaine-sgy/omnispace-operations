@@ -1,0 +1,187 @@
+
+== 1. Records
+PASS  ProGear-style line
+PASS  KpopHAVEN-style line (date-only order, null channel)
+PASS  ZPU-style line (JSON item, epoch ms converted)
+PASS  ZPU custom PC build uses the placeholder product
+PASS  Unknown extra field is allowed
+PASS  Tombstone row
+PASS  Money as JSON number
+PASS  Money with 1 decimal place
+PASS  Quantity 0
+PASS  Status outside the standard set
+PASS  Missing unit_cost
+PASS  Missing cost_basis
+PASS  Missing source_order_line_id
+PASS  Timestamp with +08:00 offset
+PASS  Timestamp without milliseconds
+PASS  Impossible date: 30 February in order_ts
+PASS  Impossible date: 29 February in a non-leap year
+PASS  Valid date: 29 February in a leap year
+PASS  Impossible time: hour 24
+PASS  Impossible month 13 in source_updated_at
+PASS  Impossible snapshot_date 30 February
+PASS  Impossible control_date 31 April
+PASS  Impossible target_month 2026-13-01
+PASS  Lower-case currency
+PASS  Email used as customer_ref
+PASS  Phone number used as customer_ref
+PASS  Payload names another organization
+PASS  Discount larger than gross
+PASS  Cost not tracked: null cost with basis not_tracked
+PASS  not_tracked but a cost is sent
+PASS  Null cost but basis says standard
+PASS  Null cost but basis says at_sale
+PASS  A real zero cost with basis standard is valid
+PASS  Cost as empty string
+PASS  Cost basis outside the set
+PASS  Product with cost not tracked
+PASS  Product null cost with basis standard
+PASS  Inventory snapshot with cost not tracked
+PASS  Discount basis not_tracked with discount 0.00
+PASS  Discount basis not_tracked but a discount amount is sent
+PASS  Discount basis tracked with a real discount
+PASS  Discount basis tracked with zero discount (verified zero)
+PASS  Discount basis missing
+PASS  Discount basis outside the set
+PASS  Discount basis null
+PASS  Deleted-product line marked deleted_or_unknown
+PASS  product_identity outside the set
+PASS  Return line
+PASS  Return line without its own line ID (v1.0 shape)
+PASS  Product with no SKU and no brand (KpopHAVEN shape)
+PASS  Inventory snapshot, negative on hand is allowed
+PASS  Control total
+PASS  Target for a month that is not the 1st
+PASS  Meta, exclusive prices, no rate needed
+PASS  Meta, org with no returns, tax not tracked
+PASS  Meta, inclusive prices with a rate
+PASS  Meta, inclusive prices WITHOUT a rate
+PASS  Meta, rate written as a percentage
+PASS  Meta with a timezone other than Manila
+
+== 2. Envelope validates every record against its entity schema
+PASS  Valid order line inside a valid envelope
+PASS  Invalid order line inside a valid envelope is rejected
+PASS  Garbage object inside a valid envelope is rejected
+PASS  Wrong entity record (return line) inside order_lines is rejected
+PASS  Order line inside a returns envelope is rejected
+PASS  Valid return line inside a returns envelope
+PASS  One bad record among good ones is rejected
+PASS  Unknown entity name is rejected
+PASS  Valid empty response
+
+== 3. Unsupported entity
+PASS  Organization without returns: empty response is valid
+PASS  Organization without returns: a returned record is an error
+PASS  Organization with returns: a returned record is fine
+
+== 4. Order-level discount allocation
+PASS  100.00 over 3 equal lines -> 33.34, 33.33, 33.33 (sums to 100.00)
+PASS  Proportional split 40.00 over 1000:250 -> 32.00 and 8.00
+PASS  Zero amount over any lines -> all 0.00
+PASS  Zero-value line receives 0.00
+PASS  Zero total gross with an amount to split is refused
+PASS  No lines is refused
+PASS  Negative amount is refused
+PASS  Negative line gross is refused
+PASS  Amount above total gross is refused
+PASS  Sub-centavo amount is refused
+PASS  Allocation with a negative part is rejected
+PASS  Allocation that does not sum is rejected
+PASS  v1.0 allocation produced a negative part (proves the defect)
+PASS  3,000 random splits: always exact, never negative, never above a line's gross
+
+== 5. Tax-inclusive normalization
+PASS  1120.00 incl. x2, discount 112.00 incl. -> 1000.00 / 100.00 / tax 228.00
+PASS  100.00 incl. x3 -> unit 89.29, tax 32.13 (total collected stays 300.00)
+PASS  3,000 random lines: net + tax always equals the customer's total, tax never negative
+PASS  Normalized values pass the order-line schema
+
+== 6. Request parameters and cursor validation
+PASS  Valid request
+PASS  Missing updated_since
+PASS  updated_since is a date, not an instant
+PASS  updated_since with +08:00 offset
+PASS  Empty after_key
+PASS  after_key with a leading space
+PASS  limit 0
+PASS  limit 1001
+PASS  updated_until before updated_since
+PASS  updated_since is 30 February
+PASS  Unknown parameter
+PASS  next.updated_at not an instant is rejected
+PASS  next.updated_at is 30 February is rejected
+PASS  next.key empty is rejected
+PASS  next.key with a trailing space is rejected
+PASS  next with an extra field is rejected
+
+== 7. Page rules
+PASS  Page is valid
+PASS  Empty page is valid
+PASS  Duplicate key in page
+PASS  Rows out of order
+PASS  Count differs from rows
+PASS  Row after updated_until
+PASS  Row before updated_since
+PASS  next does not match last row
+PASS  next set on an empty page
+PASS  next matches last row
+
+== 8. Cursor behaviour across pages
+PASS  Two records with identical timestamp: both retrieved (A, B, C, D)
+PASS  v1.0 timestamp-only cursor loses C (proves the defect)
+PASS  Pages are continuous, share one updated_until and end with next = null
+PASS  Every page validates against the envelope schema
+PASS  Empty source: one empty page, no cursor
+PASS  Changed updated_until between pages is detected
+PASS  Broken cursor continuity is detected
+PASS  A row repeated on the next page is detected
+PASS  A sequence that stops early is detected
+PASS  Same timestamp, different line IDs: byte-order pagination
+PASS  Byte order is not locale or numeric order (10 before 9, B before a)
+PASS  300 random datasets, page sizes 1 to 7: nothing missing, repeated or out of order
+
+== 9. Overlapping windows and idempotent loading
+PASS  Overlap window re-delivers old rows without creating duplicates
+PASS  Updated order status: newer record replaces the older one
+PASS  A row that committed late with an earlier timestamp is still caught (E)
+PASS  Only changed rows count as changes (B and E, not A or C)
+PASS  Without the overlap, the late row E would be lost (proves why overlap exists)
+PASS  An older version of a row never overwrites a newer one
+PASS  Replaying the same batch twice changes nothing
+
+== 10. Cost not tracked: loading, reporting, never zero
+PASS  Null-cost lines are valid records and valid inside an envelope
+PASS  Null-cost lines carry no row-rule errors
+PASS  Revenue, units and orders load without cost (3880.00, 6, 2)
+PASS  Gross profit, COGS and margin are unavailable, not zero
+PASS  Cost status is not_tracked and coverage is 0
+PASS  Treating missing cost as 0.00 would show a false 100% margin (why zero is forbidden)
+PASS  Company revenue includes the organization without cost (3900.00 + 3880.00)
+PASS  Company units and orders include it (3 + 6 units, 2 + 2 orders)
+PASS  Company gross profit uses only the organizations that have cost
+PASS  Company margin is computed on costed revenue only (1700 / 3900)
+PASS  Report names the organizations without full cost data
+PASS  Company cost coverage is below 100% and is reported (3900 / 7780)
+PASS  Partly costed organization: profit from costed lines only, status partial
+PASS  A real 0.00 cost counts as costed (differs from null)
+PASS  No organization has cost: company profit and margin are unavailable
+PASS  Empty input produces no division error
+
+== 11. Discount basis: untracked is never a verified zero
+PASS  Untracked discounts: organization labelled not_tracked and its sales before_discount_estimate
+PASS  A tracked organization is labelled verified_net
+PASS  Company sales are labelled as including before-discount estimates, and KPOP is named
+PASS  All organizations tracked: company sales are verified_net with no organization named
+PASS  A verified zero discount (tracked, 0.00) differs from an untracked zero in the report label
+PASS  Mixed lines inside one organization are reported as partial, not as verified
+
+== 12. Deleted or unknown products: revenue stays, rankings exclude them
+PASS  Placeholder line is a valid record
+PASS  Placeholder sales stay in organization revenue
+PASS  Product ranking excludes the placeholder and ranks only real products
+PASS  Ranking revenue for the real product is 580.00 + 300.00
+PASS  A line without product_identity counts as a known product
+
+161 of 161 checks passed

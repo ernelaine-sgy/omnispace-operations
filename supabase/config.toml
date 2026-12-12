@@ -1,0 +1,12 @@
+# Minimal config. Run `supabase init` to generate the full default file, then keep these values.
+# NOT yet exercised against the Supabase CLI (no Docker in the authoring environment).
+project_id = "omnispace-central"
+
+[api]
+enabled = true
+schemas = ["api"]          # ONLY the api schema is exposed to the browser
+extra_search_path = ["api"]
+max_rows = 1000
+
+[db]
+major_version = 17

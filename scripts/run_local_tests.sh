@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Clean-install test: builds a DISPOSABLE database, applies every migration in order, runs the audits and tests.
+# Connection comes from the standard PGHOST/PGPORT/PGUSER/PGPASSWORD variables. Never point at a real project.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+DB=omnispace_central_test
+P="psql -v ON_ERROR_STOP=1 -q"
+$P -d postgres -c "drop database if exists $DB" -c "create database $DB"
+$P -d $DB -f supabase/tests/local_stubs.sql
+for f in $(ls supabase/migrations/*.sql | sort); do echo "apply ${f##*/}"; $P -d $DB -f "$f"; done
+$P -d $DB -f scripts/audit-rls.sql
+$P -d $DB -f supabase/tests/m1_foundation.sql
+echo "ALL MILESTONE 1 CHECKS PASSED"

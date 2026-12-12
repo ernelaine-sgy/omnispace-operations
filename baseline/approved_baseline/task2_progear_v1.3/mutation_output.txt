@@ -1,0 +1,11 @@
+### MUTATION (task2_progear_v1.3): discounts declared not_tracked
+FAIL  Sample page validates against the envelope schema and page rules   <-- ['data']
+FAIL  Every sample row passes the order-line schema and row rules   <-- 
+FAIL  order_lines, page size 1: schema, page rules and cursor continuity   <-- [['data'], ['data'], ['data'], ['data'], ['data'], [], [], []
+FAIL  order_lines, page size 2: schema, page rules and cursor continuity   <-- [['data'], ['data'], ['data'], [], ['data'], [], []]
+FAIL  order_lines, page size 500: schema, page rules and cursor continuity   <-- [['data'], []]
+FAIL  Every line declares discount_basis tracked (ProGear records the sale discount)   <-- 
+FAIL  All 11 lines match field by field (discount, cost, status, timestamps, ids)   <-- [('1', 'discount_basis', 'not_tracked', 'tracked'), 
+FAIL  They agree on every field of every line (discount split, cost, status, timestamps)   <-- [('1', 'discount_basis'), ('2', 'discount_bas
+FAIL  All pages of the large pull validate and the cursor is continuous   <-- 
+83 of 92 checks passed, 9 FAILED

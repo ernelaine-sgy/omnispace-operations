@@ -1,0 +1,130 @@
+
+== 1. Meta
+PASS  meta() validates against contract v1.3
+PASS  meta: order_time_precision is date, tax not tracked, nothing optional supported
+PASS  meta: contract version 1.3, organization KPOP
+
+== 2. Sample response (order_lines, page size 3)
+PASS  Sample page validates against the envelope schema and page rules
+PASS  Sample page has 3 rows and a next cursor
+PASS  Every sample row passes the order-line schema and row rules
+
+== 3. Every entity, every page validates
+PASS  order_lines, page size 1: schema, page rules and cursor continuity
+PASS  order_lines, page size 2: schema, page rules and cursor continuity
+PASS  order_lines, page size 500: schema, page rules and cursor continuity
+PASS  returns, page size 1: schema, page rules and cursor continuity
+PASS  returns, page size 2: schema, page rules and cursor continuity
+PASS  returns, page size 500: schema, page rules and cursor continuity
+PASS  products, page size 1: schema, page rules and cursor continuity
+PASS  products, page size 2: schema, page rules and cursor continuity
+PASS  products, page size 500: schema, page rules and cursor continuity
+PASS  control_totals, page size 1: schema, page rules and cursor continuity
+PASS  control_totals, page size 2: schema, page rules and cursor continuity
+PASS  control_totals, page size 500: schema, page rules and cursor continuity
+PASS  expenses, page size 1: schema, page rules and cursor continuity
+PASS  expenses, page size 2: schema, page rules and cursor continuity
+PASS  expenses, page size 500: schema, page rules and cursor continuity
+PASS  targets, page size 1: schema, page rules and cursor continuity
+PASS  targets, page size 2: schema, page rules and cursor continuity
+PASS  targets, page size 500: schema, page rules and cursor continuity
+
+== 4. Date-only order times
+PASS  order_ts is the start of the Manila day in UTC (2025-05-24 is 2025-05-23T16:00:00.000Z)
+PASS  Every order_ts in the feed ends in 16:00:00.000Z (no invented time of day)
+PASS  Two orders on the same day have the same order_ts but different source_updated_at ordering is unaffected
+PASS  source_updated_at keeps real instants, with milliseconds (#KPH-2005 is 09:15:00.250 Manila)
+PASS  Control dates are the source order dates as written
+
+== 5. Cost is not tracked: never zero
+PASS  Every line has unit_cost null and cost_basis not_tracked
+PASS  Every product has unit_cost null and cost_basis not_tracked
+PASS  No cost is ever sent as 0.00
+PASS  No line is withheld for lack of cost (nothing in v_withheld)
+
+== 5b. Discounts are not tracked: never a verified zero
+PASS  Every line declares discount_basis not_tracked
+PASS  Reporting labels KpopHAVEN sales before_discount_estimate, not verified net
+PASS  A line claiming not_tracked with a discount amount would be refused by the contract
+
+== 6. Known values (worked by hand)
+PASS  #KPH-2001 has 2 lines: 2 x 1890.00 and 3 x 580.00, line numbers 1 and 2
+PASS  Paid is Processing (provisional) and keeps its source status
+PASS  Shipped is Completed (provisional); Ready for Pickup is Processing; Cancelled is Cancelled
+PASS  Cancelled order is sent, not dropped
+PASS  Walk-in order (no customer id) has a null customer_ref
+PASS  customer_ref is an opaque id: no names or e-mail addresses anywhere in the feed
+PASS  A line keeps the price paid when the product price changes later (580.00 vs 600.00 now)
+PASS  A deleted product's line is still sent with the placeholder id and its name
+PASS  The deleted-product line is marked product_identity deleted_or_unknown; all others are known
+PASS  Product ranking excludes the placeholder, but organization revenue keeps its sales (2 x 999.00)
+PASS  Branch is carried as an extra field, null when the order has none
+PASS  Discount, tax and shipping are 0.00 and channel, payment method are null (not tracked)
+
+== 7. Independent recomputation from raw tables
+PASS  Same set of lines sent
+PASS  All 12 lines match field by field
+PASS  Total revenue over all lines equals the sum of quantity x price in the raw tables
+PASS  Products: same ids and fields as the raw table
+PASS  Every product row passes the product schema; sku and brand are null (not in source)
+
+== 8. Control totals
+PASS  Per date: Completed line count and net sales match the independent figure
+PASS  2025-05-25 total is 1450.00 over 1 line (only #KPH-2002 is Shipped)
+PASS  A date with only a Cancelled order shows 0 lines and 0.00 (2025-05-26 has Cancelled and Pending)
+PASS  Every control row passes the control-total schema
+
+== 9. Reporting across organizations
+PASS  KPOP profit, COGS and margin are unavailable; revenue, units, orders are available
+PASS  Company revenue includes KPOP
+PASS  Company profit equals PSG profit only; KPOP is named as lacking cost
+PASS  Company cost coverage is below 100%
+
+== 10. Returns, expenses and targets are unsupported
+PASS  returns: a valid empty page, and meta says it is unsupported
+PASS  expenses: a valid empty page, and meta says it is unsupported
+PASS  targets: a valid empty page, and meta says it is unsupported
+
+== 11. Request validation and errors
+PASS  Unknown entity is refused
+PASS  inventory_snapshots is not implemented yet (Task 3) is refused
+PASS  Date-only updated_since is refused
+PASS  30 February is refused
+PASS  limit 0 is refused
+PASS  Empty after_key is refused
+PASS  until before since is refused
+PASS  inventory_snapshots error carries code PT501 (HTTP 501 through PostgREST)
+
+== 12. Access control
+PASS  omnispace_reader can call get_page
+PASS  omnispace_reader cannot read public.orders
+PASS  omnispace_reader cannot read public.customers
+PASS  omnispace_reader cannot read the adapter view directly
+PASS  omnispace_reader cannot write public.orders
+PASS  anon cannot call get_page
+PASS  authenticated cannot call get_page
+
+== 13. Equal timestamps
+PASS  The seed contains lines that share one timestamp (the tie case is real)
+PASS  Page sizes 1, 2, 3 and 5 return exactly the same rows in the same order
+
+== 14. Change tracking through the real KpopHAVEN functions
+PASS  create_order works for an admin (real function, real trigger)
+PASS  The new order's line appears after the saved cursor: quantity 2, price 1890.00, Pending
+PASS  New order's order_ts is today's Manila date at 00:00 (date precision)
+PASS  Status Pending to Paid brings only that line back, now Processing (this is why migration 010 is needed)
+PASS  Cancelling brings the line back as Cancelled
+PASS  The order's date changes in control totals
+PASS  A line's updated_at is the later of its order and its item (item stamp older, order newer)
+PASS  A product price change brings exactly that product back with the new list price
+PASS  Hard-deleted product leaves no tombstone in the feed (documented limitation)
+
+== 15. 300 random orders against the independent calculation
+PASS  Adapter and Python agree on the 933 lines sent
+PASS  They agree on every field of every line
+PASS  Random data included deleted-product lines, null branches and all six statuses
+PASS  Control totals match for every date with the random orders
+PASS  All pages of the large pull validate and the cursor is continuous
+PASS  Pulling with page size 1000 returns the same rows as page size 137
+
+96 of 96 checks passed
