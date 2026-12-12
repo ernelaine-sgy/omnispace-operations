@@ -1,14 +1,19 @@
 # OmniSpace
 
-Next.js app connected to Supabase and deployed on Vercel.
+Operations dashboard: Next.js on Vercel, Supabase for data and sign-in.
 
-## Local development
+## Run locally
 
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill in the values.
-3. `npm run dev`, then open http://localhost:3000 and http://localhost:3000/api/health
+3. `npm run dev` and open http://localhost:3000
 
 ## Deploy
 
 Push to `main`. Vercel builds and deploys automatically.
-Environment variables live in Vercel under Project Settings, Environment Variables.
+Set the environment variables in Vercel under Project Settings, Environment Variables.
+
+## Where to start
+
+Read `docs/ARCHITECTURE.md`. To change navigation, organizations or the app name,
+edit `lib/config.js`.

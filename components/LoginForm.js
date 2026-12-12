@@ -1,13 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "../lib/auth";
 import { getSupabase } from "../lib/supabase";
+import { APP_NAME } from "../lib/config";
 
 export default function LoginForm() {
+  const { session, loading } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!loading && session) router.replace("/dashboard");
+  }, [loading, session, router]);
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -21,8 +30,8 @@ export default function LoginForm() {
   return (
     <main className="login">
       <form className="card" onSubmit={onSubmit}>
-        <h1>OmniSpace</h1>
-        <p className="muted">Sign in with your organization account to see its dashboard.</p>
+        <h1>{APP_NAME}</h1>
+        <p className="muted">Sign in with your organization account.</p>
         <label>
           Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
