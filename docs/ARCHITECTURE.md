@@ -25,9 +25,9 @@ Why not the prompt's names: the prompt allows a better arrangement when justifie
 |---|---|---|
 | `anon` | Not signed in | Nothing at all: no usage on `api`, no table grants, no function execute |
 | `authenticated` + inactive profile | Signed up, not yet approved | Sees only its own profile |
-| `authenticated` + active Executive | Approved user | Reads organizations, connections (no endpoint/secret columns), source systems, batch status, checkpoint freshness, audit log, user list; changes own preferences |
-| `authenticated` + active Super Admin | Approved administrator | Everything an Executive can, plus the sync log and quarantine; admin RPCs (activate/deactivate users, change roles, change settings, review quarantine) **only with an MFA (aal2) session** |
-| `omnispace_worker` | ETL worker. **NOLOGIN** until decision D3 (transport) | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
+| `authenticated` + active Executive | Approved user | Reads organizations, connections (no endpoint/secret columns), source systems, batch status, checkpoint freshness, user list; changes own preferences. **No audit log** (migration 20) |
+| `authenticated` + active Super Admin | Approved administrator | Everything an Executive can, plus the audit log, sync log and quarantine; admin RPCs (activate/deactivate users, change roles, change settings, review quarantine) **only with an MFA (aal2) session** |
+| `omnispace_worker` | ETL worker. **NOLOGIN** until the D4 runtime (Edge Function) is built | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
 | Database owner | Migrations and owner-only procedures | `app.bootstrap_super_admin`, real-token test setup/teardown |
 
 Role authority lives in `app.profiles`, never in JWT claims or user metadata. Deactivation takes effect on the next request.
@@ -35,7 +35,8 @@ Role authority lives in `app.profiles`, never in JWT claims or user metadata. De
 ## Data flow (target; only the left part exists)
 
 ```
-source DB --(approved adapter, contract v1.3)--> [D3: transport undecided] --> worker
+org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-listed sync user)
+   --(HTTPS Data API: publishable key + sync user token, contract v1.3)--> Edge Function (D4) --> central DB
    worker --> integration.sync_batch / sync_log / quarantine_record / sync_checkpoint     (built, Milestone 3)
    worker --> integration staging tables                                                 (not built: grain open)
    worker --> core dimensions + facts --> reporting marts --> api views --> Next.js       (not built: Milestone 4-5)
@@ -58,7 +59,7 @@ source DB --(approved adapter, contract v1.3)--> [D3: transport undecided] --> w
 
 | Item | Blocked by |
 |---|---|
-| Worker login, connection configuration RPCs, triggering a sync, retry/replay/backfill execution | D3 (transport), D4 (runtime) |
+| Worker login, connection configuration RPCs, triggering a sync, retry/replay/backfill execution | D4 (runtime, decided, not built) |
 | Staging tables, warehouse dimensions and facts, exchange rates | Fact grain (D1, D2, D10), FX source (D11) |
 | Reconciliation | Tolerance (D12) |
 | ZPU anything beyond a pending registry row | Source inspection and code approval (D9) |

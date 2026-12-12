@@ -30,6 +30,28 @@ STATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".omn
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
 EVIDENCE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "evidence")
 DEFAULT_DOMAIN = "omnispace-rt.invalid"   # reserved TLD: can never receive mail
+# Every value that is written into generated SQL must match one of these, so nothing can break out of a string literal
+# or widen a LIKE pattern (no quotes, backslashes, spaces, '%' or '_' can pass).
+DOMAIN_RE = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+RUN_RE = re.compile(r"^[0-9a-f]{8}$")
+BCRYPT_RE = re.compile(r"^\$2a\$[0-9]{2}\$[./A-Za-z0-9]{53}$")
+
+
+def valid_domain(domain):
+    d = (domain or "").strip().lower()
+    if not DOMAIN_RE.match(d):
+        sys.exit(f"REFUSED: '{domain}' is not a plain host name (letters, digits, hyphens and dots only, e.g. "
+                 f"{DEFAULT_DOMAIN}). Nothing was written.")
+    return d
+
+
+def validate_state(st):
+    """The state file is on disk and could be edited; check it before any of it reaches SQL."""
+    if not isinstance(st, dict) or not RUN_RE.match(str(st.get("run", ""))):
+        sys.exit("REFUSED: the saved run id is not 8 lowercase hex characters. Delete .omnispace-rt/ and run 'prepare' again.")
+    if not DOMAIN_RE.match(str(st.get("domain", ""))):
+        sys.exit("REFUSED: the saved e-mail domain is not a plain host name. Delete .omnispace-rt/ and run 'prepare' again.")
+    return st
 KINDS = ("pending", "exec", "admin")
 TIMEOUT_SECONDS = 30
 
@@ -69,7 +91,10 @@ def load_state():
     if not os.path.exists(STATE_FILE):
         sys.exit("No prepared run. Run 'prepare' first.")
     with open(STATE_FILE) as f:
-        return json.load(f)
+        try:
+            return validate_state(json.load(f))
+        except ValueError:
+            sys.exit("REFUSED: .omnispace-rt/state.json is not valid JSON. Delete .omnispace-rt/ and run 'prepare' again.")
 
 
 def emails(st):
@@ -160,7 +185,11 @@ def cmd_prepare(args):
         sys.exit("Install bcrypt first: pip install bcrypt")
     domain = DEFAULT_DOMAIN
     if "--email-domain" in args:
-        domain = args[args.index("--email-domain") + 1]
+        i = args.index("--email-domain")
+        if i + 1 >= len(args):
+            sys.exit("--email-domain needs a value, e.g. --email-domain omnispace-rt.invalid")
+        domain = args[i + 1]
+    domain = valid_domain(domain)          # validated BEFORE anything is written to disk
     os.makedirs(STATE_DIR, exist_ok=True)
     if os.path.exists(STATE_FILE):
         sys.exit(f"A run is already prepared ({STATE_FILE}). Run 'teardown' for it first.")
@@ -168,6 +197,9 @@ def cmd_prepare(args):
           "prepared_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
     # Supabase Auth writes $2a$ bcrypt hashes; $2b$ is the same algorithm, so emit the form Auth itself produces.
     pw_hash = bcrypt.hashpw(st["password"].encode(), bcrypt.gensalt(rounds=10)).decode().replace("$2b$", "$2a$", 1)
+    if not BCRYPT_RE.match(pw_hash):
+        sys.exit("Unexpected bcrypt hash format; nothing was written.")
+    validate_state(st)
     with open(STATE_FILE, "w") as f:
         json.dump(st, f)
     os.chmod(STATE_FILE, 0o600)
@@ -337,6 +369,7 @@ def run_checks(url, key, st, results):
     check("exec: sees the 2 source systems", len(api.get("v_source_systems", tok["exec"]).json or []) == 2)
     check("exec: sees no operational sync log", api.get("v_sync_log", tok["exec"]).json == [])
     check("exec: sees no quarantined records", api.get("v_quarantine", tok["exec"]).json == [])
+    check("exec: sees no activity log (Super Admin only)", api.get("v_audit_log", tok["exec"]).json == [])
     check("exec: can list users", api.rpc("list_users", token=tok["exec"]).status == 200)
     check("exec: cannot activate a user", denied(api.rpc("admin_set_user_active", {"p_user": uid["pending"], "p_active": True}, tok["exec"]), "PT403", "FORBIDDEN"))
     check("exec: cannot review quarantine", denied(api.rpc("admin_review_quarantine", {"p_quarantine_id": 1, "p_action": "request_replay"}, tok["exec"]), "PT403", "FORBIDDEN"))

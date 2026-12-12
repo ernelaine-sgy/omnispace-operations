@@ -199,7 +199,7 @@ One run of one contract entity for one source system. Status moves queued -> run
 |---|---|---|---|---|
 | app.profiles | profiles_select | SELECT | authenticated | ((id = ( SELECT auth.uid() AS uid)) OR ( SELECT app.is_active() AS is_active)) |
 | app.system_settings | settings_select | SELECT | authenticated | ( SELECT app.has_role('super_admin'::text) AS has_role) |
-| audit.audit_log | audit_log_select | SELECT | authenticated | ( SELECT app.is_active() AS is_active) |
+| audit.audit_log | audit_log_select | SELECT | authenticated | ( SELECT app.has_role('super_admin'::text) AS has_role) |
 | integration.quarantine_record | quarantine_select | SELECT | authenticated | ( SELECT app.has_role('super_admin'::text) AS has_role) |
 | integration.quarantine_record | worker_access | ALL | omnispace_worker | true |
 | integration.sync_batch | sync_batch_select | SELECT | authenticated | ( SELECT app.is_active() AS is_active) |

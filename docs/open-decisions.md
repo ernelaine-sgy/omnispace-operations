@@ -3,8 +3,8 @@
 |---|---|---|---|
 | D1 | fact_returns grain | Line grain; key (org_key, source_return_id, source_return_line_id) | Awaiting approval |
 | D2 | Sales key | source_order_line_id primary; (order, line_no) secondary unique | Awaiting approval |
-| D3 | Adapter transport/auth (reader role is NOLOGIN) | Spike a dedicated LOGIN role vs Data API in staging | **Open.** Blocks the rest of M3: worker login, connection configuration, running a sync |
-| D4 | Sync runtime | Python worker + DB queue; pg_cron only enqueues | Open |
+| D3 | Adapter transport/auth (reader role is NOLOGIN) | HTTPS Data API with the organization's publishable key + a dedicated sync user on an allow-list; password in OmniSpace Vault; gateway script `source_side/030_omnispace_sync_access.sql` (ADR 0005) | **Decided** by System Documentation v1.0 section 22.5 (2026-12-13). Gateway built and tested locally (36/36 per store, 11/11 mutations caught). Not yet installed in any organization project; first real HTTPS call still to be recorded |
+| D4 | Sync runtime | pg_cron every 5 min enqueues due organizations (default interval 60 min); an Edge Function signs in and pages (windows of at most 45 days, ending 1 min before now) | **Decided** by System Documentation v1.0 (2026-12-13). Not built yet; also decides how the Edge Function reaches the central DB (today `omnispace_worker` is NOLOGIN) |
 | D5 | Composite per-entity cursor table | integration.entity_cursor | **Resolved**: built as `integration.sync_checkpoint` on the owner's instruction of 2026-12-13 (ADR 0004) |
 | D6 | Batch reversal needs row history | Decide in M4 before facts | Open |
 | D7 | Role source of truth | Profiles table, not JWT claims | **Resolved** (ADR 0003, applied) |
