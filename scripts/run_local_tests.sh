@@ -10,4 +10,5 @@ $P -d $DB -f supabase/tests/local_stubs.sql
 for f in $(ls supabase/migrations/*.sql | sort); do echo "apply ${f##*/}"; $P -d $DB -f "$f"; done
 $P -d $DB -f scripts/audit-rls.sql
 $P -d $DB -f supabase/tests/m1_foundation.sql
-echo "ALL MILESTONE 1 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m2_auth.sql
+echo "ALL MILESTONE 1 AND 2 CHECKS PASSED"

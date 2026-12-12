@@ -1,0 +1,623 @@
+apply 20261212000001_schemas.sql
+apply 20261212000002_privilege_baseline.sql
+apply 20261212000003_app_settings.sql
+apply 20261212000004_audit_log.sql
+apply 20261212000005_org_registry.sql
+apply 20261212000006_seed_reference.sql
+ write_event 
+-------------
+           1
+(1 row)
+
+apply 20261212000007_rls_default_deny.sql
+apply 20261212000008_settings_mfa_flag.sql
+apply 20261212000009_profiles.sql
+apply 20261212000010_authz_helpers.sql
+apply 20261212000011_rls_policies.sql
+apply 20261212000012_api_surface.sql
+apply 20261212000013_bootstrap_super_admin.sql
+psql:scripts/audit-rls.sql:11: NOTICE:  PASS  RLS audit: every table in owned schemas has RLS enabled
+== 1. Structure
+psql:supabase/tests/m1_foundation.sql:30: NOTICE:  PASS  seven logical schemas exist
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:31: NOTICE:  PASS  public schema holds no tables or views
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:33: NOTICE:  PASS  every table in owned schemas has RLS enabled
+ ok 
+----
+ 
+(1 row)
+
+== 2. Default deny: anon and authenticated
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read app.system_settings
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read audit.audit_log
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read org.org_capability
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read org.connection_check
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read org.organization
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read org.org_connection
+psql:supabase/tests/m1_foundation.sql:38: NOTICE:  PASS  anon cannot read app.profiles
+ denied 
+--------
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+(7 rows)
+
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of app.system_settings
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of audit.audit_log
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of org.org_capability
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of org.connection_check
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of org.organization
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of org.org_connection
+psql:supabase/tests/m1_foundation.sql:50: NOTICE:  PASS  signed-in user with no profile sees 0 rows of app.profiles
+ rows_as_signed_out 
+--------------------
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+(7 rows)
+
+psql:supabase/tests/m1_foundation.sql:51: NOTICE:  PASS  anon cannot call audit.write_event
+ denied 
+--------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:52: NOTICE:  PASS  authenticated cannot call audit.write_event
+ denied 
+--------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:53: NOTICE:  PASS  authenticated cannot call app.validate_setting
+ denied 
+--------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:54: NOTICE:  PASS  authenticated cannot insert into the audit log directly
+ denied 
+--------
+ 
+(1 row)
+
+== 3. Audit log is append-only
+psql:supabase/tests/m1_foundation.sql:57: NOTICE:  PASS  UPDATE is blocked even when no row matches
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:58: NOTICE:  PASS  DELETE is blocked even when no row matches
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:59: NOTICE:  PASS  TRUNCATE is blocked
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:60: NOTICE:  PASS  seed migration wrote an audit event
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:63: NOTICE:  PASS  worker has no direct write privilege on the audit log
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:64: NOTICE:  PASS  worker can call audit.write_event
+ ok 
+----
+ 
+(1 row)
+
+== 4. Settings validation
+psql:supabase/tests/m1_foundation.sql:67: NOTICE:  PASS  sync_interval_minutes 30 is valid
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:68: NOTICE:  PASS  sync_interval_minutes 4 is invalid
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:69: NOTICE:  PASS  sync_interval_minutes 1441 is invalid
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:70: NOTICE:  PASS  non-integer interval is invalid
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:71: NOTICE:  PASS  string interval is invalid
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:72: NOTICE:  PASS  base currency must be PHP
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:73: NOTICE:  PASS  unknown keys are rejected
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:74: NOTICE:  PASS  table rejects an unknown key
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:75: NOTICE:  PASS  table rejects an out-of-range value
+ rejects 
+---------
+ 
+(1 row)
+
+== 5. Organization registry
+psql:supabase/tests/m1_foundation.sql:78: NOTICE:  PASS  exactly PSG and KPOP are seeded
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:79: NOTICE:  PASS  ZPU is not seeded (not approved, D9)
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:80: NOTICE:  PASS  both connections exist, disabled, transport undecided
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:81: NOTICE:  PASS  organization code format is enforced
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:82: NOTICE:  PASS  a connection cannot be enabled before it is configured
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:83: NOTICE:  PASS  schedule_minutes below 5 is rejected
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:84: NOTICE:  PASS  capability snapshot must declare every supports flag
+ rejects 
+---------
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:85: NOTICE:  PASS  seeded settings are the four documented ones plus require_admin_mfa
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:86: NOTICE:  PASS  no invented reconciliation tolerance (D12)
+ ok 
+----
+ 
+(1 row)
+
+== 6. Worker role and function hardening
+psql:supabase/tests/m1_foundation.sql:89: NOTICE:  PASS  worker role is NOLOGIN, not BYPASSRLS, not superuser
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:92: NOTICE:  PASS  every function in owned schemas pins search_path
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:94: NOTICE:  PASS  anon can execute no function in owned schemas
+ ok 
+----
+ 
+(1 row)
+
+psql:supabase/tests/m1_foundation.sql:100: NOTICE:  PASS  authenticated can execute exactly the approved helper and api functions
+ ok 
+----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+ chk 
+-----
+ 
+(1 row)
+
+psql:supabase/tests/m2_auth.sql:149: NOTICE:  PASS  M2 acceptance checks: 71 passed, 0 failed
+ALL MILESTONE 1 AND 2 CHECKS PASSED
