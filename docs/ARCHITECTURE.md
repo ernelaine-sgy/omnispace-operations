@@ -12,7 +12,7 @@ suggested in the original master prompt. The project owner approved keeping thes
 | `app` | Users and platform settings: `profiles` (role, active flag, preferences), `system_settings` (validated allow-list) | Only through `api` | part of `control` |
 | `org` | Organization registry, source systems, connection configuration (Vault secret *reference* only), capability snapshots, connection checks | Only through `api` | part of `control` |
 | `integration` | Synchronization: batches, checkpoints (composite cursor), sync log, quarantine. Staging tables will also live here once their grain is approved. | Only through `api` | `staging` + sync parts of `control` |
-| `core` | Conformed dimensions and facts (galaxy schema). **Empty until fact grain is approved (D1, D2, D10).** | Only through `api` | `warehouse` |
+| `core` | Conformed and snowflaked dimensions, six facts, FX, category map, source control totals (galaxy schema, System Documentation 18/20). Written only by `integration.load_page` (ADR 0006). Built and tested locally (M4); not applied live (D23). | Only through `api` | `warehouse` |
 | `reporting` | Aggregates and marts for dashboards. Empty until `core` exists. | Only through `api` | `warehouse` (marts) |
 | `audit` | Append-only audit log. UPDATE, DELETE and TRUNCATE are blocked by privileges and by triggers. | Only through `api` | `audit` |
 
@@ -39,7 +39,8 @@ org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-
    --(HTTPS Data API: publishable key + sync user token, contract v1.3)--> Edge Function (D4) --> central DB
    worker --> integration.sync_batch / sync_log / quarantine_record / sync_checkpoint     (built, Milestone 3)
    worker --> integration staging tables                                                 (not built: grain open)
-   worker --> core dimensions + facts --> reporting marts --> api views --> Next.js       (not built: Milestone 4-5)
+   runner --> integration.load_page --> raw_record + core dimensions/facts (+ quarantine, reconciliation)   (M4, local)
+   core --> reporting marts --> api views --> Next.js                                                       (not built: Milestone 5)
 ```
 
 ## Synchronization model (Milestone 3)

@@ -58,6 +58,23 @@ create temp table ref as select
 -- generated_at is the time the page was built, so it is left out of every comparison
 grant select on ref to public;
 
+-- ---------- fixture checks (as owner) ----------
+-- The "sync user sees 0 rows" checks below only mean something if the owner sees rows in the
+-- same tables. If any of these fail, the fixture is empty and every zero-row check is void.
+\if :is_kpop
+select pg_temp.chk('fixture: KPOP orders has rows (owner)',      $q$ select (count(*) > 0)::text from public.orders $q$, 'eq:true');
+select pg_temp.chk('fixture: KPOP order_items has rows (owner)', $q$ select (count(*) > 0)::text from public.order_items $q$, 'eq:true');
+select pg_temp.chk('fixture: KPOP customers has rows (owner)',   $q$ select (count(*) > 0)::text from public.customers $q$, 'eq:true');
+select pg_temp.chk('fixture: KPOP products has rows (owner)',    $q$ select (count(*) > 0)::text from public.products $q$, 'eq:true');
+select pg_temp.chk('fixture: KPOP inventory has rows (owner)',   $q$ select (count(*) > 0)::text from public.inventory $q$, 'eq:true');
+\else
+select pg_temp.chk('fixture: ProGear sales has rows (owner)',      $q$ select (count(*) > 0)::text from public.sales $q$, 'eq:true');
+select pg_temp.chk('fixture: ProGear sale_items has rows (owner)', $q$ select (count(*) > 0)::text from public.sale_items $q$, 'eq:true');
+select pg_temp.chk('fixture: ProGear customers has rows (owner)',  $q$ select (count(*) > 0)::text from public.customers $q$, 'eq:true');
+select pg_temp.chk('fixture: ProGear returns has rows (owner)',    $q$ select (count(*) > 0)::text from public.returns $q$, 'eq:true');
+select pg_temp.chk('fixture: ProGear products has rows (owner)',   $q$ select (count(*) > 0)::text from public.products $q$, 'eq:true');
+\endif
+
 -- ---------- static checks (as owner) ----------
 select pg_temp.chk('anon cannot execute get_page',
   $q$ select has_function_privilege('anon', 'omnispace_sync.get_page(text,text,text,text,integer)', 'execute')::text $q$, 'eq:false');
@@ -125,6 +142,10 @@ select pg_temp.chk('sync: KPOP order_items not readable directly',
   $q$ select count(*)::text from public.order_items $q$, 'eq:0');
 select pg_temp.chk('sync: KPOP customers not readable directly',
   $q$ select count(*)::text from public.customers $q$, 'eq:0');
+select pg_temp.chk('sync: KPOP products not readable directly',
+  $q$ select count(*)::text from public.products $q$, 'eq:0');
+select pg_temp.chk('sync: KPOP inventory not readable directly',
+  $q$ select count(*)::text from public.inventory $q$, 'eq:0');
 select pg_temp.chk('sync: KPOP create_order refused (no write path)',
   $q$ select public.create_order(null, 'Silay', 'Pending', '[{"product_id":1,"quantity":1}]'::jsonb) $q$, 'err:P0001');
 \else
@@ -136,6 +157,22 @@ select pg_temp.chk('sync: ProGear customers not readable directly',
   $q$ select count(*)::text from public.customers $q$, 'eq:0');
 select pg_temp.chk('sync: ProGear returns not readable directly',
   $q$ select count(*)::text from public.returns $q$, 'eq:0');
+-- KNOWN AND EXPECTED, not caused by 030: ProGear's own RLS lets anon AND authenticated read nine
+-- catalog tables. The sync user is an authenticated user, so it can read them directly through
+-- ProGear's public API, without the gateway. These checks record that fact; the anon section
+-- below checks the sync user sees exactly what anon sees there (no more).
+select pg_temp.chk('sync: ProGear public catalog IS readable directly (pre-existing public policy)',
+  $q$ select (count(*) > 0)::text from public.products $q$, 'eq:true');
+select string_agg(t || '=' || n, ',' order by t) as sync_catalog from (
+  select 'activities' t, count(*) n from public.activities union all
+  select 'activity_classification_map', count(*) from public.activity_classification_map union all
+  select 'activity_classifications', count(*) from public.activity_classifications union all
+  select 'brands', count(*) from public.brands union all
+  select 'departments', count(*) from public.departments union all
+  select 'product_activities', count(*) from public.product_activities union all
+  select 'product_audiences', count(*) from public.product_audiences union all
+  select 'product_variants', count(*) from public.product_variants union all
+  select 'products', count(*) from public.products) c \gset
 \endif
 
 -- ---------- an ordinary signed-up user ----------
@@ -163,6 +200,20 @@ select pg_temp.chk('anon: get_page denied',
   $q$ select omnispace_sync.get_page('products', '2000-01-01T00:00:00.000Z')::text $q$, 'err:42501');
 select pg_temp.chk('anon: meta denied',
   $q$ select omnispace_sync.meta()::text $q$, 'err:42501');
+\if :is_kpop
+\else
+select pg_temp.chk('anon sees exactly the same nine ProGear catalog tables as the sync user (no more for sync)',
+  $q$ select string_agg(t || '=' || n, ',' order by t) from (
+    select 'activities' t, count(*) n from public.activities union all
+    select 'activity_classification_map', count(*) from public.activity_classification_map union all
+    select 'activity_classifications', count(*) from public.activity_classifications union all
+    select 'brands', count(*) from public.brands union all
+    select 'departments', count(*) from public.departments union all
+    select 'product_activities', count(*) from public.product_activities union all
+    select 'product_audiences', count(*) from public.product_audiences union all
+    select 'product_variants', count(*) from public.product_variants union all
+    select 'products', count(*) from public.products) c $q$, 'eq:' || :'sync_catalog');
+\endif
 reset role;
 
 -- ---------- revocation ----------
