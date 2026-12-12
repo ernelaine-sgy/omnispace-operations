@@ -1,0 +1,7 @@
+# Baseline re-run on PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+## contract v1.3
+161 of 161 checks passed
+## ProGear adapter
+92 of 92 checks passed
+## KpopHAVEN adapter
+96 of 96 checks passed

@@ -1,0 +1,122 @@
+
+== 1. Meta
+PASS  meta() validates against the contract schema
+PASS  meta declares: returns yes, expenses/targets/channel no, tax not tracked
+
+== 2. Sample response (order_lines, page size 3)
+PASS  Sample page validates against the envelope schema and page rules
+PASS  Sample page has 3 rows and a next cursor
+PASS  Every sample row passes the order-line schema and row rules
+
+== 3. Every entity, every page validates
+PASS  order_lines, page size 1: schema, page rules and cursor continuity
+PASS  order_lines, page size 2: schema, page rules and cursor continuity
+PASS  order_lines, page size 500: schema, page rules and cursor continuity
+PASS  returns, page size 1: schema, page rules and cursor continuity
+PASS  returns, page size 2: schema, page rules and cursor continuity
+PASS  returns, page size 500: schema, page rules and cursor continuity
+PASS  products, page size 1: schema, page rules and cursor continuity
+PASS  products, page size 2: schema, page rules and cursor continuity
+PASS  products, page size 500: schema, page rules and cursor continuity
+PASS  control_totals, page size 1: schema, page rules and cursor continuity
+PASS  control_totals, page size 2: schema, page rules and cursor continuity
+PASS  control_totals, page size 500: schema, page rules and cursor continuity
+PASS  expenses, page size 1: schema, page rules and cursor continuity
+PASS  expenses, page size 2: schema, page rules and cursor continuity
+PASS  expenses, page size 500: schema, page rules and cursor continuity
+PASS  targets, page size 1: schema, page rules and cursor continuity
+PASS  targets, page size 2: schema, page rules and cursor continuity
+PASS  targets, page size 500: schema, page rules and cursor continuity
+
+== 4. Known values (worked by hand)
+PASS  PSG-0001 line 1: 100.00 discount over 3000.00 and 800.00 gives 78.95; cost 650.00 from PO-2
+PASS  PSG-0001 line 2: 21.05 discount, cost 300.00
+PASS  PSG-0007: 100.00 over three equal lines is 33.34, 33.33, 33.33; cost 700.00 from PO-4
+PASS  PSG-0006: 0.01 discount goes to the first of three lines
+PASS  PSG-0006 'Ready for Pickup' is Processing (provisional) and keeps its source status
+PASS  PSG-0002 walk-in sale has a null customer_ref
+PASS  PSG-0003 cancelled order is sent as Cancelled, not dropped
+PASS  PSG-0004 (discount above gross) is not sent
+PASS  PSG-0005 (no cost yet) IS sent, with unit_cost null and cost_basis not_tracked, never 0.00
+PASS  Every line declares discount_basis tracked (ProGear records the sale discount)
+PASS  A tracked line with a verified 0.00 discount is valid under v1.3
+PASS  Lines with a cost say cost_basis standard (estimated from purchases, not recorded at sale)
+PASS  v_withheld names the refused discount and nothing else; a missing cost is no longer a reason to withhold
+PASS  v_cost_gaps keeps the gaps visible: line PSG-0005 and product TJ-M
+
+== 5. Independent recomputation from raw tables
+PASS  Same set of lines sent
+PASS  All 11 lines match field by field (discount, cost, status, timestamps, ids)
+PASS  Same set of withheld lines, same reasons
+PASS  Order-line adapter output never breaks the contract's own row rules
+
+== 6. Returns
+PASS  RET-0001: 1500.00 refund split 978.26 / 521.74 by returned value
+PASS  RET-0001 lines point to their sale lines and are effective
+PASS  RET-0002 (Pending) is sent as a tombstone, is_deleted = true
+PASS  Every return row passes the return-line schema
+PASS  Refund per return adds back to the header refund exactly
+
+== 7. Products
+PASS  All three variants are sent; TJ-M has no received purchase so its cost is null / not_tracked
+PASS  CR-9-BLK: name with size and colour, department as category, latest received cost 700.00, brand Apex
+PASS  PR-1 has no size or colour so the name has no brackets
+PASS  Every product row passes the product schema
+
+== 8. Control totals
+PASS  Per Manila date: Completed line count and net sales match the independent figure
+PASS  12-05 total is 3000 + 800 - 100 = 3700.00 over 2 lines
+PASS  Control totals include withheld Completed lines (PSG-0004, PSG-0005), so a gap stays visible
+PASS  Every control row passes the control-total schema
+
+== 9. Equal timestamps against the real database
+PASS  All seed lines share very few timestamps (the tie case is real)
+PASS  Page size 1, 2, 3 and 5 return exactly the same rows in the same byte order
+PASS  That order is byte order of the key ("10" before "2")
+
+== 10. Request validation and errors
+PASS  Unknown entity is refused
+PASS  inventory_snapshots is not implemented yet (Task 3) is refused
+PASS  Date-only updated_since is refused
+PASS  Offset timestamp is refused
+PASS  30 February is refused
+PASS  limit 0 is refused
+PASS  limit 1001 is refused
+PASS  Empty after_key is refused
+PASS  after_key with a space is refused
+PASS  until before since is refused
+PASS  inventory_snapshots error carries code PT501 (HTTP 501 through PostgREST)
+PASS  Default updated_until is about 60 seconds before now
+PASS  Rows newer than updated_until are not returned
+PASS  Same request twice gives the same data
+
+== 11. Access control
+PASS  omnispace_reader can call get_page
+PASS  omnispace_reader cannot read public.sales
+PASS  omnispace_reader cannot read public.sale_items
+PASS  omnispace_reader cannot read the adapter view directly
+PASS  omnispace_reader cannot read the config table
+PASS  omnispace_reader cannot write public.sales
+PASS  anon cannot call get_page
+PASS  authenticated cannot call get_page
+
+== 12. Change tracking (needs the D2 migration)
+PASS  Status change on an order brings its line back with a newer source_updated_at and Completed
+PASS  Only the changed order comes back (the rest is untouched)
+PASS  Its control-total date changes too, now with one more Completed line
+PASS  An order leaving Completed makes its date's control total change
+PASS  A return-line edit brings exactly that return line back
+PASS  A return rejected later turns into tombstones (is_deleted = true)
+
+== 13. Late cost (purchase received after the sale)
+PASS  PSG-0005 had no cost (null). When PO-3 is received the line comes back with cost 200.00, basis standard
+PASS  It is no longer in v_cost_gaps
+
+== 14. 300 random orders against the independent calculation
+PASS  Adapter and Python agree on which lines are sent (810) and withheld (112)
+PASS  They agree on every field of every line (discount split, cost, status, timestamps)
+PASS  Refused-discount lines and no-cost lines both occurred in the random data
+PASS  All pages of the large pull validate and the cursor is continuous
+PASS  Pulling with page size 1000 returns the same rows as page size 137
+
+92 of 92 checks passed

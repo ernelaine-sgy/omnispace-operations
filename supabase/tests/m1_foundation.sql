@@ -1,0 +1,83 @@
+-- Milestone 1 acceptance tests. Persist nothing (only rejections and reads), so they are safe on any
+-- environment, including the append-only audit log. Any failure raises and exits non-zero under ON_ERROR_STOP.
+create or replace function pg_temp.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin if coalesce(cond, false) then raise notice 'PASS  %', msg; else raise exception 'FAIL  %', msg; end if; end $$;
+
+-- Runs stmt as another role and requires a privilege error.
+create or replace function pg_temp.denied(stmt text, who text, msg text) returns void language plpgsql as $$
+declare got boolean := false;
+begin
+  begin
+    execute format('set local role %I', who);
+    execute stmt;
+  exception when insufficient_privilege then got := true;
+  end;
+  reset role;
+  if got then raise notice 'PASS  %', msg; else raise exception 'FAIL  %', msg; end if;
+end $$;
+
+-- Runs stmt and requires an exception whose message contains needle.
+create or replace function pg_temp.rejects(stmt text, needle text, msg text) returns void language plpgsql as $$
+declare got boolean := false;
+begin
+  begin execute stmt;
+  exception when others then got := position(needle in sqlerrm) > 0;
+  end;
+  if got then raise notice 'PASS  %', msg; else raise exception 'FAIL  %', msg; end if;
+end $$;
+
+\echo == 1. Structure
+select pg_temp.ok((select count(*) = 7 from pg_namespace where nspname in ('app','org','integration','core','reporting','audit','api')), 'seven logical schemas exist');
+select pg_temp.ok((select count(*) = 0 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p','v','m')), 'public schema holds no tables or views');
+select pg_temp.ok((select count(*) = 0 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+                    where c.relkind in ('r','p') and n.nspname in ('app','org','integration','core','reporting','audit') and not c.relrowsecurity), 'every table in owned schemas has RLS enabled');
+
+\echo == 2. Default deny: anon and authenticated
+select pg_temp.denied(format('select 1 from %s limit 1', t), r, format('%s cannot read %s', r, t))
+from (select format('%I.%I', n.nspname, c.relname) as t from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      where c.relkind in ('r','p') and n.nspname in ('app','org','audit') ) tbl
+cross join (values ('anon'),('authenticated')) roles(r);
+select pg_temp.denied('select audit.write_event(''x'')', 'anon',          'anon cannot call audit.write_event');
+select pg_temp.denied('select audit.write_event(''x'')', 'authenticated', 'authenticated cannot call audit.write_event');
+select pg_temp.denied('select app.validate_setting(''workspace_name'',''"a"'')', 'authenticated', 'authenticated cannot call app.validate_setting');
+select pg_temp.denied('insert into audit.audit_log(action) values (''x'')', 'authenticated', 'authenticated cannot insert into the audit log directly');
+
+\echo == 3. Audit log is append-only
+select pg_temp.rejects('update audit.audit_log set result = result where false', 'append-only', 'UPDATE is blocked even when no row matches');
+select pg_temp.rejects('delete from audit.audit_log where false',                 'append-only', 'DELETE is blocked even when no row matches');
+select pg_temp.rejects('truncate audit.audit_log',                                'append-only', 'TRUNCATE is blocked');
+select pg_temp.ok((select count(*) >= 1 from audit.audit_log where action = 'migration.seed_reference'), 'seed migration wrote an audit event');
+select pg_temp.ok(not has_table_privilege('omnispace_worker','audit.audit_log','INSERT')
+              and not has_table_privilege('omnispace_worker','audit.audit_log','UPDATE')
+              and not has_table_privilege('omnispace_worker','audit.audit_log','DELETE'), 'worker has no direct write privilege on the audit log');
+select pg_temp.ok(has_function_privilege('omnispace_worker','audit.write_event(text,text,text,smallint,text,jsonb,text,text)','EXECUTE'), 'worker can call audit.write_event');
+
+\echo == 4. Settings validation
+select pg_temp.ok(app.validate_setting('sync_interval_minutes','30'),   'sync_interval_minutes 30 is valid');
+select pg_temp.ok(not app.validate_setting('sync_interval_minutes','4'),   'sync_interval_minutes 4 is invalid');
+select pg_temp.ok(not app.validate_setting('sync_interval_minutes','1441'), 'sync_interval_minutes 1441 is invalid');
+select pg_temp.ok(not app.validate_setting('sync_interval_minutes','60.5'), 'non-integer interval is invalid');
+select pg_temp.ok(not app.validate_setting('sync_interval_minutes','"60"'), 'string interval is invalid');
+select pg_temp.ok(not app.validate_setting('base_currency','"USD"'),    'base currency must be PHP');
+select pg_temp.ok(not app.validate_setting('made_up_key','1'),          'unknown keys are rejected');
+select pg_temp.rejects($$insert into app.system_settings(setting_key,setting_value) values ('made_up_key','1')$$, 'system_settings_valid', 'table rejects an unknown key');
+select pg_temp.rejects($$insert into app.system_settings(setting_key,setting_value) values ('export_row_limit','0')$$, 'system_settings_valid', 'table rejects an out-of-range value');
+
+\echo == 5. Organization registry
+select pg_temp.ok((select array_agg(org_code order by org_code) = array['KPOP','PSG'] from org.organization), 'exactly PSG and KPOP are seeded');
+select pg_temp.ok((select count(*) = 0 from org.organization where org_code like 'ZPU%'), 'ZPU is not seeded (not approved, D9)');
+select pg_temp.ok((select count(*) = 2 and bool_and(not is_enabled) and bool_and(transport = 'undecided') from org.org_connection), 'both connections exist, disabled, transport undecided');
+select pg_temp.rejects($$insert into org.organization(org_code, org_name) values ('bad code','x')$$, 'organization_org_code_check', 'organization code format is enforced');
+select pg_temp.rejects($$update org.org_connection set is_enabled = true where org_key = 1$$, 'org_connection_enable_requires_config', 'a connection cannot be enabled before it is configured');
+select pg_temp.rejects($$update org.org_connection set schedule_minutes = 4 where org_key = 1$$, 'schedule_minutes_check', 'schedule_minutes below 5 is rejected');
+select pg_temp.rejects($$insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports) values (1,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true}')$$, 'org_capability_supports_check', 'capability snapshot must declare every supports flag');
+select pg_temp.ok((select count(*) = 4 from app.system_settings), 'only the four documented settings are seeded');
+select pg_temp.ok((select count(*) = 0 from app.system_settings where setting_key = 'reconciliation_tolerance_php'), 'no invented reconciliation tolerance (D12)');
+
+\echo == 6. Worker role and function hardening
+select pg_temp.ok((select not rolcanlogin and not rolbypassrls and not rolsuper from pg_roles where rolname='omnispace_worker'), 'worker role is NOLOGIN, not BYPASSRLS, not superuser');
+select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+                    where n.nspname in ('app','org','audit') and p.prokind='f'
+                      and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
+select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+                    where n.nspname in ('app','org','audit') and (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE'))), 'no function in owned schemas is executable by anon or authenticated');

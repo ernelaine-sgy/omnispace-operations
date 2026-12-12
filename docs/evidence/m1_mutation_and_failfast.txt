@@ -1,0 +1,12 @@
+# Mutation check: each deliberate break must make the tests FAIL
+CAUGHT: anon granted org read -> anon cannot read org.organization
+CAUGHT: RLS disabled on a table -> every table in owned schemas has RLS enabled
+CAUGHT: audit update trigger gone -> UPDATE is blocked even when no row matches
+CAUGHT: worker gets audit insert -> worker has no direct write privilege on the audit log
+CAUGHT: worker can bypass RLS -> worker role is NOLOGIN, not BYPASSRLS, not superuser
+CAUGHT: ZPU seeded -> exactly PSG and KPOP are seeded
+CAUGHT: function public execute -> no function in owned schemas is executable by anon or authenticated
+OK: unmodified database is green after all restores (46 passes)
+
+# Fail-fast proof
+PASS  broken migration failed the run (exit 3)

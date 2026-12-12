@@ -1,7 +1,9 @@
-node_modules
-.next
 .env
-.env.local
-.env*.local
-.vercel
-*.log
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+supabase/.temp/
+supabase/.branches/

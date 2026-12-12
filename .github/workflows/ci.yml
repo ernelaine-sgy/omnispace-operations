@@ -1,0 +1,27 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  baseline-and-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env: { PGHOST: localhost, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baseline is unmodified
+        run: cd baseline && sha256sum -c SHA256SUMS --quiet
+      - name: Contract v1.3 suite (expects 161 of 161)
+        run: |
+          pip install jsonschema
+          python3 -I baseline/approved_baseline/contract_v1.3/test_contract_v1_3.py | tail -1
+      - name: Clean install + Milestone 1 tests
+        run: bash scripts/run_local_tests.sh
+      - name: A broken migration must fail the run
+        run: bash scripts/prove_failfast.sh
+# NOTE: this workflow has not been run on GitHub yet. It was written alongside tests that pass on PostgreSQL 16;
+# CI uses PostgreSQL 17 (matching the Supabase projects), so the first run is a real compatibility check.

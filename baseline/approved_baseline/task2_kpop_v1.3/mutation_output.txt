@@ -1,0 +1,13 @@
+### MUTATION (task2_kpop_v1.3): discounts declared tracked
+FAIL  Every line declares discount_basis not_tracked   <-- 
+FAIL  Reporting labels KpopHAVEN sales before_discount_estimate, not verified net   <-- 
+FAIL  A line claiming not_tracked with a discount amount would be refused by the contract   <-- 
+FAIL  All 12 lines match field by field   <-- [('1', 'discount_basis', 'tracked', 'not_tracked'), ('2', 'discount_basis', 'tracked', 'not_tr
+FAIL  They agree on every field of every line   <-- [('1', 'discount_basis'), ('2', 'discount_basis'), ('3', 'discount_basis')]
+91 of 96 checks passed, 5 FAILED
+### MUTATION (task2_kpop_v1.3): deleted product marked known
+FAIL  The deleted-product line is marked product_identity deleted_or_unknown; all others are known   <-- 
+FAIL  Product ranking excludes the placeholder, but organization revenue keeps its sales (2 x 999.00)   <-- 
+FAIL  All 12 lines match field by field   <-- [('12', 'product_identity', 'known', 'deleted_or_unknown')]
+FAIL  They agree on every field of every line   <-- [('12', 'product_identity'), ('39', 'product_identity'), ('58', 'product_identity')]
+92 of 96 checks passed, 4 FAILED
