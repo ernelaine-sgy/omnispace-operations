@@ -70,7 +70,7 @@ select pg_temp.chk((select count(*) = 1 from audit.audit_log where action = 'use
 
 -- 6. Active Executive: reads yes, writes no
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select api.whoami()->>''role''') = 'executive', 'whoami reports the Executive role');
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_organizations') = '2', 'Executive sees both organizations');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_organizations') = '3', 'Executive sees all three registry organizations');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_org_connections') = '2', 'Executive sees integration status');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_audit_log')::int >= 1, 'Executive can view the audit log');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.list_users()')::int >= 4, 'Executive can view users');
@@ -125,10 +125,13 @@ select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.whoa
 select pg_temp.chk((select count(*) = 0 from pg_class c join pg_namespace n on n.oid=c.relnamespace
                      where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration','core','reporting')
                        and not exists (select 1 from pg_policy pol where pol.polrelid = c.oid)
-                       and n.nspname in ('app','org','audit')), 'every table in app, org, audit has at least one policy');
-select pg_temp.chk((select count(*) = 0 from pg_policies where schemaname in ('app','org','audit','api')
-                     and (qual = 'true' or with_check = 'true')), 'no policy uses USING (true)');
-select pg_temp.chk((select count(*) = 0 from pg_policies where schemaname in ('app','org','audit','api') and roles <> '{authenticated}'), 'every policy is explicitly TO authenticated');
+                       and n.nspname in ('app','org','audit','integration')), 'every table in app, org, audit, integration has at least one policy');
+select pg_temp.chk((select count(*) = 0 from pg_policies where schemaname in ('app','org','audit','api','integration')
+                     and roles <> '{omnispace_worker}' and (qual = 'true' or with_check = 'true')), 'no policy for signed-in users uses USING (true)');
+select pg_temp.chk((select count(*) = 0 from pg_policies where schemaname in ('app','org','audit','api','integration')
+                     and roles not in ('{authenticated}','{omnispace_worker}')), 'every policy names exactly one role: authenticated or the worker');
+select pg_temp.chk((select count(*) = 0 from pg_policies p join pg_roles r on r.rolname = any(p.roles)
+                     where p.schemaname in ('app','audit') and r.rolname = 'omnispace_worker'), 'the worker has no policy on profiles, settings or the audit log');
 select pg_temp.chk((select count(*) = 0 from information_schema.role_table_grants
                      where grantee in ('anon','authenticated') and table_schema in ('app','org','audit','integration','core','reporting')
                        and privilege_type <> 'SELECT'), 'no INSERT/UPDATE/DELETE/TRUNCATE grants for API roles on any owned table');

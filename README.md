@@ -1,36 +1,58 @@
-# OmniSpace Operations Analytics Platform — backend-first
+# OmniSpace Operations Analytics Platform: backend-first
 
-Central, read-only analytics platform over three independent organizations (PSG, KPOP, ZPU-pending).
+Central, read-only analytics platform over three independent organizations (PSG, KPOP, ZPU pending).
 Stack: Supabase (PostgreSQL, Auth, RLS) · Python ETL worker · Next.js on Vercel (later).
+Architecture as built: [docs/architecture.md](docs/architecture.md). Open decisions: [docs/open-decisions.md](docs/open-decisions.md).
 
-## Status
-| Item | State |
-|---|---|
-| `baseline/` — reviewed contract v1.3 + adapters | Approved, **read-only** (checksummed). Contract 161/161, ProGear 92/92, KpopHAVEN 96/96, re-run on PostgreSQL 16 (`docs/evidence/baseline_rerun.txt`) |
-| Milestone 1 migrations (7) | Written and **tested on a clean local PostgreSQL 16**: 47 checks pass, 7/7 deliberate breaks caught, a broken migration fails the run (`docs/evidence/`) |
-| Applied to Supabase | **Yes** — project `icoygxjegprsfnilrolq`, after the owner approved resetting its old prototype. 46/46 acceptance checks pass live; advisors show only INFO (see `docs/evidence/m1_live_supabase.md`, ADR 0002) |
-| Milestone 2 migrations (6): profiles, roles, activation, RLS, API surface, bootstrap | Applied to the same project. Local clean install: 71 checks pass, 10/10 deliberate security breaks caught. Live: 71/71 pass, rolled back; advisors show no security findings (`docs/evidence/m2_live_supabase.md`, ADR 0003) |
-| Real Supabase sign-in tokens, TOTP/aal2, Data API calls | **Not tested** — live tests impersonate users with SQL roles and claims |
-| GitHub Actions workflow | Written, **not yet run** |
-| Worker, warehouse, analytics, frontend | Not started |
+## Status (central project `icoygxjegprsfnilrolq`)
+"Tested" means the test was executed and passed, with output saved in `docs/evidence/`.
 
-## Run the tests
+| Feature | Status | Evidence | Remaining issues |
+|---|---|---|---|
+| Database schemas | Tested | M1 local 63/63, live 63/63 | none |
+| Organization registry | Tested | M1/M3 local + live; ZPU pending row and its guard tested | ZPU source inspected, 9 decisions open (D9, `docs/source-inspection/zpu.md`); PSG code provisional (D21) |
+| Authentication | **Implemented** | Signup trigger and profile model tested with SQL-level impersonation (M2 72/72 live) | **Real-token test not yet run (D19)** |
+| Roles and permissions | **Implemented** | M2 72/72 live, 10/10 deliberate breaks caught | Same: needs the real-token run |
+| RLS | **Implemented** | Policies on every table; advisors clean; M1–M3 live | Same: needs the real-token run |
+| Data API exposure of `api` | **Not verified** | Cannot be read from SQL | Owner must expose `api` (D18), then the real-token test checks it |
+| Source configuration | In Progress | Source-system registry tested (M3 84/84 live) | Connection config and worker login blocked by D3 |
+| Staging | Not Started | | Depends on fact grain (D1, D2, D10) |
+| Synchronization | In Progress | Batches, checkpoints, logs, quarantine tested (M3 84/84 live, 10/10 deliberate breaks caught) | Running a sync blocked by D3/D4; retention (D20) |
+| Warehouse | Blocked | | Grain approval (D1, D2, D10), FX source (D11) |
+| Database functions | Tested | Permission allow-list checked live; every function pins search_path | Per-function reference is in the data dictionary |
+| Audit logging | Tested | Append-only proven; admin actions audited (M1–M3) | none |
+| Automated tests | Tested (local + live SQL) | `docs/evidence/m1_m2_m3_local_run.txt`, `m*_live_supabase.md` | GitHub Actions not yet run; Supabase CLI not used yet |
+
+## Run the tests (disposable local PostgreSQL)
 ```bash
-export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=...   # a DISPOSABLE server
-bash scripts/run_local_tests.sh      # drops/creates omnispace_central_test, applies migrations, runs audits + tests
+export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=...   # a DISPOSABLE server, never a real project
+bash scripts/run_local_tests.sh      # clean install of every migration + M1, M2, M3 tests
 bash scripts/prove_failfast.sh       # a broken migration must fail the run
-bash scripts/mutation_check_m2.sh    # 10 deliberate security breaks, each must be caught (needs the test DB from run_local_tests.sh)
+bash scripts/mutation_check_m2.sh    # 10 security breaks, each must be caught
+bash scripts/mutation_check_m3.sh    # 10 sync-integrity breaks, each must be caught
+python3 scripts/make_live_tests.py   # regenerate supabase/tests/live/*.sql after changing a test
 (cd baseline && sha256sum -c SHA256SUMS --quiet)
-python3 -I baseline/approved_baseline/contract_v1.3/test_contract_v1_3.py   # needs: pip install jsonschema
 ```
 
+## Real-token test (run on your own computer)
+Uses the project URL and the **publishable** key only; refuses a secret/service-role key.
+1. Supabase dashboard → Project Settings → Data API → Exposed schemas: add `api`, save.
+2. `pip install bcrypt` then `export SUPABASE_URL=https://<ref>.supabase.co SUPABASE_PUBLISHABLE_KEY=<publishable key>`
+3. `python3 scripts/real_token_test.py prepare` → paste the printed SQL file into the SQL Editor and run it.
+4. `python3 scripts/real_token_test.py run` → writes `docs/evidence/real_token_<date>_<run>.md`.
+5. `python3 scripts/real_token_test.py teardown` → paste that SQL file into the SQL Editor (deletes the 3 temporary accounts).
+
+Requires TOTP MFA to be enabled in Authentication settings (it is on by default). While the temporary Super Admin exists,
+`app.bootstrap_super_admin` refuses to run, so finish the teardown first.
+
 ## First Super Admin
-Sign up through Supabase Auth first (the account starts inactive), then run as the database owner, not through the API:
-`select app.bootstrap_super_admin('you@example.com');`
-Admin RPCs require an MFA (aal2) session by default; enrol TOTP first.
+Create your account (Authentication → Users → Add user; it starts inactive), then as the database owner:
+`select app.bootstrap_super_admin('you@example.com');`. Admin actions require an MFA (aal2) session.
 
 ## Layout
-`baseline/` reviewed files (never edit) · `supabase/migrations/` central DB only · `supabase/tests/` · `scripts/` · `docs/` (ADRs, data dictionary, evidence, open decisions) · `worker/` and `web/` placeholders.
+`baseline/` reviewed files (never edit) · `supabase/migrations/` central DB only · `supabase/tests/` (local + `live/`) ·
+`scripts/` · `docs/` (architecture, ADRs, data dictionary, evidence, open decisions, `source-inspection/` incl. ZPU) · `worker/` and `web/` placeholders.
 
 ## Rules
-Never run source migration 010 outside staging with owner approval · never modify source databases · no secrets in the repo · no test claims without saved output.
+Never run source migration 010 outside staging with owner approval · never modify source databases · no secrets in the repo ·
+no test claims without saved output · nothing marked Tested without an executed, passing test.

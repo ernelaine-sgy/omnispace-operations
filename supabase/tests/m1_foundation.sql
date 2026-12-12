@@ -35,7 +35,7 @@ select pg_temp.ok((select count(*) = 0 from pg_class c join pg_namespace n on n.
 \echo == 2. Default deny: anon and authenticated
 select pg_temp.denied(format('select 1 from %s limit 1', t), 'anon', format('anon cannot read %s', t))
 from (select format('%I.%I', n.nspname, c.relname) as t from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where c.relkind in ('r','p') and n.nspname in ('app','org','audit')) tbl;
+      where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration')) tbl;
 create or replace function pg_temp.rows_as_signed_out(t text) returns void language plpgsql as $$
 declare n bigint;
 begin
@@ -47,7 +47,7 @@ begin
 end $$;
 select pg_temp.rows_as_signed_out(format('%I.%I', n.nspname, c.relname))
 from pg_class c join pg_namespace n on n.oid=c.relnamespace
-where c.relkind in ('r','p') and n.nspname in ('app','org','audit');
+where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration');
 select pg_temp.denied('select audit.write_event(''x'')', 'anon',          'anon cannot call audit.write_event');
 select pg_temp.denied('select audit.write_event(''x'')', 'authenticated', 'authenticated cannot call audit.write_event');
 select pg_temp.denied('select app.validate_setting(''workspace_name'',''"a"'')', 'authenticated', 'authenticated cannot call app.validate_setting');
@@ -75,8 +75,14 @@ select pg_temp.rejects($$insert into app.system_settings(setting_key,setting_val
 select pg_temp.rejects($$insert into app.system_settings(setting_key,setting_value) values ('export_row_limit','0')$$, 'system_settings_valid', 'table rejects an out-of-range value');
 
 \echo == 5. Organization registry
-select pg_temp.ok((select array_agg(org_code order by org_code) = array['KPOP','PSG'] from org.organization), 'exactly PSG and KPOP are seeded');
-select pg_temp.ok((select count(*) = 0 from org.organization where org_code like 'ZPU%'), 'ZPU is not seeded (not approved, D9)');
+select pg_temp.ok((select array_agg(org_code || ':' || registry_status order by org_code) = array['KPOP:approved','PSG:provisional','ZPU_PENDING:pending'] from org.organization), 'registry holds KPOP (approved), PSG (provisional) and ZPU (pending placeholder)');
+select pg_temp.ok((select not is_active and industry is null and hq_city is null from org.organization where org_code = 'ZPU_PENDING'), 'ZPU is inactive with no invented industry or city');
+select pg_temp.ok((select count(*) = 0 from org.org_connection c join org.organization o using (org_key) where o.registry_status = 'pending')
+              and (select count(*) = 0 from org.org_capability c join org.organization o using (org_key) where o.registry_status = 'pending')
+              and (select count(*) = 0 from org.source_system c join org.organization o using (org_key) where o.registry_status = 'pending'), 'ZPU has no connection, capabilities or source system');
+select pg_temp.rejects($$insert into org.org_connection (org_key) select org_key from org.organization where org_code = 'ZPU_PENDING'$$, 'ORG_PENDING', 'a connection cannot be created for a pending organization');
+select pg_temp.rejects($$insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports) select org_key,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true,"expenses":true,"targets":true,"inventory_history":true,"channel":true}' from org.organization where org_code = 'ZPU_PENDING'$$, 'ORG_PENDING', 'capabilities cannot be invented for a pending organization');
+select pg_temp.rejects($$update org.organization set is_active = true where org_code = 'ZPU_PENDING'$$, 'organization_pending_is_inactive', 'a pending organization cannot be activated');
 select pg_temp.ok((select count(*) = 2 and bool_and(not is_enabled) and bool_and(transport = 'undecided') from org.org_connection), 'both connections exist, disabled, transport undecided');
 select pg_temp.rejects($$insert into org.organization(org_code, org_name) values ('bad code','x')$$, 'organization_org_code_check', 'organization code format is enforced');
 select pg_temp.rejects($$update org.org_connection set is_enabled = true where org_key = 1$$, 'org_connection_enable_requires_config', 'a connection cannot be enabled before it is configured');
@@ -88,13 +94,13 @@ select pg_temp.ok((select count(*) = 0 from app.system_settings where setting_ke
 \echo == 6. Worker role and function hardening
 select pg_temp.ok((select not rolcanlogin and not rolbypassrls and not rolsuper from pg_roles where rolname='omnispace_worker'), 'worker role is NOLOGIN, not BYPASSRLS, not superuser');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api') and p.prokind='f'
+                    where n.nspname in ('app','org','audit','api','integration') and p.prokind='f'
                       and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
+                    where n.nspname in ('app','org','audit','api','integration') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
 select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array[
-      'api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.update_my_preferences','api.whoami',
+      'api.admin_review_quarantine','api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.update_my_preferences','api.whoami',
       'app.has_role','app.is_active']
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname in ('app','org','audit','api') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
+    where n.nspname in ('app','org','audit','api','integration') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
   'authenticated can execute exactly the approved helper and api functions');

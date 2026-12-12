@@ -11,4 +11,5 @@ for f in $(ls supabase/migrations/*.sql | sort); do echo "apply ${f##*/}"; $P -d
 $P -d $DB -f scripts/audit-rls.sql
 $P -d $DB -f supabase/tests/m1_foundation.sql
 $P -d $DB -f supabase/tests/m2_auth.sql
-echo "ALL MILESTONE 1 AND 2 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m3_sync.sql
+echo "ALL MILESTONE 1, 2 AND 3 CHECKS PASSED"

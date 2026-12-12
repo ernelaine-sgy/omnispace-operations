@@ -1,5 +1,5 @@
 CAUGHT: authenticated may UPDATE profiles directly  ->  failed: direct UPDATE of own role is denied | direct UPDATE of another profile is denied | role change is audited with old and new values | 
-CAUGHT: audit policy becomes USING (true)  ->  failed: pending user sees no audit rows | no policy uses USING (true)
+CAUGHT: audit policy becomes USING (true)  ->  failed: pending user sees no audit rows | no policy for signed-in users uses USING (true)
 CAUGHT: settings readable by any active user  ->  failed: Executive cannot read system settings
 CAUGHT: new accounts start ACTIVE  ->  failed: new profiles are inactive Executives | role/is_active in user_metadata is ignored | pending user is reported inactive | pending user
 CAUGHT: bootstrap callable by authenticated  ->  failed: API roles cannot execute bootstrap
@@ -10,4 +10,3 @@ CAUGHT: self-modification guard removed  ->  failed: Super Admin cannot deactiva
 CAUGHT: is_active check dropped from has_role  ->  failed: a deactivated admin loses access immediately, even with a still-valid MFA token
 
 mutations caught: 10 / 10
-PASS  broken migration failed the run (exit 3)
