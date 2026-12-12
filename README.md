@@ -11,13 +11,14 @@ Architecture as built: [docs/architecture.md](docs/architecture.md). Open decisi
 |---|---|---|---|
 | Database schemas | Tested | M1 local 63/63, live 63/63 | none |
 | Organization registry | Tested | M1/M3 local + live; ZPU pending row and its guard tested | ZPU source inspected, 9 decisions open (D9, `docs/source-inspection/zpu.md`); PSG code provisional (D21) |
-| Authentication | **Implemented** | Signup trigger and profile model tested with SQL-level impersonation (M2 72/72 live) | **Real-token test not yet run (D19)** |
-| Roles and permissions | **Implemented** | M2 72/72 live, 10/10 deliberate breaks caught | Same: needs the real-token run |
+| Authentication | **Implemented** | Signup trigger and profile model tested with SQL-level impersonation (M2 74/74 live) | **Real-token test not yet run (D19)** |
+| Roles and permissions | **Implemented** | M2 74/74 live, 11/11 deliberate breaks caught; audit log Super Admin only (migration 20) | Same: needs the real-token run |
 | RLS | **Implemented** | Policies on every table; advisors clean; M1–M3 live | Same: needs the real-token run |
 | Data API exposure of `api` | **Not verified** | Cannot be read from SQL | Owner must expose `api` (D18), then the real-token test checks it |
-| Source configuration | In Progress | Source-system registry tested (M3 84/84 live) | Connection config and worker login blocked by D3 |
+| Source configuration | In Progress | Source-system registry tested (M3 84/84 live) | D3 decided (ADR 0005); connection-config RPCs not built yet |
+| Source-side sync gateway (`source_side/030`) | Tested (local) | 36/36 checks per store on ProGear and KpopHAVEN, 11/11 deliberate breaks caught (`docs/evidence/sync_access_local_run.txt`) | Not installed in any organization project; real HTTPS call not yet made |
 | Staging | Not Started | | Depends on fact grain (D1, D2, D10) |
-| Synchronization | In Progress | Batches, checkpoints, logs, quarantine tested (M3 84/84 live, 10/10 deliberate breaks caught) | Running a sync blocked by D3/D4; retention (D20) |
+| Synchronization | In Progress | Batches, checkpoints, logs, quarantine tested (M3 84/84 live, 10/10 deliberate breaks caught) | Running a sync needs the Edge Function (D4, decided, not built) and an organization install; retention (D20) |
 | Warehouse | Blocked | | Grain approval (D1, D2, D10), FX source (D11) |
 | Database functions | Tested | Permission allow-list checked live; every function pins search_path | Per-function reference is in the data dictionary |
 | Audit logging | Tested | Append-only proven; admin actions audited (M1–M3) | none |
@@ -28,7 +29,7 @@ Architecture as built: [docs/architecture.md](docs/architecture.md). Open decisi
 export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=...   # a DISPOSABLE server, never a real project
 bash scripts/run_local_tests.sh      # clean install of every migration + M1, M2, M3 tests
 bash scripts/prove_failfast.sh       # a broken migration must fail the run
-bash scripts/mutation_check_m2.sh    # 10 security breaks, each must be caught
+bash scripts/mutation_check_m2.sh    # 11 security breaks, each must be caught
 bash scripts/mutation_check_m3.sh    # 10 sync-integrity breaks, each must be caught
 python3 scripts/make_live_tests.py   # regenerate supabase/tests/live/*.sql after changing a test
 (cd baseline && sha256sum -c SHA256SUMS --quiet)

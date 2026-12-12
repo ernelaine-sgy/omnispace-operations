@@ -1,0 +1,101 @@
+# 030_omnispace_sync_access.sql local evidence
+# run: 2026-12-12T22:08:45Z  postgres: 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)
+# 030 sha256: c66d05afe6deef6ed1d0d5bc485b81a8efb9c5db39b9b7da872ea90e0d994ad7
+
+== kpop: baseline build and adapter tests
+96 of 96 checks passed
+== kpop: apply 030 twice
+PASS  anon cannot execute get_page
+PASS  anon cannot execute meta
+PASS  anon has no usage on omnispace_sync
+PASS  PUBLIC cannot execute get_page
+PASS  authenticated cannot execute the gate directly
+PASS  authenticated still cannot execute omnispace_api.get_page
+PASS  authenticated has no usage on omnispace_api
+PASS  all omnispace_sync functions are security definer with empty search_path
+PASS  allowed_user has RLS enabled and no policies
+PASS  omnispace_reader grants unchanged
+PASS  sync: meta() equals the adapter's meta()
+PASS  sync: get_page with named arguments (as the Data API sends JSON) equals the adapter
+PASS  sync: products page equals the adapter
+PASS  sync: limit defaults to 500 when omitted
+PASS  sync: next cursor continues the walk
+PASS  sync: adapter validation errors still reach the caller (limit 0)
+PASS  sync: cannot call omnispace_api.get_page directly
+PASS  sync: cannot read omnispace_api.config
+PASS  sync: cannot call the gate directly
+PASS  sync: cannot read the allow-list
+PASS  sync: cannot add a user to the allow-list
+PASS  sync: KPOP orders not readable directly (0 rows under store RLS)
+PASS  sync: KPOP order_items not readable directly
+PASS  sync: KPOP customers not readable directly
+PASS  sync: KPOP create_order refused (no write path)
+PASS  other user: get_page denied
+PASS  other user: meta denied
+PASS  no sub claim: get_page denied
+PASS  no claims at all: meta denied
+PASS  forged sub that is not an auth user: denied
+PASS  anon: get_page denied
+PASS  anon: meta denied
+PASS  old sync user works while listed
+PASS  old sync user denied once removed from the list
+PASS  deleting the auth user removes its allow-list row
+PASS  main sync user still listed
+SYNC_ACCESS_RESULT 36/0
+== progear: baseline build and adapter tests
+92 of 92 checks passed
+== progear: apply 030 twice
+PASS  anon cannot execute get_page
+PASS  anon cannot execute meta
+PASS  anon has no usage on omnispace_sync
+PASS  PUBLIC cannot execute get_page
+PASS  authenticated cannot execute the gate directly
+PASS  authenticated still cannot execute omnispace_api.get_page
+PASS  authenticated has no usage on omnispace_api
+PASS  all omnispace_sync functions are security definer with empty search_path
+PASS  allowed_user has RLS enabled and no policies
+PASS  omnispace_reader grants unchanged
+PASS  sync: meta() equals the adapter's meta()
+PASS  sync: get_page with named arguments (as the Data API sends JSON) equals the adapter
+PASS  sync: products page equals the adapter
+PASS  sync: limit defaults to 500 when omitted
+PASS  sync: next cursor continues the walk
+PASS  sync: adapter validation errors still reach the caller (limit 0)
+PASS  sync: cannot call omnispace_api.get_page directly
+PASS  sync: cannot read omnispace_api.config
+PASS  sync: cannot call the gate directly
+PASS  sync: cannot read the allow-list
+PASS  sync: cannot add a user to the allow-list
+PASS  sync: ProGear sales not readable directly (0 rows under store RLS)
+PASS  sync: ProGear sale_items not readable directly
+PASS  sync: ProGear customers not readable directly
+PASS  sync: ProGear returns not readable directly
+PASS  other user: get_page denied
+PASS  other user: meta denied
+PASS  no sub claim: get_page denied
+PASS  no claims at all: meta denied
+PASS  forged sub that is not an auth user: denied
+PASS  anon: get_page denied
+PASS  anon: meta denied
+PASS  old sync user works while listed
+PASS  old sync user denied once removed from the list
+PASS  deleting the auth user removes its allow-list row
+PASS  main sync user still listed
+SYNC_ACCESS_RESULT 36/0
+== 030 refuses to run without the adapter
+PASS  030 refuses to run without the adapter
+ALL_SYNC_ACCESS_TESTS_PASSED
+
+# mutation check
+KILLED    gate skipped in get_page
+KILLED    gate skipped in meta
+KILLED    null user allowed
+KILLED    anon granted execute
+KILLED    PUBLIC keeps execute on get_page
+KILLED    allow-list readable by authenticated
+KILLED    gate executable by authenticated
+KILLED    allow-list row survives user deletion
+KILLED    limit ignored
+KILLED    wrapper not security definer search_path pinned
+KILLED    adapter grants opened to authenticated
+MUTATION_RESULT killed=11 survived=0

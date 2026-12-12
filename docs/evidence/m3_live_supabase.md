@@ -49,3 +49,16 @@ pg_graphql is not installed, so there is no GraphQL route into these tables.
 
 ## Advisors
 Security: no findings. Performance: 13 x INFO "unused index" (all tables empty), no action.
+
+## Update 2026-12-13: migration 20 (audit log readable by Super Admins only)
+Applied live as version 20261212000020. Milestone 2 suite updated (Executive now sees 0 audit rows via the view and the
+table; Super Admin sees them without MFA) and made safe for a project that already has a real Super Admin (existing ones
+are set aside inside the rolled-back transaction).
+
+    local:  M2 74/74, M3 84/84, M2 deliberate breaks 11/11 caught (new: "audit log readable by every active user again")
+    live:   LIVE_M2_RESULT passed=74 failed=0 failures=none
+    policies md5 local = live: 3b11743f8245466ad664951ce2fc2f6f
+    afterwards: omnispaceoperations@gmail.com still super_admin/active; 1 auth user; settings unchanged
+
+Security advisor now also reports WARN "Leaked password protection disabled" (Supabase Auth setting, appears once real
+users exist). Not a database change; owner action in Authentication settings.

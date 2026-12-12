@@ -10,3 +10,5 @@ Status: applied to the central project; test evidence in docs/evidence/.
 7. **Executives cannot see** connection endpoints, Vault secret references or overlap settings (column-level grant) or system settings.
 8. **Deferred to Milestone 3:** RPCs to manage org_connection (enable/disable, configure), because they depend on decision D3 (adapter transport).
 9. Customer data never appears in this layer; profiles hold only the account's own e-mail via auth.users.
+
+10. **Amended 2026-12-13 (migration 20):** the audit log is readable by Super Admins only (it was any active user), matching master prompt section 4 and the frontend navigation.

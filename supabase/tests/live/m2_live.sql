@@ -40,6 +40,9 @@ select pg_temp.chk((select bool_and(role = 'executive' and not is_active) from a
 select pg_temp.chk((select role = 'executive' and not is_active from app.profiles where id = pg_temp.uid('meta')), 'role/is_active in user_metadata is ignored');
 
 -- 2. Bootstrap of the first Super Admin
+-- A live project may already have a real Super Admin, and bootstrap (correctly) refuses then. Set any existing ones aside
+-- inside this transaction; it is always rolled back, so real accounts are never changed.
+update app.profiles set is_active = false where role = 'super_admin' and is_active and id not in (select id from u);
 select pg_temp.chk(app.bootstrap_super_admin('ADMIN@test.local') = pg_temp.uid('admin'), 'bootstrap promotes the named account (case-insensitive email)');
 select pg_temp.chk((select role = 'super_admin' and is_active from app.profiles where id = pg_temp.uid('admin')), 'bootstrapped account is an active Super Admin');
 do $$ begin
@@ -73,7 +76,9 @@ select pg_temp.chk((select count(*) = 1 from audit.audit_log where action = 'use
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select api.whoami()->>''role''') = 'executive', 'whoami reports the Executive role');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_organizations') = '3', 'Executive sees all three registry organizations');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_org_connections') = '2', 'Executive sees integration status');
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_audit_log')::int >= 1, 'Executive can view the audit log');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_audit_log') = '0', 'Executive cannot view the audit log (Super Admin only)');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from audit.audit_log') = '0', 'Executive sees no audit rows even querying the table directly');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', 'select count(*) from api.v_audit_log')::int >= 1, 'Super Admin can view the audit log (no MFA needed to read)');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.list_users()')::int >= 4, 'Executive can view users');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from app.system_settings') = '0', 'Executive cannot read system settings');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select endpoint from org.org_connection limit 1') like 'ERR:42501:%', 'Executive cannot read connection endpoints');
