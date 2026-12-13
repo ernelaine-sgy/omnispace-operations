@@ -13,7 +13,7 @@ suggested in the original master prompt. The project owner approved keeping thes
 | `org` | Organization registry, source systems, connection configuration (Vault secret *reference* only), capability snapshots, connection checks | Only through `api` | part of `control` |
 | `integration` | Synchronization: batches, checkpoints (composite cursor), sync log, quarantine. Staging tables will also live here once their grain is approved. | Only through `api` | `staging` + sync parts of `control` |
 | `core` | Conformed and snowflaked dimensions, six facts, FX, category map, source control totals (galaxy schema, System Documentation 18/20). Written only by `integration.load_page` (ADR 0006). Built and tested locally (M4); not applied live (D23). | Only through `api` | `warehouse` |
-| `reporting` | Aggregates and marts for dashboards. Empty until `core` exists. | Only through `api` | `warehouse` (marts) |
+| `reporting` | Daily summaries (20.7), KPI views, OLAP source view; rebuilt for changed dates after each load (ADR 0007). Built and tested locally (M5). | Only through `api` | `warehouse` (marts) |
 | `audit` | Append-only audit log. UPDATE, DELETE and TRUNCATE are blocked by privileges and by triggers. | Only through `api` | `audit` |
 
 Why not the prompt's names: the prompt allows a better arrangement when justified. Here the reasons are security
@@ -27,7 +27,7 @@ Why not the prompt's names: the prompt allows a better arrangement when justifie
 | `authenticated` + inactive profile | Signed up, not yet approved | Sees only its own profile |
 | `authenticated` + active Executive | Approved user | Reads organizations, connections (no endpoint/secret columns), source systems, batch status, checkpoint freshness, user list; changes own preferences. **No audit log** (migration 20) |
 | `authenticated` + active Super Admin | Approved administrator | Everything an Executive can, plus the audit log, sync log and quarantine; admin RPCs (activate/deactivate users, change roles, change settings, review quarantine) **only with an MFA (aal2) session** |
-| `omnispace_worker` | ETL worker. **NOLOGIN** until the D4 runtime (Edge Function) is built | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
+| `omnispace_worker` | ETL worker. **NOLOGIN** (no password). The sync-runner Edge Function connects with the server-side DB URL and runs every statement after `SET LOCAL ROLE omnispace_worker` (ADR 0008) | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
 | Database owner | Migrations and owner-only procedures | `app.bootstrap_super_admin`, real-token test setup/teardown |
 
 Role authority lives in `app.profiles`, never in JWT claims or user metadata. Deactivation takes effect on the next request.
@@ -39,8 +39,9 @@ org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-
    --(HTTPS Data API: publishable key + sync user token, contract v1.3)--> Edge Function (D4) --> central DB
    worker --> integration.sync_batch / sync_log / quarantine_record / sync_checkpoint     (built, Milestone 3)
    worker --> integration staging tables                                                 (not built: grain open)
+   pg_cron (5 min) --> Edge Function sync-runner (as omnispace_worker) --> org gateways (HTTPS)                (M6, local)
    runner --> integration.load_page --> raw_record + core dimensions/facts (+ quarantine, reconciliation)   (M4, local)
-   core --> reporting marts --> api views --> Next.js                                                       (not built: Milestone 5)
+   core --> reporting.refresh_changed --> daily summaries + views --> api views / api.olap --> Next.js      (M5, local)
 ```
 
 ## Synchronization model (Milestone 3)

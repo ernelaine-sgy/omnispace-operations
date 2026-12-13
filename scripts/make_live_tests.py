@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates supabase/tests/live/m{1,2,3,4}_live.sql from the local test files. A live variant has no transaction wrapper
+"""Generates supabase/tests/live/m{1,2,3,4,5,6}_live.sql from the local test files. A live variant has no transaction wrapper
 and ends with a deliberate exception, so a SQL tool that runs it as one transaction rolls everything back and returns
 'LIVE_Mx_RESULT passed=.. failed=.. failures=..' in the error text."""
 import os, re
@@ -29,5 +29,7 @@ def m1():
 os.makedirs(os.path.join(T, "live"), exist_ok=True)
 for name, text in [("m1_live.sql", m1()), ("m2_live.sql", from_collecting("m2_auth.sql", "LIVE_M2_RESULT")),
                    ("m3_live.sql", from_collecting("m3_sync.sql", "LIVE_M3_RESULT")),
-                   ("m4_live.sql", from_collecting("m4_warehouse.sql", "LIVE_M4_RESULT"))]:
+                   ("m4_live.sql", from_collecting("m4_warehouse.sql", "LIVE_M4_RESULT")),
+                   ("m5_live.sql", from_collecting("m5_reporting.sql", "LIVE_M5_RESULT")),
+                   ("m6_live.sql", from_collecting("m6_runner.sql", "LIVE_M6_RESULT"))]:
     open(os.path.join(T, "live", name), "w").write(text); print("wrote", name)

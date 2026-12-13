@@ -32,7 +32,7 @@ not_tracked`, so following 22.13 would load **zero** KpopHAVEN sales. The owner 
 - one setting, `require_unit_cost`, restores the 22.13 rule exactly: such lines go to quarantine with `COST_REQUIRED`.
 The question about cost is in both organizations' requirements documents; their answers change data, not structure.
 The documentation change is written as amendment **A1** in `docs/system-documentation-amendments.md` (with A2 for
-status/returns key and A3 for the Unmapped channel), awaiting the owner's approval. A1 also binds the reporting layer:
+status/returns key and A3 for the Unmapped channel), approved by the owner on 2026-12-13. A1 also binds the reporting layer:
 cost measures are never computed with a cost of 0 and always show their cost coverage.
 
 ## How a page loads (`integration.load_page(batch_id, page)`, worker only)

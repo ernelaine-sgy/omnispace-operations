@@ -3,12 +3,20 @@
 Each amendment records where the build intentionally differs from the System Documentation, why, and the exact
 replacement text. Status changes from **Proposed** to **Approved** only when the project owner approves it.
 
+| Amendment | Status | Date |
+|---|---|---|
+| A1 missing unit cost | **Approved** | 2026-12-13 |
+| A2 Processing status, return-line key | **Approved** | 2026-12-13 |
+| A3 Unmapped channel | **Approved** | 2026-12-13 |
+
+The original System Documentation v1.0 text is preserved unchanged; these amendments are read alongside it.
+
 ---
 
 ## A1: sale lines without unit cost (section 22.13, decision 1; also 20.3 and 22.6 Completeness)
 
-**Status: Proposed** (implemented as decision D22 in migration 21, ADR 0006; owner delegated the choice 2026-12-13;
-reviewer recommends formal approval).
+**Status: Approved** by the project owner on 2026-12-13 (implemented as decision D22 in migrations 21, 23, 24 and the
+reporting layer). The approval covers the documentation only; deployment is authorized separately (D23 to D25).
 
 **Current text (22.13, decision 1):** "Confirmed: cost is required on every sale line and a line without it is
 rejected, so margins are never inflated."
@@ -51,7 +59,8 @@ price and quantity are present ... row is rejected").
 
 ## A2: order status values (20.10) and returns grain key (20.3, 22.4)
 
-**Status: Proposed** (implemented in migrations 22 and 23, ADR 0006).
+**Status: Approved** by the project owner on 2026-12-13 (implemented in migrations 22 and 23, ADR 0006). Documentation
+only; deployment is authorized separately.
 
 **Order status (20.10):**
 - **Current text:** order status "Completed, Pending, Cancelled".
@@ -68,7 +77,8 @@ price and quantity are present ... row is rejected").
 
 ## A3: missing channel (20.2 dim_channel, 20.10)
 
-**Status: Proposed** (implemented in migration 22, ADR 0006).
+**Status: Approved** by the project owner on 2026-12-13 (implemented in migrations 22 and 24, ADR 0006). Documentation
+only; deployment is authorized separately.
 
 **Current text:**
 - 20.10 lists channel_type "Walk-in, Online".
