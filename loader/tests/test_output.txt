@@ -1,0 +1,169 @@
+
+-- configuration and keys
+PASS  settings refuse to start without OMNISPACE_WAREHOUSE_DSN
+PASS  credentials are read from environment variables and never shown in repr()
+PASS  a missing sync password stops that org with a clear configuration error
+PASS  the loader refuses a sb_secret_ key before making any call
+PASS  the loader refuses a legacy service_role key before making any call
+PASS  publishable and legacy anon keys are accepted
+PASS  plain http is refused (http://store.example.test, local test flag True)
+PASS  plain http is refused (http://127.0.0.1:9, local test flag False)
+PASS  no password, key or connection string is written in the loader's source
+
+building the KPOP store (corrected schema + 010 + 020 + 030, fictional data) ...
+PASS  warehouse DDL runs twice without error
+(waiting 62 s so the gateway's default window, now minus 60 s, covers the fixture)
+
+-- KPOP: first sync through the real 030 gateway
+PASS  first sync: every entity batch finished (four core ok, three declared unsupported)
+PASS  first sync used the gateway's own default window (now minus 60 s) and reused it for every entity
+PASS  first sync: warehouse products equal the adapter's records exactly (8 keys)
+PASS  first sync: warehouse order_lines equal the adapter's records exactly (113 keys)
+PASS  first sync: warehouse inventory_snapshots equal the adapter's records exactly (4 keys)
+PASS  first sync: warehouse control_totals equal the adapter's records exactly (13 keys)
+PASS  first sync: order lines needed many pages of 7 (cursor exercised)
+PASS  same-millisecond rows span page boundaries and none is skipped or repeated
+PASS  every raw page passed the contract's own page_errors()
+PASS  first sync: nothing quarantined, nothing stale
+PASS  reconciliation: every date matches except 12 Dec, where the adapter withheld o10 (discount above gross)
+PASS  reconciliation: the 12 Dec difference is reported in the run, not hidden (status attention)
+PASS  unsupported entities are recorded as not available, never as zero rows of data
+PASS  watermark moved to the run's window end for every entity; no batch left open
+PASS  logs carry no password, key or session token
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  an immediate second sync changes nothing (overlap re-reads are 'unchanged')
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+
+-- KPOP: incremental sync after edits, deletions and late commits
+PASS  incremental: warehouse order lines equal the adapter again after the edits
+PASS  incremental (020 v2.1): deleting a line re-sends the order's other line, renumbered with the whole shipping, so a normal sync picks it up
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  a replay-window over the same dates finds nothing left to repair
+PASS  incremental: a deleted line arrives as a tombstone and is kept, marked deleted
+PASS  incremental: tombstoned lines are left out of v_sales_line
+PASS  incremental: a deleted variant arrives as a product tombstone
+PASS  incremental: an order that leaves Completed (o4 cancelled) is updated and drops out of net sales
+PASS  incremental: only changed rows were written (others unchanged or not re-sent)
+PASS  incremental: reconciliation follows the changes (11 Dec drops o4, 10 Dec gains o3) and still matches
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  late commit 5 minutes behind the watermark is caught by the 15-minute overlap
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  late commit 40 minutes behind the watermark is outside the overlap and is missed by a normal sync
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  replay-window over the last two hours repairs it without moving the watermark
+
+-- PSG (reference server): isolation, same-millisecond updates, stale re-sends, tombstones,
+   control-total mismatch, broken records, bad pages, 501, wrong org
+PASS  PSG first sync: all seven entities ok, nothing quarantined, reconciliation clean
+PASS  PSG order_lines: warehouse equals what the store sent
+PASS  PSG products: warehouse equals what the store sent
+PASS  PSG control_totals: warehouse equals what the store sent
+PASS  PSG inventory_snapshots: warehouse equals what the store sent
+PASS  PSG returns: warehouse equals what the store sent
+PASS  PSG expenses: warehouse equals what the store sent
+PASS  PSG targets: warehouse equals what the store sent
+PASS  isolation: the same line key and product id exist once per org, each with its own data
+PASS  isolation: loading PSG changed nothing of KPOP's
+PSG 2026-12-09: mismatch (warehouse 5 lines / 11706.00, store 5 lines / 11711.00, 0 quarantined lines)
+PASS  same-millisecond update: a re-sent record with the same source_updated_at replaces the stored one
+PASS  stale re-send: an older version is ignored and counted as stale
+PASS  tombstone: the deleted line is kept with is_deleted true and leaves net sales
+PASS  a tombstone on a completed line (11 Dec) leaves that day's net sales, and the day still matches
+PASS  control-total mismatch: 9 Dec is reported as a mismatch of -5.00 (warehouse minus store)
+PASS  control-total within tolerance: 10 Dec differs by 0.50 and passes, with the difference kept
+PASS  the run is marked attention because of the mismatch
+PSG 2026-12-09: mismatch (warehouse 6 lines / 14606.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  broken records: each one is quarantined with its reason
+PASS  broken records: none of them reached the warehouse tables
+PASS  broken records: the valid record on the same page still loaded
+PASS  broken product with a phone number in its name is quarantined
+PASS  the watermark still advanced past the quarantined records (they are reported, not retried forever)
+PASS  reconciliation shows how many quarantined lines fall on each date (9 Dec)
+PSG 2026-12-09: mismatch (warehouse 6 lines / 14606.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  re-sent broken records do not pile up: quarantine keeps one row per record and counts sightings
+PSG 2026-12-09: mismatch (warehouse 6 lines / 14606.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  bad page (COUNT_MISMATCH): the batch fails with that reason, the watermark stays, other entities still load
+PSG 2026-12-09: mismatch (warehouse 7 lines / 17506.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  after the store fixes it (COUNT_MISMATCH), the next run resumes and loads the held-back rows
+PSG 2026-12-09: mismatch (warehouse 7 lines / 17506.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  bad page (NOT_ASCENDING): the batch fails with that reason, the watermark stays, other entities still load
+PSG 2026-12-09: mismatch (warehouse 8 lines / 20406.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  after the store fixes it (NOT_ASCENDING), the next run resumes and loads the held-back rows
+PSG 2026-12-09: mismatch (warehouse 8 lines / 20406.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  bad page (NEXT_NOT_LAST_ROW): the batch fails with that reason, the watermark stays, other entities still load
+PSG 2026-12-09: mismatch (warehouse 9 lines / 23306.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  after the store fixes it (NEXT_NOT_LAST_ROW), the next run resumes and loads the held-back rows
+PSG 2026-12-09: mismatch (warehouse 9 lines / 23306.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  bad page (DUPLICATE_KEY_IN_PAGE): the batch fails with that reason, the watermark stays, other entities still load
+PSG 2026-12-09: mismatch (warehouse 10 lines / 26206.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  after the store fixes it (DUPLICATE_KEY_IN_PAGE), the next run resumes and loads the held-back rows
+PSG 2026-12-09: mismatch (warehouse 10 lines / 26206.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  bad page (ENTITY_MISMATCH): the batch fails with that reason, the watermark stays, other entities still load
+PSG 2026-12-09: mismatch (warehouse 11 lines / 29106.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  after the store fixes it (ENTITY_MISMATCH), the next run resumes and loads the held-back rows
+PSG 2026-12-09: mismatch (warehouse 11 lines / 29106.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  bad page (CONTRACT_VERSION_MISMATCH): the batch fails with that reason, the watermark stays, other entities still load
+PSG 2026-12-09: mismatch (warehouse 12 lines / 32006.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  after the store fixes it (CONTRACT_VERSION_MISMATCH), the next run resumes and loads the held-back rows
+PSG 2026-12-09: mismatch (warehouse 12 lines / 32006.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  HTTP 501 ENTITY_NOT_IMPLEMENTED: recorded as not implemented, the run continues
+PSG 2026-12-09: mismatch (warehouse 12 lines / 32006.00, store 5 lines / 11711.00, 7 quarantined lines)
+PASS  an entity declared unsupported that still returns data is refused (UNSUPPORTED_ENTITY_HAS_DATA)
+PSG 2026-12-09: mismatch (warehouse 12 lines / 32006.00, store 5 lines / 11711.00, 7 quarantined lines)
+PSG: GATEWAY_ERROR: meta rejected: CONTRACT_VERSION_MISMATCH
+PASS  meta with another contract version stops the run before any page
+
+building the ZPU store (final schema + 010 + 020 + 030, fictional data) ...
+
+-- ZPU: end to end through ZPU's real 010, 020 and 030 on its final schema
+PASS  ZPU first sync: six entities load, targets recorded as not available, nothing quarantined
+PASS  ZPU first sync: warehouse order_lines equal the adapter's records exactly (14 keys)
+PASS  ZPU first sync: warehouse products equal the adapter's records exactly (7 keys)
+PASS  ZPU first sync: warehouse control_totals equal the adapter's records exactly (5 keys)
+PASS  ZPU first sync: warehouse inventory_snapshots equal the adapter's records exactly (7 keys)
+PASS  ZPU first sync: warehouse returns equal the adapter's records exactly (3 keys)
+PASS  ZPU first sync: warehouse expenses equal the adapter's records exactly (3 keys)
+PASS  ZPU reconciliation: every date matches the store's control totals (VAT taken out on both sides)
+PASS  ZPU: loading ZPU changed nothing of KPOP's
+PASS  ZPU: every order line carries ZPU's data label (unconfirmed)
+PASS  ZPU incremental: warehouse order lines equal the adapter after the changes
+PASS  ZPU incremental: excluded test order 2009 arrives as tombstones and leaves net sales
+PASS  ZPU incremental: a deleted line arrives as a tombstone
+PASS  ZPU has no sibling gap: a line's record does not depend on its order's other lines, so deleting one leaves the other line's record unchanged
+PASS  ZPU incremental: the return that was rejected is now a tombstone in the warehouse
+PASS  ZPU reconciliation after the changes: every date still matches
+PASS  ZPU: an immediate second sync changes nothing
+ZPU: GATEWAY_ERROR: meta rejected: ORG_CODE_MISMATCH
+
+-- isolation: a connection registered as ZPU that reaches KPOP's project
+PASS  meta says KPOP, the connection is ZPU: ORG_CODE_MISMATCH stops the run and nothing loads
+KPOP: SIGN_IN_FAILED: KPOP: the sync user could not sign in (HTTP 400, Invalid login credentials).
+
+-- KPOP: sign-in, token expiry, retries, access removal, crash and resume
+PASS  a wrong sync password fails the run with SIGN_IN_FAILED and loads nothing
+KPOP: SIGN_IN_FAILED: KPOP: the sync user could not sign in (HTTP 401).
+PASS  a wrong publishable key is refused by the project and fails the run
+KPOP: ACCESS_DENIED: KPOP: OmniSpace sync access denied (HTTP 403).
+PASS  a sync user removed from the allow-list gets 'OmniSpace sync access denied' and the run fails
+PASS  token expiry mid-batch: the loader signed in again by itself
+PASS  two HTTP 503 answers were retried and the batch carried on
+PASS  after a crash the batch stays open with the cursor of the last committed page
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  the next run resumes the same batch from its cursor
+PASS  after resume, warehouse order lines equal the adapter exactly
+PASS  the crashed run is marked failed 'interrupted', not left running
+PASS  a second loader for the same org at the same time is refused
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  replay-raw rebuilds deleted warehouse rows from stored pages, newest version winning
+KPOP 2026-12-12: mismatch (warehouse 1 lines / 0.00, store 2 lines / 0.00, 0 quarantined lines)
+PASS  replay-raw a second time changes nothing
+
+-- command line with environment variables
+(waiting 55 s so the command line's default window, now minus 60 s, covers the last edit)
+PASS  init-warehouse runs twice without error
+PASS  check: read-only smoke test passes (meta and a page of every entity valid)
+PASS  sync from the command line exits 2 (loaded, with the known 12 Dec difference to look at)
+PASS  report lists the open reconciliation difference
+PASS  no secret appears in any command output
+
+112 passed, 0 failed  (128 s)
