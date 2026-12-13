@@ -13,6 +13,9 @@ do $$ begin
   if to_regprocedure('integration.load_page(uuid,jsonb)') is null then
     raise exception 'M4 is not installed here; nothing to roll back.';
   end if;
+  if to_regprocedure('api.olap(text[],text[],text,date,date,jsonb,integer)') is not null then
+    raise exception 'The reporting layer (M5) depends on the warehouse: run rollback_m5_reporting.sql first.';
+  end if;
 end $$;
 
 -- 25: api view and policies go with their tables; schema usage on core is removed

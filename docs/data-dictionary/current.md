@@ -486,6 +486,16 @@ One run of one contract entity for one source system. Status moves queued -> run
 | message | text | YES |  |
 | details | jsonb | NO | '{}'::jsonb |
 
+## integration.sync_watermark
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| source_system_key | smallint | NO |  |
+| entity | text | NO |  |
+| scanned_until | timestamp with time zone | NO |  |
+| last_batch_id | uuid | NO |  |
+| updated_at | timestamp with time zone | NO | now() |
+
 ## org.connection_check
 
 | Column | Type | Null | Default |
@@ -527,6 +537,10 @@ One run of one contract entity for one source system. Status moves queued -> run
 | last_check_result | text | YES |  |
 | created_at | timestamp with time zone | NO | now() |
 | updated_at | timestamp with time zone | NO | now() |
+| publishable_key | text | YES |  |
+| sync_email | text | YES |  |
+| sync_requested_at | timestamp with time zone | YES |  |
+| last_error_code | text | YES |  |
 
 ## org.organization
 
@@ -559,6 +573,71 @@ One run of one contract entity for one source system. Status moves queued -> run
 | created_at | timestamp with time zone | NO | now() |
 | updated_at | timestamp with time zone | NO | now() |
 
+## reporting.daily_expenses
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| date_key | integer | NO |  |
+| org_key | smallint | NO |  |
+| expense_category_key | smallint | NO |  |
+| entries | integer | NO |  |
+| amount_php | numeric | NO |  |
+| tax_php | numeric | NO |  |
+| refreshed_at | timestamp with time zone | NO | now() |
+
+## reporting.daily_org_channel
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| date_key | integer | NO |  |
+| org_key | smallint | NO |  |
+| channel_key | smallint | NO |  |
+| orders | integer | NO |  |
+| lines | integer | NO |  |
+| units | integer | NO |  |
+| gross_php | numeric | NO |  |
+| discount_php | numeric | NO |  |
+| net_sales_php | numeric | NO |  |
+| tax_php | numeric | NO |  |
+| shipping_php | numeric | NO |  |
+| total_php | numeric | NO |  |
+| costed_lines | integer | NO |  |
+| net_sales_costed_php | numeric | NO |  |
+| cogs_php | numeric | YES |  |
+| gross_profit_php | numeric | YES |  |
+| refreshed_at | timestamp with time zone | NO | now() |
+
+## reporting.daily_product_sales
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| date_key | integer | NO |  |
+| org_key | smallint | NO |  |
+| product_key | bigint | NO |  |
+| channel_key | smallint | NO |  |
+| orders | integer | NO |  |
+| units | integer | NO |  |
+| discount_php | numeric | NO |  |
+| net_sales_php | numeric | NO |  |
+| tax_php | numeric | NO |  |
+| costed_lines | integer | NO |  |
+| net_sales_costed_php | numeric | NO |  |
+| cogs_php | numeric | YES |  |
+| gross_profit_php | numeric | YES |  |
+| refreshed_at | timestamp with time zone | NO | now() |
+
+## reporting.daily_returns
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| date_key | integer | NO |  |
+| org_key | smallint | NO |  |
+| return_lines | integer | NO |  |
+| units | integer | NO |  |
+| refund_php | numeric | NO |  |
+| tax_refunded_php | numeric | NO |  |
+| refreshed_at | timestamp with time zone | NO | now() |
+
 ## Row-level security policies
 
 | Table | Policy | Command | Role | Rule |
@@ -577,6 +656,7 @@ One run of one contract entity for one source system. Status moves queued -> run
 | integration.sync_checkpoint | worker_access | ALL | omnispace_worker | true |
 | integration.sync_log | sync_log_select | SELECT | authenticated | ( SELECT app.has_role('super_admin'::text) AS has_role) |
 | integration.sync_log | worker_access | ALL | omnispace_worker | true |
+| integration.sync_watermark | sync_watermark_select | SELECT | authenticated | ( SELECT app.is_active() AS is_active) |
 | org.connection_check | connection_check_select | SELECT | authenticated | ( SELECT app.is_active() AS is_active) |
 | org.connection_check | worker_access | ALL | omnispace_worker | true |
 | org.org_capability | org_capability_select | SELECT | authenticated | ( SELECT app.is_active() AS is_active) |
@@ -593,6 +673,10 @@ One run of one contract entity for one source system. Status moves queued -> run
 | Object | Kind | Signature |
 |---|---|---|
 | api.v_audit_log | view (security_invoker) | |
+| api.v_channel_share_monthly | view (security_invoker) | |
+| api.v_channel_share_monthly_company | view (security_invoker) | |
+| api.v_daily_kpis | view (security_invoker) | |
+| api.v_inventory_current | view (security_invoker) | |
 | api.v_org_connections | view (security_invoker) | |
 | api.v_organizations | view (security_invoker) | |
 | api.v_quarantine | view (security_invoker) | |
@@ -601,11 +685,16 @@ One run of one contract entity for one source system. Status moves queued -> run
 | api.v_sync_batches | view (security_invoker) | |
 | api.v_sync_checkpoints | view (security_invoker) | |
 | api.v_sync_log | view (security_invoker) | |
+| api.v_target_vs_actual | view (security_invoker) | |
+| api.admin_configure_connection | function | (p_org_code text, p_endpoint text, p_publishable_key text, p_sync_email text, p_sync_password text) returns void |
+| api.admin_request_sync | function | (p_org_code text) returns void |
 | api.admin_review_quarantine | function | (p_quarantine_id bigint, p_action text, p_note text DEFAULT NULL::text) returns boolean |
+| api.admin_set_connection_enabled | function | (p_org_code text, p_enabled boolean) returns void |
 | api.admin_set_user_active | function | (p_user uuid, p_active boolean) returns void |
 | api.admin_set_user_role | function | (p_user uuid, p_role text) returns void |
 | api.admin_update_setting | function | (p_key text, p_value jsonb) returns void |
 | api.list_users | function | () returns TABLE(id uuid, email text, full_name text, role text, is_active boolean, archived_at timestamp with time zone, created_at timestamp with time zone, last_sign_in_at timestamp with time zone) |
+| api.olap | function | (p_dimensions text[], p_measures text[], p_mode text, p_date_from date, p_date_to date, p_filters jsonb DEFAULT '{}'::jsonb, p_limit integer DEFAULT 1000) returns jsonb |
 | api.update_my_preferences | function | (p_full_name text DEFAULT NULL::text, p_display_currency text DEFAULT NULL::text, p_theme text DEFAULT NULL::text, p_timezone text DEFAULT NULL::text, p_default_date_range text DEFAULT NULL::text) returns void |
 | api.whoami | function | () returns jsonb |
 
@@ -615,7 +704,16 @@ One run of one contract entity for one source system. Status moves queued -> run
 |---|---|
 | audit.write_event | (p_action text, p_entity text DEFAULT NULL::text, p_entity_id text DEFAULT NULL::text, p_org_key smallint DEFAULT NULL::smallint, p_result text DEFAULT 'success'::text, p_details jsonb DEFAULT '{}'::jsonb, p_actor_type text DEFAULT NULL::text, p_request_id text DEFAULT NULL::text) returns bigint |
 | integration.advance_checkpoint | (p_batch_id uuid) returns text |
+| integration.connection_credentials | (p_org_key smallint) returns jsonb |
+| integration.due_connections | (p_now timestamp with time zone) returns TABLE(org_key smallint, org_code text, source_system_key smallint) |
+| integration.finish_batch | (p_batch_id uuid, p_failure_code text DEFAULT NULL::text, p_window_complete boolean DEFAULT true) returns jsonb |
+| integration.finish_run | (p_org_key smallint, p_ok boolean, p_error_code text DEFAULT NULL::text, p_more_pending boolean DEFAULT false) returns void |
 | integration.is_contract_entity | (p text) returns boolean |
 | integration.load_page | (p_batch_id uuid, p_page jsonb) returns jsonb |
+| integration.mark_stale | (p_now timestamp with time zone) returns integer |
+| integration.next_window | (p_source_system_key smallint, p_entity text) returns jsonb |
+| integration.open_batch | (p_org_key smallint, p_source_system_key smallint, p_entity text, p_run_type text, p_since timestamp with time zone, p_after_key text, p_until timestamp with time zone) returns uuid |
 | integration.purge_raw_records | () returns integer |
 | integration.reconcile | (p_org smallint, p_dates date[]) returns integer |
+| integration.record_capability | (p_org_key smallint, p_meta jsonb) returns jsonb |
+| integration.record_cursor | (p_batch_id uuid, p_updated_at timestamp with time zone, p_key text) returns void |

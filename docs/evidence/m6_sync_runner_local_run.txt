@@ -1,0 +1,208 @@
+# Milestones 1-6 local evidence, 2026-12-13T01:43:40Z, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, Node v22.23.5
+# Local Postgres only. Nothing applied to any Supabase project (M4 = D23, M5 = D24, M6 = D25, all awaiting approval).
+
+## scripts/run_local_tests.sh (clean install of all 29 migrations, then M1-M6)
+exit 0
+M1 foundation checks passed: 129
+PASS  RLS audit: every table in owned schemas has RLS enabled
+PASS  M2 acceptance checks: 74 passed, 0 failed
+PASS  M3 acceptance checks: 84 passed, 0 failed
+PASS  M4 acceptance checks: 49 passed, 0 failed
+PASS  M5 acceptance checks: 51 passed, 0 failed
+PASS  M6 acceptance checks: 49 passed, 0 failed
+ALL MILESTONE 1 TO 6 CHECKS PASSED
+
+## scripts/mutation_check_m6.sh
+CAUGHT: secret keys accepted
+CAUGHT: service_role JWTs accepted
+CAUGHT: password written into the audit log
+CAUGHT: configuring without the admin/MFA gate
+CAUGHT: a second Vault secret on every reconfigure
+CAUGHT: credentials for a disabled connection
+CAUGHT: signed-in users may read connection credentials
+CAUGHT: adapter organization code not checked
+CAUGHT: watermark ignored (rescans empty windows)
+CAUGHT: cursor may move backwards inside a batch
+CAUGHT: watermark advanced after a budget stop
+CAUGHT: failed batches advance the checkpoint
+CAUGHT: schedule ignored (always due)
+CAUGHT: Sync now ignored
+CAUGHT: stale after one interval instead of two
+CAUGHT: a run with work left is not kept due
+CAUGHT: enabling leaves the source system inactive
+mutations caught: 17 / 17
+
+## scripts/mutation_check_m5.sh
+CAUGHT: summaries count every status, not only Completed
+CAUGHT: missing cost summarized as 0 (A1 broken)
+CAUGHT: returns are deleted but never rebuilt
+CAUGHT: old summary rows not deleted before a rebuild
+CAUGHT: refresh leaves the queue untouched
+CAUGHT: KPIs ignore adjustments
+CAUGHT: margin divided by ALL net sales (uncosted revenue dilutes it)
+CAUGHT: channel share drops channels with no sales
+CAUGHT: replenishment formula wrong
+CAUGHT: attainment uses the wrong denominator
+CAUGHT: OLAP dimension allow-list bypassed
+CAUGHT: OLAP filter keys not allow-listed
+CAUGHT: OLAP subtotal flags removed
+CAUGHT: OLAP runs with the owner's rights (RLS bypassed)
+CAUGHT: OLAP row limit not enforced
+CAUGHT: inactive users may run OLAP
+CAUGHT: OLAP counts Pending and Cancelled orders
+CAUGHT: inactive users can read summaries
+CAUGHT: signed-in users may edit summaries
+mutations caught: 19 / 19
+
+## scripts/mutation_check_m4.sh
+CAUGHT: missing cost silently becomes 0 instead of NULL
+CAUGHT: older versions overwrite newer ones (correction rule off)
+CAUGHT: tombstones ignored
+CAUGHT: returns load without their original sale (order match off)
+CAUGHT: negative net sales accepted
+CAUGHT: organization code not checked
+CAUGHT: require_unit_cost ignored
+CAUGHT: missing channel rejected instead of Unmapped
+CAUGHT: orders dated by UTC instead of Manila
+CAUGHT: reconciliation ignores the tolerance
+CAUGHT: reconciliation counts every status, not only Completed
+CAUGHT: rejected rows not quarantined
+CAUGHT: batch counters not updated
+CAUGHT: loader runs against finished batches
+CAUGHT: purge ignores the retention setting
+CAUGHT: raw records readable by every active user
+CAUGHT: inactive users can read facts
+CAUGHT: worker may write facts directly
+CAUGHT: sales grain key dropped (duplicate order lines possible)
+mutations caught: 19 / 19
+
+## scripts/mutation_check_m3.sh
+CAUGHT: finished batches become editable (guard trigger dropped)
+CAUGHT: sync log readable by every active user
+CAUGHT: worker may write checkpoints directly
+CAUGHT: overlapping batches allowed (one-active index dropped)
+CAUGHT: secret-looking log keys allowed
+CAUGHT: quarantined records deletable
+CAUGHT: pending-org guard removed from capability snapshots
+CAUGHT: checkpoint may move backwards
+CAUGHT: quarantine evidence editable (payload/reasons no longer compared)
+CAUGHT: quarantine review without admin gate
+mutations caught: 10 / 10
+
+## scripts/mutation_check_m2.sh
+CAUGHT: authenticated may UPDATE profiles directly
+CAUGHT: audit log readable by every active user again
+CAUGHT: audit policy becomes USING (true)
+CAUGHT: settings readable by any active user
+CAUGHT: new accounts start ACTIVE
+CAUGHT: bootstrap callable by authenticated
+CAUGHT: anon can read the audit view
+CAUGHT: connection endpoint column exposed
+CAUGHT: MFA check removed from admin_gate
+CAUGHT: self-modification guard removed
+CAUGHT: is_active check dropped from has_role
+mutations caught: 11 / 11
+
+## scripts/test_rollback.sh m6
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M6 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M6 acceptance checks: 49 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+## scripts/test_rollback.sh m5
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M5 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M5 acceptance checks: 51 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+## scripts/test_rollback.sh m4
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M4 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M4 acceptance checks: 49 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+## scripts/e2e_adapters_to_warehouse.py
+PASS  progear: source database built from the approved baseline, adapter tests pass (92 of 92 checks passed)
+PASS  kpop: source database built from the approved baseline, adapter tests pass (96 of 96 checks passed)
+PASS  central database built from all migrations
+   waiting 65 s for the adapters' 60-second settle window ...
+   progear: products 3 recv/3 loaded/0 rejected in 1 pages, order_lines 810 recv/729 loaded/81 rejected in 6 pages, returns 3 recv/2 loaded/0 rejected in 1 pages, control_totals 39 recv/38 loaded/1 rejected in 1 pages, expenses 0 recv/0 loaded/0 rejected in 1 pages, targets 0 recv/0 loaded/0 rejected in 1 pages
+PASS  progear: every live order line is one fact row or quarantined as out of date range (810 sent = 729 facts + 81 out of range)
+PASS  progear: the only quarantine reason is DATE_OUT_OF_RANGE (synthetic year-2000 test orders), or nothing
+PASS  progear: every live return line is one fact row (2 sent, 2 facts)
+PASS  progear: products loaded (3), none rejected
+PASS  progear: all 38 days reconcile exactly (28 plain matches, 10 differences fully explained by 19 withheld lines, 0 unexplained)
+   kpop: products 12 recv/12 loaded/0 rejected in 1 pages, order_lines 933 recv/933 loaded/0 rejected in 7 pages, returns 0 recv/0 loaded/0 rejected in 1 pages, control_totals 94 recv/94 loaded/0 rejected in 1 pages, expenses 0 recv/0 loaded/0 rejected in 1 pages, targets 0 recv/0 loaded/0 rejected in 1 pages
+PASS  kpop: every live order line is one fact row or quarantined as out of date range (933 sent = 933 facts + 0 out of range)
+PASS  kpop: the only quarantine reason is DATE_OUT_OF_RANGE (synthetic year-2000 test orders), or nothing
+PASS  kpop: every live return line is one fact row (0 sent, 0 facts)
+PASS  kpop: products loaded (12), none rejected
+PASS  kpop: adapter withholds nothing
+PASS  kpop: all 94 days reconcile exactly (94 plain matches, 0 differences fully explained by 0 withheld lines, 0 unexplained)
+PASS  progear: daily summaries equal the Completed fact lines
+PASS  progear: dashboard net sales (v_daily_kpis) equal reconciled loaded net sales on every day
+PASS  progear: OLAP rollup total (as a signed-in Executive) equals the Completed fact total (243599.91)
+PASS  kpop: daily summaries equal the Completed fact lines
+PASS  kpop: dashboard net sales (v_daily_kpis) equal reconciled loaded net sales on every day
+PASS  kpop: OLAP rollup total (as a signed-in Executive) equals the Completed fact total (564861.13)
+PASS  kpop: all 933 lines loaded with cost NULL, never 0 (D22)
+PASS  progear: lines with a cost carry COGS (729 of 729)
+PASS  every batch closed as succeeded, or partial exactly when it quarantined something
+PASS  full replay with new batches: same facts, same dimensions, no duplicates
+PASS  replay rejects exactly what the first run rejected, and reconciliation is unchanged
+E2E_RESULT 25/0
+
+## supabase/functions/sync-runner/test/run_tests.mjs (runner code over HTTP against the real gateways)
+PASS  PSG: store database built from the approved baseline (92 of 92 checks passed)
+PASS  KPOP: store database built from the approved baseline (96 of 96 checks passed)
+PASS  configure ProSportsGear connection (Super Admin, MFA)
+PASS  configure KpopHAVEN connection
+PASS  a secret key is refused when configuring
+PASS  an endpoint that is not a Supabase project URL is refused
+PASS  a short sync password is refused
+PASS  configuring without MFA (aal1) is refused with MFA_REQUIRED
+PASS  the sync passwords are in Vault only: not in connections, audit or logs
+PASS  both connections need enabling before anything runs
+PASS  enable both connections
+   run 1: [{"org_code":"PSG","ok":true,"more_pending":false,"batches":96,"pages":101,"received":855,"loaded":772,"rejected":82},{"org_code":"KPOP","ok":true,"more_pending":false,"batches":72,"pages":78,"received":1039,"loaded":1039,"rejected":0}]
+PASS  run 1: both organizations synced
+PASS  run 1: KpopHAVEN 933 sales lines loaded through the HTTP gateway (933)
+PASS  run 1: ProSportsGear 729 sales lines loaded (729)
+PASS  run 1: KpopHAVEN reconciles on every day
+PASS  run 1: reporting refreshed (queue empty, summaries equal the Completed facts)
+PASS  run 1: a checkpoint per synced entity
+PASS  run 1: connections show ok with a last-success time
+PASS  run 1: the adapters' capabilities are recorded
+PASS  run 1: every batch closed (succeeded, or partial only where rows were quarantined)
+PASS  run 1: page cursors agree with the adapters' next.key (no CURSOR_KEY_MISMATCH)
+PASS  run 2 right after: nothing is due (60-minute schedule)
+PASS  Sync now for KpopHAVEN: only KpopHAVEN runs, and with nothing changed nothing is loaded
+PASS  Sync now is cleared after the run
+PASS  incremental: only the changed rows are pulled (2 records for 1 changed lines + their day's control total)
+PASS  incremental: the cancelled order's lines are now Cancelled in the warehouse
+PASS  incremental: every KpopHAVEN day still reconciles, and the dashboard summaries match the facts
+PASS  wrong password: run fails with AUTH_FAILED, no batch opened, checkpoints unchanged
+PASS  sync account removed from the gateway allow-list: GATEWAY_DENIED, nothing loaded
+PASS  store unreachable: SOURCE_UNREACHABLE after retries, connection marked failed
+PASS  two transient 503s are retried and the run succeeds
+PASS  a connection pointing at the wrong store is refused (ORG_CODE_MISMATCH), nothing loaded
+PASS  no password, token or key appears in the sync log
+PASS  failures are visible: sync_log has an error per failed run
+PASS  a page budget too small to reach every entity is refused (CONFIG_ERROR)
+PASS  resumable backfill: 21 small runs (10 pages each) end with exactly the same warehouse as one big run
+PASS  resumable backfill: same reconciliation and same dashboard summaries
+RUNNER_RESULT 37/0
+
+## scripts/mutation_check_runner.sh (run earlier in this session, same code)
+CAUGHT: transient failures are not retried
+CAUGHT: a budget stop is recorded as a complete window (rows skipped)
+CAUGHT: a failed sign-in is reported as success
+mutations caught: 3 / 3
+
+# baseline manifest after all runs: all entries OK

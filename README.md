@@ -15,12 +15,13 @@ Architecture as built: [docs/architecture.md](docs/architecture.md). Open decisi
 | Roles and permissions | **Implemented** | M2 74/74 live, 11/11 deliberate breaks caught; audit log Super Admin only (migration 20) | Same: needs the real-token run |
 | RLS | **Implemented** | Policies on every table; advisors clean; M1–M3 live | Same: needs the real-token run |
 | Data API exposure of `api` | **Not verified** | Cannot be read from SQL | Owner must expose `api` (D18), then the real-token test checks it |
-| Source configuration | In Progress | Source-system registry tested (M3 84/84 live) | D3 decided (ADR 0005); connection-config RPCs not built yet |
+| Source configuration | Tested (local) | Registry live (M3). Connection setup RPCs (Super Admin, MFA, audited; password in Vault) in migration 29, tested locally | Not deployed (D25) |
 | Source-side sync gateway (`source_side/030`) | Tested (local) | 43/43 checks per store on ProGear and KpopHAVEN, empty-fixture self-test, 11/11 deliberate breaks caught (`docs/evidence/sync_access_local_run.txt`) | Not installed in any organization project; real HTTPS call not yet made |
 | First real gateway call (`scripts/gateway_smoke_test.py`) | Ready to run | Offline harness 17/17 against a fake Supabase server (`docs/evidence/gateway_smoke_harness.txt`) | Owner runs it after the first approved organization install |
 | Staging | Tested (local) | `integration.raw_record`, 30-day retention (M4 49/49) | Not applied live (D23) |
-| Synchronization | In Progress | Batches, checkpoints, logs, quarantine tested (M3 84/84 live, 10/10 deliberate breaks caught) | Running a sync needs the Edge Function (D4, decided, not built) and an organization install; retention (D20) |
+| Synchronization | Tested (local) | Batches, checkpoints, logs, quarantine live (M3 84/84). Sync runner (M6, ADR 0008): SQL side 49/49, 17/17 breaks caught; runner code 37/37 end to end over HTTP against the real store gateways | Not deployed (D25); real Supabase Auth/PostgREST, Deno and pg_cron untested until then; retention of batches/logs (D20) |
 | Warehouse | Tested (local) | Galaxy schema per System Documentation 18/20; loader, quarantine, reconciliation; M4 49/49, 19/19 breaks caught; real adapters end to end 19/19 (`docs/evidence/m4_warehouse_local_run.txt`, ADR 0006) | Not applied live (D23); reporting layer next |
+| Reporting layer and OLAP | Tested (local) | 20.7 summaries, views and allow-listed `api.olap`; M5 51/51, 19/19 breaks caught; real adapters to dashboard numbers end to end 25/25 (ADR 0007) | Not applied live (D24, after D23) |
 | Database functions | Tested | Permission allow-list checked live; every function pins search_path | Per-function reference is in the data dictionary |
 | Audit logging | Tested | Append-only proven; admin actions audited (M1–M3) | none |
 | Automated tests | Tested (local + live SQL) | `docs/evidence/m1_m2_m3_local_run.txt`, `m*_live_supabase.md` | GitHub Actions not yet run; Supabase CLI not used yet |

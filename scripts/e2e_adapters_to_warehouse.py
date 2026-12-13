@@ -162,6 +162,33 @@ def main():
             check(f"{store}: all {len(rows)} days reconcile exactly ({plain} plain matches, {explained} differences fully explained by "
                   f"{sum(v[0] for v in withheld.values())} withheld lines, {bad} unexplained)",
                   bad == 0 and len(rows) == ctl and ctl > 0 and explained == len(withheld), bad_rows[:3])
+        # ---- reporting layer (M5): what the dashboards will show ----
+        psql(CENTRAL, "begin; grant omnispace_worker to postgres; set local role omnispace_worker; select reporting.refresh_changed(); reset role; revoke omnispace_worker from postgres; commit;")
+        for store, (code, _, _) in STORES.items():
+            same = q1(f"""select (select coalesce(sum(net_sales_php), 0) from reporting.daily_org_channel oc join org.organization o using (org_key) where o.org_code = '{code}')
+                          = (select coalesce(sum(f.net_sales_php), 0) from core.fact_sales_line f join core.dim_order_status s using (status_key)
+                             join org.organization o using (org_key) where o.org_code = '{code}' and s.status_name = 'Completed')""")
+            check(f"{store}: daily summaries equal the Completed fact lines", same == "t")
+            # every KPI day equals the store's own control total, minus exactly what the adapter withheld that day
+            bad = q1(f"""select count(*) from integration.reconciliation r join org.organization o using (org_key)
+                         left join reporting.v_daily_kpis k on k.org_key = r.org_key and k.full_date = r.control_date
+                         where o.org_code = '{code}' and coalesce(k.net_sales_php, 0) <> r.loaded_net_sales""")
+            check(f"{store}: dashboard net sales (v_daily_kpis) equal reconciled loaded net sales on every day", bad == "0", bad)
+            # the OLAP function, called as a signed-in active Executive (temporary user, rolled back)
+            out = psql(CENTRAL, f"""begin;
+              insert into auth.users (id, email) values ('eeeeeeee-0000-0000-0000-00000000e2e1', 'e2e@olap.test');
+              update app.profiles set is_active = true where id = 'eeeeeeee-0000-0000-0000-00000000e2e1';
+              select set_config('request.jwt.claims', '{{"sub":"eeeeeeee-0000-0000-0000-00000000e2e1","role":"authenticated","aal":"aal1"}}', true);
+              set local role authenticated;
+              select (select sum((r ->> 'net_sales')::numeric) from jsonb_array_elements(api.olap('{{organization,month}}', '{{net_sales}}', 'rollup',
+                        '2024-01-01', '2028-12-31', '{{"organization":["{code}"]}}', 5000) -> 'rows') r
+                      where (r ->> 'month_is_total')::boolean and not (r ->> 'organization_is_total')::boolean)::text;
+              reset role;
+              select (select sum(f.net_sales_php) from core.fact_sales_line f join core.dim_order_status s using (status_key)
+                      join org.organization o using (org_key) where o.org_code = '{code}' and s.status_name = 'Completed')::text;
+              rollback;""").splitlines()
+            check(f"{store}: OLAP rollup total (as a signed-in Executive) equals the Completed fact total ({out[-1]})",
+                  len(out) >= 2 and out[-2] == out[-1], out[-2:])
         kp = q1("""select count(*) filter (where unit_cost is null and cogs is null and gross_profit is null) || '|' || count(*)
                    from core.fact_sales_line f join org.organization o using (org_key) where o.org_code = 'KPOP'""").split("|")
         check(f"kpop: all {kp[1]} lines loaded with cost NULL, never 0 (D22)", kp[0] == kp[1] and int(kp[1]) > 0, kp)

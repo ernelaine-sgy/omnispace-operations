@@ -45,7 +45,13 @@ Target: central project `icoygxjegprsfnilrolq`.
   (checked locally: 0).
 
 ## 3. Before applying
-1. **Owner approval** of this plan and of amendment A1 (D22) in `docs/system-documentation-amendments.md`.
+1. **Owner decision on each amendment** in `docs/system-documentation-amendments.md`. Migrations 21 to 23 implement all
+   three, so each must be **Approved** (or the migrations changed first) before deploying:
+   - A1, missing cost: migrations 21, 23 and 24;
+   - A2, Processing status and the return-line key: migrations 22 and 23;
+   - A3, the Unmapped channel: migrations 22 and 24.
+   Approving only A1 while deploying A2 and A3 is not allowed.
+   **Done:** A1, A2 and A3 were approved by the owner on 2026-12-13 (documentation only).
 2. **Fingerprint the live database**, read-only: run `scripts/schema_fingerprint.sql` through the SQL tool and keep the
    output. It must equal the local "migrations 1–20" fingerprint, which proves the live database is the tested
    starting point.
@@ -94,13 +100,15 @@ Stop at the first error. A failed migration rolls itself back, and nothing after
 ## 6. Rollback
 - `supabase/rollback/rollback_m4_warehouse.sql`, one transaction, run as owner. Then remove the five version rows with
   `supabase migration repair --status reverted 20261212000021 … 20261212000025`.
-- **Tested locally** by `scripts/test_rollback_m4.sh`:
+- **Tested locally** by `scripts/test_rollback.sh m4`:
   - install 1–25 and load warehouse rows;
   - roll back;
   - every fingerprint category equals a clean install of 1–20;
   - the rollback is audited, sync batches are kept, and a second run is refused;
   - re-applying 21–25 passes M4 again.
   The fingerprint itself was shown to detect both the M4 install and a one-setting change to a single function.
+- **If M5 is also installed**, run `rollback_m5_reporting.sql` first; the M4 rollback refuses to run while the
+  reporting layer exists (guard added after the first review).
 - **What a rollback loses:** warehouse rows only. They are derived data, rebuilt by a backfill sync after re-applying
   M4. Sync batches, logs, quarantine and audit rows are kept, because they are append-only.
 
