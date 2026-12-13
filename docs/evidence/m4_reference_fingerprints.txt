@@ -1,0 +1,29 @@
+# Reference fingerprints for the M4 deployment (scripts/schema_fingerprint.sql), local PostgreSQL 16, 2026-12-13T00:10:05Z
+# The live project before deploying should equal 'migrations 1-20'; after deploying, 'migrations 1-25'.
+# Categories that can differ only by server version formatting (PG 17 live vs PG 16 local) are investigated, not assumed equal.
+
+## migrations 1-20 (pre-M4)
+functions|9719bea5fb575c086e6d23bea8c677cc
+relations|97d31f49c179480592cf480d549c2e7f
+columns|cb55f43b1bc0ab7b9ffc76d3066a9093
+constraints|6ad8dace8ff9cb86d715d36bb374a325
+indexes|9b613482a5152ba62ec34e6df4f17ec4
+policies|473457d383213d1ff299b1e6cfee4217
+triggers|90ac2abfb866e78d786a6f35a5304e4a
+views|478e2889bf53327fdc6ba8452d17b4eb
+schemas|1f6bda721f00edccc0591cfc0215c916
+settings|2ac33a6eb2bdb825ce23971f41eec6c7
+org_rows|6c768fcf81a62d0b93d5c863acd3007b
+
+## migrations 1-25 (with M4)
+functions|3ffae262541dbd80c371987850cd0475
+relations|b91db5f95e4b39f3d22ae75c78d6f36d
+columns|d58d9e2df5c98a3e4b02b8a3a2691f10
+constraints|1cfb02ebf9dd682724051fd4ecd299f4
+indexes|93c2d831191837de99b03cf497866771
+policies|354fd88f4ec45a7b86a636a8546b0547
+triggers|1ce8854c81a8605c726f93d8866243af
+views|745fe2b27548c7045c254b1f6654de77
+schemas|c7d2cef17502181db450e9eabc655836
+settings|5823b1a03abfc54b49922ac1af885d0f
+org_rows|6c768fcf81a62d0b93d5c863acd3007b

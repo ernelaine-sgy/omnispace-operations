@@ -1,9 +1,9 @@
-# Milestone 4 (warehouse) local evidence, 2026-12-12T23:38:26Z, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu
+# Milestone 4 (warehouse) local evidence, 2026-12-13T00:12:30Z, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu
 # Local Postgres only. Nothing applied to any Supabase project.
 
 ## scripts/run_local_tests.sh (clean install of all 25 migrations, then M1-M4)
 exit 0
-M1 foundation checks passed: 69
+M1 foundation checks passed: 119 (includes anon-denied and no-profile-sees-0 for every core table)
 PASS  RLS audit: every table in owned schemas has RLS enabled
 PASS  M2 acceptance checks: 74 passed, 0 failed
 PASS  M3 acceptance checks: 84 passed, 0 failed
@@ -38,6 +38,15 @@ mutations caught: 10 / 10
 
 ## scripts/mutation_check_m2.sh (regression)
 mutations caught: 11 / 11
+
+## scripts/test_rollback_m4.sh
+warehouse rows before rollback: 1
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M4 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying migrations 21-25 after the rollback works (M4 acceptance checks: 49 passed, 0 failed)
+ROLLBACK_TEST_PASSED
 
 ## scripts/e2e_adapters_to_warehouse.py (approved adapters -> pages -> loader)
 PASS  progear: source database built from the approved baseline, adapter tests pass (92 of 92 checks passed)

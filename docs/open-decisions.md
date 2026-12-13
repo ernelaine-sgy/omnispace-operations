@@ -20,5 +20,5 @@
 | D19 | Real-token test run | Owner runs `scripts/real_token_test.py` locally (publishable key only) | **Open, owner action.** Until then Authentication and RLS stay "Implemented", not "Tested" |
 | D20 | Retention for sync_log, sync_batch, quarantine (append-only, no delete path) | Decide a retention period before volumes grow | Open. No value invented. Raw records: 30 days (22.13), seeded by migration 21 |
 | D21 | Organization code for PSG is provisional | Confirm or change before production | Open (REVIEWED_FILE_STATUS.md item 8) |
-| D22 | Sale lines without cost (22.13 says reject; KpopHAVEN has no cost) | Load with cost NULL, never 0; margins only over costed lines; setting require_unit_cost=true restores 22.13 | **Decided** 2026-12-13 (owner delegated the choice). ADR 0006 |
-| D23 | Apply migrations 21-25 (warehouse) to the central project | Owner approval | **Open, owner action.** Built and tested locally only |
+| D22 | Sale lines without cost (22.13 says reject; KpopHAVEN has no cost) | Load with cost NULL, never 0; margins only over costed lines; setting require_unit_cost=true restores 22.13 | **Decided** 2026-12-13 (owner delegated the choice). ADR 0006. Documentation amendment A1 proposed, awaiting owner approval |
+| D23 | Apply migrations 21-25 (warehouse) to the central project | Owner approval of `docs/deployment/m4_deployment_plan.md` | **Open, owner action.** Built and tested locally; rollback tested |
