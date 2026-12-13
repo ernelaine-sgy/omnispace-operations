@@ -12,4 +12,7 @@ $P -d $DB -f scripts/audit-rls.sql
 $P -d $DB -f supabase/tests/m1_foundation.sql
 $P -d $DB -f supabase/tests/m2_auth.sql
 $P -d $DB -f supabase/tests/m3_sync.sql
-echo "ALL MILESTONE 1, 2 AND 3 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m4_warehouse.sql
+$P -d $DB -f supabase/tests/m5_reporting.sql
+$P -d $DB -f supabase/tests/m6_runner.sql
+echo "ALL MILESTONE 1 TO 6 CHECKS PASSED"

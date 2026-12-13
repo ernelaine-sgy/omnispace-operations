@@ -12,8 +12,8 @@ suggested in the original master prompt. The project owner approved keeping thes
 | `app` | Users and platform settings: `profiles` (role, active flag, preferences), `system_settings` (validated allow-list) | Only through `api` | part of `control` |
 | `org` | Organization registry, source systems, connection configuration (Vault secret *reference* only), capability snapshots, connection checks | Only through `api` | part of `control` |
 | `integration` | Synchronization: batches, checkpoints (composite cursor), sync log, quarantine. Staging tables will also live here once their grain is approved. | Only through `api` | `staging` + sync parts of `control` |
-| `core` | Conformed dimensions and facts (galaxy schema). **Empty until fact grain is approved (D1, D2, D10).** | Only through `api` | `warehouse` |
-| `reporting` | Aggregates and marts for dashboards. Empty until `core` exists. | Only through `api` | `warehouse` (marts) |
+| `core` | Conformed and snowflaked dimensions, six facts, FX, category map, source control totals (galaxy schema, System Documentation 18/20). Written only by `integration.load_page` (ADR 0006). Built and tested locally (M4); not applied live (D23). | Only through `api` | `warehouse` |
+| `reporting` | Daily summaries (20.7), KPI views, OLAP source view; rebuilt for changed dates after each load (ADR 0007). Built and tested locally (M5). | Only through `api` | `warehouse` (marts) |
 | `audit` | Append-only audit log. UPDATE, DELETE and TRUNCATE are blocked by privileges and by triggers. | Only through `api` | `audit` |
 
 Why not the prompt's names: the prompt allows a better arrangement when justified. Here the reasons are security
@@ -25,9 +25,9 @@ Why not the prompt's names: the prompt allows a better arrangement when justifie
 |---|---|---|
 | `anon` | Not signed in | Nothing at all: no usage on `api`, no table grants, no function execute |
 | `authenticated` + inactive profile | Signed up, not yet approved | Sees only its own profile |
-| `authenticated` + active Executive | Approved user | Reads organizations, connections (no endpoint/secret columns), source systems, batch status, checkpoint freshness, audit log, user list; changes own preferences |
-| `authenticated` + active Super Admin | Approved administrator | Everything an Executive can, plus the sync log and quarantine; admin RPCs (activate/deactivate users, change roles, change settings, review quarantine) **only with an MFA (aal2) session** |
-| `omnispace_worker` | ETL worker. **NOLOGIN** until decision D3 (transport) | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
+| `authenticated` + active Executive | Approved user | Reads organizations, connections (no endpoint/secret columns), source systems, batch status, checkpoint freshness, user list; changes own preferences. **No audit log** (migration 20) |
+| `authenticated` + active Super Admin | Approved administrator | Everything an Executive can, plus the audit log, sync log and quarantine; admin RPCs (activate/deactivate users, change roles, change settings, review quarantine) **only with an MFA (aal2) session** |
+| `omnispace_worker` | ETL worker. **NOLOGIN** (no password). The sync-runner Edge Function connects with the server-side DB URL and runs every statement after `SET LOCAL ROLE omnispace_worker` (ADR 0008) | Creates and advances batches, writes sync logs and quarantine, advances checkpoints through `integration.advance_checkpoint` only. No DELETE anywhere, no access to profiles, settings or audit rows |
 | Database owner | Migrations and owner-only procedures | `app.bootstrap_super_admin`, real-token test setup/teardown |
 
 Role authority lives in `app.profiles`, never in JWT claims or user metadata. Deactivation takes effect on the next request.
@@ -35,10 +35,13 @@ Role authority lives in `app.profiles`, never in JWT claims or user metadata. De
 ## Data flow (target; only the left part exists)
 
 ```
-source DB --(approved adapter, contract v1.3)--> [D3: transport undecided] --> worker
+org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-listed sync user)
+   --(HTTPS Data API: publishable key + sync user token, contract v1.3)--> Edge Function (D4) --> central DB
    worker --> integration.sync_batch / sync_log / quarantine_record / sync_checkpoint     (built, Milestone 3)
    worker --> integration staging tables                                                 (not built: grain open)
-   worker --> core dimensions + facts --> reporting marts --> api views --> Next.js       (not built: Milestone 4-5)
+   pg_cron (5 min) --> Edge Function sync-runner (as omnispace_worker) --> org gateways (HTTPS)                (M6, local)
+   runner --> integration.load_page --> raw_record + core dimensions/facts (+ quarantine, reconciliation)   (M4, local)
+   core --> reporting.refresh_changed --> daily summaries + views --> api views / api.olap --> Next.js      (M5, local)
 ```
 
 ## Synchronization model (Milestone 3)
@@ -58,7 +61,7 @@ source DB --(approved adapter, contract v1.3)--> [D3: transport undecided] --> w
 
 | Item | Blocked by |
 |---|---|
-| Worker login, connection configuration RPCs, triggering a sync, retry/replay/backfill execution | D3 (transport), D4 (runtime) |
+| Worker login, connection configuration RPCs, triggering a sync, retry/replay/backfill execution | D4 (runtime, decided, not built) |
 | Staging tables, warehouse dimensions and facts, exchange rates | Fact grain (D1, D2, D10), FX source (D11) |
 | Reconciliation | Tolerance (D12) |
 | ZPU anything beyond a pending registry row | Source inspection and code approval (D9) |

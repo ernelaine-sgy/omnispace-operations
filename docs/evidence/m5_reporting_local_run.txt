@@ -1,0 +1,99 @@
+# Milestones 1-5 local evidence, 2026-12-13T00:55:27Z, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu
+# Local Postgres only. Nothing applied to any Supabase project (M4 = D23, M5 = D24, both awaiting approval).
+
+## scripts/run_local_tests.sh (clean install of all 28 migrations, then M1-M5)
+exit 0
+M1 foundation checks passed: 127
+PASS  RLS audit: every table in owned schemas has RLS enabled
+PASS  M2 acceptance checks: 74 passed, 0 failed
+PASS  M3 acceptance checks: 84 passed, 0 failed
+PASS  M4 acceptance checks: 49 passed, 0 failed
+PASS  M5 acceptance checks: 51 passed, 0 failed
+ALL MILESTONE 1 TO 5 CHECKS PASSED
+
+## staged check: M4 deployed without M5 (the order of the deployment plan)
+m1_foundation: pass_lines=119 
+m2_auth: pass_lines=1 acceptance checks: 74 passed, 0 failed
+m3_sync: pass_lines=1 acceptance checks: 84 passed, 0 failed
+m4_warehouse: pass_lines=1 acceptance checks: 49 passed, 0 failed
+
+## scripts/mutation_check_m5.sh
+CAUGHT: summaries count every status, not only Completed  ->  ERROR:  M5 TESTS FAILED: 41 passed, 10 failed: Walk-in 2026-11-20: 1 order, 2 lines, 3 units, net 1,400, COGS 900, gross profit 500 | Pendin
+CAUGHT: missing cost summarized as 0 (A1 broken)  ->  ERROR:  invalid input syntax for type json
+CAUGHT: returns are deleted but never rebuilt  ->  ERROR:  M5 TESTS FAILED: 48 passed, 3 failed: daily returns summary | a day with only a return still has a KPI row | an inactive user reads 
+CAUGHT: old summary rows not deleted before a rebuild  ->  ERROR:  invalid input syntax for type json
+CAUGHT: refresh leaves the queue untouched  ->  ERROR:  M5 TESTS FAILED: 49 passed, 2 failed: the changed-date queue is empty after a refresh | refreshing with an empty queue does nothing
+CAUGHT: KPIs ignore adjustments  ->  ERROR:  M5 TESTS FAILED: 48 passed, 3 failed: daily KPIs include the Super Admin adjustment (2,400 + 10 = 2,410) | target attainment = 2,910
+CAUGHT: margin divided by ALL net sales (uncosted revenue dilutes it)  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: cost coverage 58.3%; margin = gross profit / costed net sales = 500 / 1,400 = 35.71%
+CAUGHT: channel share drops channels with no sales  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: a channel with no sales shows 0%, not missing
+CAUGHT: replenishment formula wrong  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: inventory: 7 on hand, 4 sold in 30 days -> 52.5 days; replenish max(0, 2 x 5 - 7) = 3
+CAUGHT: attainment uses the wrong denominator  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: target attainment = 2,910 / 5,000 = 58.2%
+CAUGHT: OLAP dimension allow-list bypassed  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: a hostile dimension name is refused (allow-list)
+CAUGHT: OLAP filter keys not allow-listed  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: a hostile filter key is refused (allow-list)
+CAUGHT: OLAP subtotal flags removed  ->  ERROR:  M5 TESTS FAILED: 49 passed, 2 failed: rollup: one grand-total row, flagged, equal to the company total 3,200 | rollup: one subtotal 
+CAUGHT: OLAP runs with the owner's rights (RLS bypassed)  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: OLAP runs with the caller's rights (RLS applies), not the owner's
+CAUGHT: OLAP row limit not enforced  ->  ERROR:  M5 TESTS FAILED: 49 passed, 2 failed: cube over channel x month (one month): 3 detail + 3 per-channel totals + 1 per-month total + 1
+CAUGHT: inactive users may run OLAP  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: an inactive user cannot run OLAP queries
+CAUGHT: OLAP counts Pending and Cancelled orders  ->  ERROR:  M5 TESTS FAILED: 49 passed, 2 failed: group by organization: KPOP margin NULL (A1); PSG coverage 1,900 / 2,900 = 65.5%, margin (L1 5
+CAUGHT: inactive users can read summaries  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: an inactive user reads 0 rows from every summary table directly (while each table has rows)
+CAUGHT: signed-in users may edit summaries  ->  ERROR:  M5 TESTS FAILED: 50 passed, 1 failed: not even a Super Admin can edit a summary directly
+
+mutations caught: 19 / 19
+
+## scripts/mutation_check_m4.sh
+mutations caught: 19 / 19
+
+## scripts/mutation_check_m3.sh
+mutations caught: 10 / 10
+
+## scripts/mutation_check_m2.sh
+mutations caught: 11 / 11
+
+## scripts/test_rollback.sh m5
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M5 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M5 acceptance checks: 51 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+## scripts/test_rollback.sh m4
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M4 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M4 acceptance checks: 49 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+## scripts/e2e_adapters_to_warehouse.py
+PASS  progear: source database built from the approved baseline, adapter tests pass (92 of 92 checks passed)
+PASS  kpop: source database built from the approved baseline, adapter tests pass (96 of 96 checks passed)
+PASS  central database built from all migrations
+   waiting 65 s for the adapters' 60-second settle window ...
+   progear: products 3 recv/3 loaded/0 rejected in 1 pages, order_lines 810 recv/729 loaded/81 rejected in 6 pages, returns 3 recv/2 loaded/0 rejected in 1 pages, control_totals 39 recv/38 loaded/1 rejected in 1 pages, expenses 0 recv/0 loaded/0 rejected in 1 pages, targets 0 recv/0 loaded/0 rejected in 1 pages
+PASS  progear: every live order line is one fact row or quarantined as out of date range (810 sent = 729 facts + 81 out of range)
+PASS  progear: the only quarantine reason is DATE_OUT_OF_RANGE (synthetic year-2000 test orders), or nothing
+PASS  progear: every live return line is one fact row (2 sent, 2 facts)
+PASS  progear: products loaded (3), none rejected
+PASS  progear: all 38 days reconcile exactly (28 plain matches, 10 differences fully explained by 19 withheld lines, 0 unexplained)
+   kpop: products 12 recv/12 loaded/0 rejected in 1 pages, order_lines 933 recv/933 loaded/0 rejected in 7 pages, returns 0 recv/0 loaded/0 rejected in 1 pages, control_totals 94 recv/94 loaded/0 rejected in 1 pages, expenses 0 recv/0 loaded/0 rejected in 1 pages, targets 0 recv/0 loaded/0 rejected in 1 pages
+PASS  kpop: every live order line is one fact row or quarantined as out of date range (933 sent = 933 facts + 0 out of range)
+PASS  kpop: the only quarantine reason is DATE_OUT_OF_RANGE (synthetic year-2000 test orders), or nothing
+PASS  kpop: every live return line is one fact row (0 sent, 0 facts)
+PASS  kpop: products loaded (12), none rejected
+PASS  kpop: adapter withholds nothing
+PASS  kpop: all 94 days reconcile exactly (94 plain matches, 0 differences fully explained by 0 withheld lines, 0 unexplained)
+PASS  progear: daily summaries equal the Completed fact lines
+PASS  progear: dashboard net sales (v_daily_kpis) equal reconciled loaded net sales on every day
+PASS  progear: OLAP rollup total (as a signed-in Executive) equals the Completed fact total (243599.91)
+PASS  kpop: daily summaries equal the Completed fact lines
+PASS  kpop: dashboard net sales (v_daily_kpis) equal reconciled loaded net sales on every day
+PASS  kpop: OLAP rollup total (as a signed-in Executive) equals the Completed fact total (564861.13)
+PASS  kpop: all 933 lines loaded with cost NULL, never 0 (D22)
+PASS  progear: lines with a cost carry COGS (729 of 729)
+PASS  every batch closed as succeeded, or partial exactly when it quarantined something
+PASS  full replay with new batches: same facts, same dimensions, no duplicates
+PASS  replay rejects exactly what the first run rejected, and reconciliation is unchanged
+E2E_RESULT 25/0
+
+# baseline manifest after all runs: all entries OK

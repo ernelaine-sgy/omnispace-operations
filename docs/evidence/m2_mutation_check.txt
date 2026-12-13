@@ -1,5 +1,6 @@
 CAUGHT: authenticated may UPDATE profiles directly  ->  failed: direct UPDATE of own role is denied | direct UPDATE of another profile is denied | role change is audited with old and new values | 
-CAUGHT: audit policy becomes USING (true)  ->  failed: pending user sees no audit rows | no policy for signed-in users uses USING (true)
+CAUGHT: audit log readable by every active user again  ->  failed: Executive cannot view the audit log (Super Admin only) | Executive sees no audit rows even querying the table directly
+CAUGHT: audit policy becomes USING (true)  ->  failed: pending user sees no audit rows | Executive cannot view the audit log (Super Admin only) | Executive sees no audit rows even queryin
 CAUGHT: settings readable by any active user  ->  failed: Executive cannot read system settings
 CAUGHT: new accounts start ACTIVE  ->  failed: new profiles are inactive Executives | role/is_active in user_metadata is ignored | pending user is reported inactive | pending user
 CAUGHT: bootstrap callable by authenticated  ->  failed: API roles cannot execute bootstrap
@@ -9,4 +10,4 @@ CAUGHT: MFA check removed from admin_gate  ->  failed: Super Admin without MFA c
 CAUGHT: self-modification guard removed  ->  failed: Super Admin cannot deactivate themselves | Super Admin cannot demote themselves | unknown role is rejected | unknown user is rejecte
 CAUGHT: is_active check dropped from has_role  ->  failed: a deactivated admin loses access immediately, even with a still-valid MFA token
 
-mutations caught: 10 / 10
+mutations caught: 11 / 11

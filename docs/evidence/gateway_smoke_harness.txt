@@ -1,0 +1,21 @@
+# gateway_smoke_test.py offline harness, 2026-12-12T22:56:52Z. Fake Supabase server on 127.0.0.1; no real project contacted.
+PASS  correct install: every smoke check passes
+PASS  correct install: ran the full set (>= 20 checks)
+PASS  correct install: public catalog recorded as readable, not a failure
+PASS  broken install 'anon_allowed' is caught
+PASS  broken install 'adapter_exposed' is caught
+PASS  broken install 'private_rows_visible' is caught
+PASS  broken install 'wrong_org' is caught
+PASS  broken install 'login_fails' is caught
+PASS  broken install 'validation_swallowed' is caught
+PASS  broken install 'limit_ignored' is caught
+PASS  network down produces a FAIL, not a crash
+PASS  evidence contains no password, key or token
+PASS  secret key refused before anything is sent
+PASS  service_role JWT refused
+PASS  non-Supabase URL refused
+PASS  http (not https) URL refused
+PASS  e-mail with a newline refused
+SMOKE_HARNESS_RESULT 17/0
+
+# harness sensitivity: 3 deliberate weakenings of the smoke test (refusal check, PGRST106 check, private-row check) were each caught.

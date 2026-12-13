@@ -35,7 +35,7 @@ select pg_temp.ok((select count(*) = 0 from pg_class c join pg_namespace n on n.
 \echo == 2. Default deny: anon and authenticated
 select pg_temp.denied(format('select 1 from %s limit 1', t), 'anon', format('anon cannot read %s', t))
 from (select format('%I.%I', n.nspname, c.relname) as t from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration')) tbl;
+      where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration','core','reporting')) tbl;
 create or replace function pg_temp.rows_as_signed_out(t text) returns void language plpgsql as $$
 declare n bigint;
 begin
@@ -47,7 +47,7 @@ begin
 end $$;
 select pg_temp.rows_as_signed_out(format('%I.%I', n.nspname, c.relname))
 from pg_class c join pg_namespace n on n.oid=c.relnamespace
-where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration');
+where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration','core','reporting');
 select pg_temp.denied('select audit.write_event(''x'')', 'anon',          'anon cannot call audit.write_event');
 select pg_temp.denied('select audit.write_event(''x'')', 'authenticated', 'authenticated cannot call audit.write_event');
 select pg_temp.denied('select app.validate_setting(''workspace_name'',''"a"'')', 'authenticated', 'authenticated cannot call app.validate_setting');
@@ -88,19 +88,25 @@ select pg_temp.rejects($$insert into org.organization(org_code, org_name) values
 select pg_temp.rejects($$update org.org_connection set is_enabled = true where org_key = 1$$, 'org_connection_enable_requires_config', 'a connection cannot be enabled before it is configured');
 select pg_temp.rejects($$update org.org_connection set schedule_minutes = 4 where org_key = 1$$, 'schedule_minutes_check', 'schedule_minutes below 5 is rejected');
 select pg_temp.rejects($$insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports) values (1,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true}')$$, 'org_capability_supports_check', 'capability snapshot must declare every supports flag');
-select pg_temp.ok((select array_agg(setting_key order by setting_key) = array['base_currency','default_date_range','require_admin_mfa','sync_interval_minutes','workspace_name'] from app.system_settings), 'seeded settings are the four documented ones plus require_admin_mfa');
-select pg_temp.ok((select count(*) = 0 from app.system_settings where setting_key = 'reconciliation_tolerance_php'), 'no invented reconciliation tolerance (D12)');
+select pg_temp.ok((select array_agg(setting_key order by setting_key) = array['base_currency','default_date_range','raw_retention_days','reconciliation_tolerance_php','require_admin_mfa','require_unit_cost','sync_interval_minutes','workspace_name'] from app.system_settings), 'seeded settings: the four documented ones, require_admin_mfa, and the three warehouse settings (M4)');
+select pg_temp.ok((select setting_value = '1.00'::jsonb from app.system_settings where setting_key = 'reconciliation_tolerance_php'), 'reconciliation tolerance is PHP 1.00 as System Documentation 22.6 states (D12)');
 
 \echo == 6. Worker role and function hardening
 select pg_temp.ok((select not rolcanlogin and not rolbypassrls and not rolsuper from pg_roles where rolname='omnispace_worker'), 'worker role is NOLOGIN, not BYPASSRLS, not superuser');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api','integration') and p.prokind='f'
+                    where n.nspname in ('app','org','audit','api','integration','core','reporting') and p.prokind='f'
                       and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api','integration') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
-select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array[
-      'api.admin_review_quarantine','api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.update_my_preferences','api.whoami',
-      'app.has_role','app.is_active']
+                    where n.nspname in ('app','org','audit','api','integration','core','reporting') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
+-- api.olap is approved from Milestone 5 on, the connection RPCs from Milestone 6 on; before their milestone is
+-- installed they must not exist at all.
+select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array(select x from unnest(array[
+      'api.admin_configure_connection','api.admin_request_sync','api.admin_review_quarantine','api.admin_set_connection_enabled',
+      'api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.olap','api.update_my_preferences','api.whoami',
+      'app.has_role','app.is_active']) x
+      where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
+        and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
+             or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null))
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname in ('app','org','audit','api','integration') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
+    where n.nspname in ('app','org','audit','api','integration','core','reporting') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
   'authenticated can execute exactly the approved helper and api functions');

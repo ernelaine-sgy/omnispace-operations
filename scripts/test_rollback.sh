@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6
+#   m4: A = clean install of migrations 1-20;  B = 1-25 with warehouse rows, then rollback_m4_warehouse.sql
+#   m5: A = clean install of migrations 1-25;  B = 1-28 with warehouse rows and refreshed summaries, then rollback_m5_reporting.sql
+#   m6: A = clean install of migrations 1-28;  B = 1-29 with warehouse rows, then rollback_m6_sync_runner.sql
+#   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
+# Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+P="psql -v ON_ERROR_STOP=1 -q -X"
+build(){ $P -d postgres -c "drop database if exists $1" -c "create database $1" >/dev/null
+  $P -d "$1" -f supabase/tests/local_stubs.sql >/dev/null
+  for f in $(ls supabase/migrations/*.sql | sort); do
+    v=$(basename "$f" | cut -c1-14); [ "$v" -le "$2" ] && $P -d "$1" -f "$f" >/dev/null || true
+  done; }
+case "${1:-}" in
+  m4) BEFORE=20261212000020; AFTER=20261212000025; RB=supabase/rollback/rollback_m4_warehouse.sql; T=supabase/tests/m4_warehouse.sql; TAG=M4; ACT=migration.rollback_m4_warehouse ;;
+  m5) BEFORE=20261212000025; AFTER=20261212000028; RB=supabase/rollback/rollback_m5_reporting.sql; T=supabase/tests/m5_reporting.sql; TAG=M5; ACT=migration.rollback_m5_reporting ;;
+  m6) BEFORE=20261212000028; AFTER=20261212000029; RB=supabase/rollback/rollback_m6_sync_runner.sql; T=supabase/tests/m6_runner.sql; TAG=M6; ACT=migration.rollback_m6_sync_runner ;;
+  *) echo "usage: $0 m4|m5|m6"; exit 2 ;;
+esac
+pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
+fail=0
+build rb_before $BEFORE
+build rb_after  $AFTER
+# put real rows in the warehouse first, so the rollback is tested with data present
+$P -d rb_after >/dev/null <<'SQL'
+insert into integration.sync_batch (org_key, source_system_key, entity, run_type, updated_since, updated_until)
+  select o.org_key, s.source_system_key, 'products', 'incremental', '2026-01-01', '2026-12-31'
+  from org.organization o join org.source_system s using (org_key) where o.org_code = 'PSG';
+update integration.sync_batch set status = 'running', started_at = now();
+select integration.load_page(batch_id, jsonb_build_object('entity','products','contract_version','1.3','count',1,'data',
+  jsonb_build_array(jsonb_build_object('source_product_id','P-1','product_name','Runner','list_price','1.00','unit_cost',null,
+  'cost_basis','not_tracked','is_active',true,'source_updated_at','2026-11-01T00:00:00.000Z')))) from integration.sync_batch;
+update integration.sync_batch set status = 'succeeded', finished_at = now();
+SQL
+[ "$TAG" != M4 ] && $P -d rb_after -c "select reporting.refresh_changed()" >/dev/null
+echo "warehouse rows before rollback: $(psql -X -At -d rb_after -c 'select count(*) from core.dim_product')"
+$P -d rb_after -f $RB >/dev/null || { echo "FAIL  rollback script errored"; fail=1; }
+A=$(psql -X -d rb_before -f scripts/schema_fingerprint.sql); B=$(psql -X -d rb_after -f scripts/schema_fingerprint.sql)
+diffs=$(diff <(echo "$A") <(echo "$B") | grep '^[<>]' | cut -c3- | cut -d'|' -f1 | sort -u | tr '\n' ' ')
+if [ "$(echo "$A" | grep -c '|[0-9a-f]\{32\}$')" != 11 ]; then echo "FAIL  fingerprint incomplete (expected 11 categories)"; fail=1
+elif [ "$A" = "$B" ]; then echo "PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-$TAG install"
+else echo "FAIL  fingerprints differ after rollback: $diffs"; fail=1; fi
+[ "$(psql -X -At -d rb_after -c "select count(*) from audit.audit_log where action = '$ACT'")" = 1 ] \
+  && echo "PASS  the rollback is recorded in the audit log" || { echo "FAIL  rollback not audited"; fail=1; }
+[ "$(psql -X -At -d rb_after -c "select count(*) from integration.sync_batch")" = 1 ] \
+  && echo "PASS  sync batches (M3, append-only) are kept" || { echo "FAIL  sync batches lost"; fail=1; }
+second=$($P -d rb_after -f $RB 2>&1)
+if echo "$second" | grep -q "$TAG is not installed here; nothing to roll back"; then echo "PASS  running the rollback a second time is refused (nothing to roll back)"
+else echo "FAIL  second rollback was not refused for the right reason: $(echo "$second" | head -1)"; fail=1; fi
+# roll forward again
+for f in $(ls supabase/migrations/*.sql | sort); do v=$(basename "$f" | cut -c1-14); [ "$v" -gt $BEFORE ] && [ "$v" -le $AFTER ] && $P -d rb_after -f "$f" >/dev/null; done
+full=$(psql -X -q -d rb_after -f $T 2>&1)
+out=$(echo "$full" | grep -o "$TAG acceptance checks: .*\\|$TAG TESTS FAILED.*\\|ERROR: .*" | head -1)
+[[ "$out" == "$TAG acceptance checks: "*" 0 failed" ]] && echo "PASS  re-applying the milestone after the rollback works ($out)" || { echo "FAIL  roll forward: $out"; fail=1; }
+$P -d postgres -c "drop database rb_before" -c "drop database rb_after" >/dev/null
+[ $fail = 0 ] && echo "ROLLBACK_TEST_PASSED" || echo "ROLLBACK_TEST_FAILED"
+exit $fail
