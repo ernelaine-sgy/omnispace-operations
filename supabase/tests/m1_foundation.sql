@@ -35,7 +35,7 @@ select pg_temp.ok((select count(*) = 0 from pg_class c join pg_namespace n on n.
 \echo == 2. Default deny: anon and authenticated
 select pg_temp.denied(format('select 1 from %s limit 1', t), 'anon', format('anon cannot read %s', t))
 from (select format('%I.%I', n.nspname, c.relname) as t from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration')) tbl;
+      where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration','core')) tbl;
 create or replace function pg_temp.rows_as_signed_out(t text) returns void language plpgsql as $$
 declare n bigint;
 begin
@@ -47,7 +47,7 @@ begin
 end $$;
 select pg_temp.rows_as_signed_out(format('%I.%I', n.nspname, c.relname))
 from pg_class c join pg_namespace n on n.oid=c.relnamespace
-where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration');
+where c.relkind in ('r','p') and n.nspname in ('app','org','audit','integration','core');
 select pg_temp.denied('select audit.write_event(''x'')', 'anon',          'anon cannot call audit.write_event');
 select pg_temp.denied('select audit.write_event(''x'')', 'authenticated', 'authenticated cannot call audit.write_event');
 select pg_temp.denied('select app.validate_setting(''workspace_name'',''"a"'')', 'authenticated', 'authenticated cannot call app.validate_setting');

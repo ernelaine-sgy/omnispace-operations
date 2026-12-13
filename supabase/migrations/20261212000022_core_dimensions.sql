@@ -162,6 +162,7 @@ create table core.dim_payment_method (
   payment_type_key   smallint not null references core.dim_payment_type (payment_type_key) on delete restrict,
   method_name        text not null unique check (length(btrim(method_name)) between 1 and 80)
 );
+create index dim_payment_method_type_idx on core.dim_payment_method (payment_type_key);
 -- Only the Unknown member is seeded. Methods the organizations send are added under type Unknown and flagged for the
 -- Super Admin to classify; no payment taxonomy is invented here.
 insert into core.dim_payment_method (payment_type_key, method_name)
@@ -178,6 +179,7 @@ create table core.dim_expense_category (
   expense_group_key    smallint not null references core.dim_expense_group (expense_group_key) on delete restrict,
   category_name        text not null unique check (length(btrim(category_name)) between 1 and 120)
 );
+create index dim_expense_category_group_idx on core.dim_expense_category (expense_group_key);
 insert into core.dim_expense_category (expense_group_key, category_name)
   select expense_group_key, 'Unmapped' from core.dim_expense_group where group_name = 'Unmapped';
 

@@ -1,7 +1,8 @@
 # ADR 0006: the warehouse (Milestone 4)
 
 Status: **built and tested locally** (2026-12-13). **Not applied** to the central Supabase project; that needs the
-owner's approval (migrations 21 to 25).
+owner's approval (migrations 21 to 25). Deployment plan, live checks and tested rollback:
+`docs/deployment/m4_deployment_plan.md`.
 
 ## Where the design comes from
 The owner's System Documentation v1.0 already specifies the warehouse: section 18 (galaxy schema, snowflaked product,
@@ -30,6 +31,9 @@ not_tracked`, so following 22.13 would load **zero** KpopHAVEN sales. The owner 
 - COGS, gross profit and margin are computed only over lines that have a cost, so margins are never inflated;
 - one setting, `require_unit_cost`, restores the 22.13 rule exactly: such lines go to quarantine with `COST_REQUIRED`.
 The question about cost is in both organizations' requirements documents; their answers change data, not structure.
+The documentation change is written as amendment **A1** in `docs/system-documentation-amendments.md` (with A2 for
+status/returns key and A3 for the Unmapped channel), awaiting the owner's approval. A1 also binds the reporting layer:
+cost measures are never computed with a cost of 0 and always show their cost coverage.
 
 ## How a page loads (`integration.load_page(batch_id, page)`, worker only)
 For each record, in its own subtransaction: validate the v1.3 shape -> merge dimensions on business keys -> upsert the
