@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OmniSpace Source Integration Contract v1.3</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm 20mm 18mm; }
+  :root { --ink: #1b2330; --muted: #5b6677; --line: #d5dbe4; --accent: #1f4fbf; --soft: #f3f6fb; }
+  html { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.45; }
+  body { margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 4pt; letter-spacing: -0.01em; }
+  h2 { font-size: 14pt; margin: 18pt 0 6pt; padding-top: 4pt; border-top: 1.5pt solid var(--ink); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; } li { margin: 0 0 2pt; }
+  code { font-family: "JetBrains Mono", "Consolas", "Menlo", monospace; font-size: 9pt; background: var(--soft); padding: 0 2pt; border-radius: 2pt; }
+  pre { font-family: "JetBrains Mono", "Consolas", "Menlo", monospace; font-size: 8.6pt; background: var(--soft); padding: 6pt 8pt; border-radius: 3pt; white-space: pre-wrap; margin: 0 0 8pt; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 9pt; break-inside: avoid; }
+  thead { display: table-header-group; }
+  table.long { break-inside: auto; }
+  th, td { text-align: left; vertical-align: top; padding: 3pt 5pt; border-bottom: 0.6pt solid var(--line); }
+  th { background: var(--soft); font-weight: 600; border-bottom: 1pt solid var(--ink); }
+  tr { break-inside: avoid; }
+  td.k { white-space: nowrap; font-family: "JetBrains Mono", "Consolas", monospace; font-size: 8.6pt; }
+  td.r { text-align: center; width: 30pt; }
+  .cover { border-bottom: 2pt solid var(--ink); padding-bottom: 10pt; margin-bottom: 10pt; }
+  .meta { display: grid; grid-template-columns: 120pt 1fr; gap: 2pt 10pt; font-size: 9.5pt; margin-top: 8pt; }
+  .meta div:nth-child(odd) { color: var(--muted); }
+  .note { border-left: 3pt solid var(--accent); background: var(--soft); padding: 5pt 8pt; margin: 6pt 0 10pt; break-inside: avoid; }
+  .warn { border-left-color: #b45309; }
+  .muted { color: var(--muted); }
+  .small { font-size: 9pt; }
+  .toc { columns: 2; font-size: 9.5pt; margin: 4pt 0 0; padding-left: 14pt; }
+  .pb { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="muted small">OmniSpace Operations Analytics Platform</div>
+  <h1>Source Integration Contract, version 1.3</h1>
+  <div>How each organization's read-only API sends data to the OmniSpace central data warehouse</div>
+  <div class="meta">
+    <div>Version</div><div>1.3, schema revision <code>1.3-rev1</code></div>
+    <div>Issued</div><div>13 December 2026</div>
+    <div>Applies to</div><div>ProSportsGear PH (PSG), K-POP HAVEN PH (KPOP), ZPU Computers PH (ZPU, pending)</div>
+    <div>Binding files</div><div><code>omnispace-contract-v1.3.schema.json</code> (revision 1.3-rev1) and <code>test_contract_v1_3.py</code> (161 checks, all passing)</div>
+    <div>Supersedes</div><div>System Documentation v1.0, section 20.8, and contract versions 1.0 to 1.2</div>
+  </div>
+</div>
+
+<div class="note"><strong>How to read this document.</strong> It explains the binding files in plain language. If this document and the
+JSON schema or the test suite ever disagree, the schema and tests decide, and this document is corrected. Organizations
+receive the schema and test files together with this PDF.</div>
+
+<ol class="toc">
+  <li>Purpose and principles</li>
+  <li>How OmniSpace calls your project</li>
+  <li>Common value types</li>
+  <li>meta: what your source supports</li>
+  <li>Requests, pages and the cursor</li>
+  <li>The seven entities</li>
+  <li>Business rules</li>
+  <li>What OmniSpace does with your data</li>
+  <li>Change tracking</li>
+  <li>Errors</li>
+  <li>Acceptance before the first sync</li>
+  <li>Appendix A: applying v1.3 to K-POP HAVEN PH's final schema</li>
+  <li>Appendix B: version history</li>
+</ol>
+
+<h2>1. Purpose and principles</h2>
+<p>Each organization keeps its own Supabase project and stays the system of record. OmniSpace never writes to it.
+OmniSpace pulls changed rows through one small read-only API that every organization implements the same way, so the
+central warehouse can combine the organizations without knowing how each one stores its data.</p>
+<ul>
+  <li><strong>Read-only:</strong> nothing in the API changes data in your project.</li>
+  <li><strong>Incremental:</strong> every record carries <code>source_updated_at</code>. OmniSpace asks only for what changed since
+      its last sync.</li>
+  <li><strong>Honest values:</strong> a value your system does not record is declared as not tracked. It is never invented and
+      never sent as zero.</li>
+  <li><strong>Private data stays home:</strong> no names, e-mail addresses, phone numbers, street addresses, payment references or
+      evidence files are ever sent.</li>
+  <li><strong>One meaning everywhere:</strong> the same field means the same thing for every organization.</li>
+</ul>
+
+<h2>2. How OmniSpace calls your project</h2>
+<p>Three scripts run in <em>your</em> project (OmniSpace supplies them; your developer reviews and runs them):</p>
+<table>
+  <tr><th>Script</th><th>Creates</th><th>Purpose</th></tr>
+  <tr><td class="k">010_&lt;org&gt;_change_tracking.sql</td><td>change-tracking columns and triggers</td><td>Lets every row report when it last changed (section 9).</td></tr>
+  <tr><td class="k">020_omnispace_api_adapter.sql</td><td>schema <code>omnispace_api</code></td><td>The adapter: translates your tables into the records of this contract. Not exposed to the internet.</td></tr>
+  <tr><td class="k">030_omnispace_sync_access.sql</td><td>schema <code>omnispace_sync</code></td><td>The gateway: lets exactly one allow-listed sign-in, the OmniSpace sync user, call two functions. Only this schema is added to the Data API's exposed schemas.</td></tr>
+</table>
+<p>OmniSpace signs in as the dedicated sync user with your project's <strong>publishable</strong> key, then calls:</p>
+<pre>POST https://&lt;project-ref&gt;.supabase.co/rest/v1/rpc/meta       (header Content-Profile: omnispace_sync)  body {}
+POST https://&lt;project-ref&gt;.supabase.co/rest/v1/rpc/get_page   (header Content-Profile: omnispace_sync)
+     body {"entity":"order_lines","updated_since":"2026-12-01T00:00:00.000Z","after_key":null,
+           "updated_until":"2026-12-13T02:59:00.000Z","limit":500}</pre>
+<ul>
+  <li>Your secret / <code>service_role</code> key is never needed, never requested and is refused if offered.</li>
+  <li>The sync user is an ordinary signed-in user with no staff, admin or customer record. Remove it from
+      <code>omnispace_sync.allowed_user</code> and access stops at once.</li>
+  <li>The eight logical endpoints of this contract are <code>meta</code> plus <code>get_page</code> for each of the seven entities.</li>
+</ul>
+
+<h2>3. Common value types</h2>
+<table>
+  <tr><th>Type</th><th>Format</th><th>Rules</th></tr>
+  <tr><td class="k">money</td><td>string <code>^\d{1,12}\.\d{2}$</code>, e.g. <code>"1500.00"</code></td><td>Never a JSON number. Exactly two decimals. Never negative. Every price, discount and cost on the wire is <strong>tax-exclusive</strong> (section 7.2).</td></tr>
+  <tr><td class="k">ts_utc</td><td><code>2026-12-09T02:00:00.000Z</code></td><td>UTC, exactly three millisecond digits and a trailing <code>Z</code>, no offsets. Must be a real date and time (30 February, hour 24 or month 13 are rejected). Text order equals time order.</td></tr>
+  <tr><td class="k">date_local</td><td><code>2026-12-09</code></td><td>A calendar date in Asia/Manila. Must be a real date.</td></tr>
+  <tr><td class="k">id</td><td>string, 1 to 64 characters</td><td>Your source identifier as text. No leading or trailing spaces. Immutable for the life of the record.</td></tr>
+  <tr><td class="k">currency</td><td><code>^[A-Z]{3}$</code></td><td>ISO code in capitals, e.g. <code>PHP</code>.</td></tr>
+</table>
+<p>Records may contain extra fields beyond those listed; OmniSpace ignores them. Required fields may not be omitted.</p>
+
+<h2>4. meta: what your source supports</h2>
+<table>
+  <tr><th>Field</th><th class="r">Req.</th><th>Meaning</th></tr>
+  <tr><td class="k">organization_code</td><td class="r">yes</td><td>Your agreed code (PSG, KPOP, ZPU). OmniSpace stops the sync with <code>ORG_CODE_MISMATCH</code> if it differs from the code registered for your connection.</td></tr>
+  <tr><td class="k">contract_version</td><td class="r">yes</td><td><code>"1.3"</code>.</td></tr>
+  <tr><td class="k">timezone</td><td class="r">yes</td><td>Always <code>"Asia/Manila"</code>.</td></tr>
+  <tr><td class="k">currency_code</td><td class="r">yes</td><td><code>"PHP"</code>.</td></tr>
+  <tr><td class="k">order_time_precision</td><td class="r">yes</td><td><code>datetime</code>, or <code>date</code> if your orders record only a date (the time is then the start of the Manila day).</td></tr>
+  <tr><td class="k">tax_basis</td><td class="r">yes</td><td><code>exclusive</code>, <code>inclusive</code> or <code>not_tracked</code>.</td></tr>
+  <tr><td class="k">tax_rate</td><td class="r">if inclusive</td><td>A decimal string such as <code>"0.12"</code> (not <code>"12"</code>). Required when <code>tax_basis</code> is <code>inclusive</code>.</td></tr>
+  <tr><td class="k">supports</td><td class="r">yes</td><td>Object with exactly five booleans: <code>returns</code>, <code>expenses</code>, <code>targets</code>, <code>inventory_history</code>, <code>channel</code>. An entity declared <code>false</code> must return an empty page.</td></tr>
+</table>
+
+<h2>5. Requests, pages and the cursor</h2>
+<h3>5.1 Request</h3>
+<table>
+  <tr><th>Field</th><th class="r">Req.</th><th>Meaning</th></tr>
+  <tr><td class="k">entity</td><td class="r">yes</td><td>One of the seven entities of section 6.</td></tr>
+  <tr><td class="k">updated_since</td><td class="r">yes</td><td>ts_utc. Lower bound of the window.</td></tr>
+  <tr><td class="k">after_key</td><td class="r">no</td><td>id. The key of the last row already received at <code>updated_since</code> (continuing a page).</td></tr>
+  <tr><td class="k">updated_until</td><td class="r">no</td><td>ts_utc. Upper bound, inclusive. If omitted, the adapter uses now minus 60 seconds so rows still being written are not read half-way. Must not be before <code>updated_since</code>.</td></tr>
+  <tr><td class="k">limit</td><td class="r">no</td><td>Integer 1 to 1000 (default 500).</td></tr>
+</table>
+<h3>5.2 Response envelope</h3>
+<table>
+  <tr><th>Field</th><th>Meaning</th></tr>
+  <tr><td class="k">contract_version, entity</td><td>Echo of the contract version and entity.</td></tr>
+  <tr><td class="k">generated_at</td><td>ts_utc when the page was produced.</td></tr>
+  <tr><td class="k">updated_since, after_key, updated_until</td><td>The window actually used.</td></tr>
+  <tr><td class="k">count</td><td>Number of records in <code>data</code> (0 to 1000); must equal the array length.</td></tr>
+  <tr><td class="k">next</td><td><code>{"updated_at": …, "key": …}</code> of the <strong>last record of this page</strong> when more rows remain, otherwise <code>null</code>.</td></tr>
+  <tr><td class="k">data</td><td>The records, each valid against its entity schema.</td></tr>
+</table>
+<h3>5.3 Paging rules</h3>
+<ol>
+  <li>Rows are ordered by <code>(source_updated_at, key)</code>. Keys compare byte by byte (as with <code>collate "C"</code>).</li>
+  <li>Without <code>after_key</code> a page starts at rows with <code>source_updated_at &gt;= updated_since</code>. With
+      <code>after_key</code> it starts strictly after the pair <code>(updated_since, after_key)</code>. Rows sharing one
+      timestamp are therefore never skipped or repeated across pages.</li>
+  <li>No row with <code>source_updated_at</code> after <code>updated_until</code> is returned. <code>updated_until</code> stays the same for every page of one batch.</li>
+  <li>A key appears at most once per page and once per batch. The next page's request uses <code>next.updated_at</code> and <code>next.key</code>.</li>
+  <li>Re-sending a row is harmless: OmniSpace keeps the version with the later <code>source_updated_at</code>.</li>
+</ol>
+<table>
+  <tr><th>Entity</th><th>Key used for ordering and uniqueness</th></tr>
+  <tr><td class="k">order_lines</td><td><code>source_order_line_id</code></td></tr>
+  <tr><td class="k">returns</td><td><code>source_return_line_id</code></td></tr>
+  <tr><td class="k">products</td><td><code>source_product_id</code></td></tr>
+  <tr><td class="k">inventory_snapshots</td><td><code>snapshot_date|source_product_id</code></td></tr>
+  <tr><td class="k">expenses</td><td><code>source_expense_id</code></td></tr>
+  <tr><td class="k">targets</td><td><code>source_target_id</code></td></tr>
+  <tr><td class="k">control_totals</td><td><code>control_date</code></td></tr>
+</table>
+
+<h2>6. The seven entities</h2>
+<p class="small muted">Req. = required in every record. <code>organization_code</code> is optional on every entity; if present it must equal the connection's code. Text fields have the maximum lengths of the schema (64 characters unless stated).</p>
+
+<h3>6.1 order_lines: one record per sold line</h3>
+<table class="long">
+  <tr><th>Field</th><th>Type</th><th class="r">Req.</th><th>Meaning</th></tr>
+  <tr><td class="k">source_order_id</td><td>id</td><td class="r">yes</td><td>The order.</td></tr>
+  <tr><td class="k">source_order_line_id</td><td>id</td><td class="r">yes</td><td>The line's own permanent identifier (not just its position).</td></tr>
+  <tr><td class="k">line_no</td><td>integer ≥ 1</td><td class="r">yes</td><td>Position within the order, for display.</td></tr>
+  <tr><td class="k">order_ts</td><td>ts_utc</td><td class="r">yes</td><td>When the order was placed. Its Manila date is the sales date.</td></tr>
+  <tr><td class="k">order_status</td><td>enum</td><td class="r">yes</td><td><code>Pending</code>, <code>Processing</code>, <code>Completed</code> or <code>Cancelled</code> (section 7.5).</td></tr>
+  <tr><td class="k">source_status</td><td>text or null</td><td class="r"></td><td>Your own status value, unchanged.</td></tr>
+  <tr><td class="k">channel_type</td><td>enum or null</td><td class="r"></td><td><code>Online</code>, <code>Walk-in</code> or null (section 7.6).</td></tr>
+  <tr><td class="k">platform, region, province, city</td><td>text or null</td><td class="r"></td><td>Optional. Never a street address.</td></tr>
+  <tr><td class="k">payment_method</td><td>text or null</td><td class="r"></td><td>Method only (e.g. <code>GCash</code>). Never an account number or reference.</td></tr>
+  <tr><td class="k">customer_ref</td><td>text or null</td><td class="r"></td><td>Opaque customer key. An e-mail address or phone number is rejected.</td></tr>
+  <tr><td class="k">source_product_id</td><td>id</td><td class="r">yes</td><td>The sold product, matching <code>products</code>.</td></tr>
+  <tr><td class="k">product_identity</td><td>enum</td><td class="r"></td><td><code>known</code> (default) or <code>deleted_or_unknown</code> (section 7.8).</td></tr>
+  <tr><td class="k">quantity</td><td>integer 1 to 100000</td><td class="r">yes</td><td>Units sold.</td></tr>
+  <tr><td class="k">unit_price</td><td>money</td><td class="r">yes</td><td>Tax-exclusive selling price per unit.</td></tr>
+  <tr><td class="k">discount_amount</td><td>money</td><td class="r">yes</td><td>Tax-exclusive discount on this line, including its share of order-level discounts. May not exceed <code>quantity × unit_price</code>.</td></tr>
+  <tr><td class="k">discount_basis</td><td>enum</td><td class="r">yes</td><td><code>tracked</code> or <code>not_tracked</code> (section 7.3).</td></tr>
+  <tr><td class="k">tax_amount</td><td>money</td><td class="r">yes</td><td>Tax collected on this line; <code>"0.00"</code> when tax is not tracked.</td></tr>
+  <tr><td class="k">shipping_fee</td><td>money</td><td class="r">yes</td><td>This line's share of shipping charged to the customer.</td></tr>
+  <tr><td class="k">unit_cost</td><td>money or null</td><td class="r">yes</td><td>Cost per unit; null exactly when <code>cost_basis</code> is <code>not_tracked</code>.</td></tr>
+  <tr><td class="k">cost_basis</td><td>enum</td><td class="r">yes</td><td><code>at_sale</code>, <code>standard</code> or <code>not_tracked</code> (section 7.4).</td></tr>
+  <tr><td class="k">currency_code</td><td>currency</td><td class="r">yes</td><td><code>PHP</code>.</td></tr>
+  <tr><td class="k">source_updated_at</td><td>ts_utc</td><td class="r">yes</td><td>The later of the line's and its order's last change.</td></tr>
+  <tr><td class="k">is_deleted</td><td>boolean</td><td class="r"></td><td><code>true</code> marks a tombstone (section 7.9).</td></tr>
+</table>
+
+<h3>6.2 returns: one record per returned line</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th class="r">Req.</th><th>Meaning</th></tr>
+  <tr><td class="k">source_return_id</td><td>id</td><td class="r">yes</td><td>The return.</td></tr>
+  <tr><td class="k">source_return_line_id</td><td>id</td><td class="r">yes</td><td>The returned line's own identifier (one return can hold several lines).</td></tr>
+  <tr><td class="k">source_order_id, source_order_line_id</td><td>id</td><td class="r">yes</td><td>The original sale line.</td></tr>
+  <tr><td class="k">source_product_id</td><td>id</td><td class="r">yes</td><td>The product returned.</td></tr>
+  <tr><td class="k">return_quantity</td><td>integer ≥ 1</td><td class="r">yes</td><td>Units returned.</td></tr>
+  <tr><td class="k">refund_amount, tax_refunded</td><td>money</td><td class="r">yes</td><td>Tax-exclusive refund and the tax refunded.</td></tr>
+  <tr><td class="k">reason</td><td>text ≤ 200 or null</td><td class="r"></td><td>Return reason. No personal details.</td></tr>
+  <tr><td class="k">restocked</td><td>boolean or null</td><td class="r"></td><td>Whether the units went back to stock.</td></tr>
+  <tr><td class="k">returned_at</td><td>ts_utc</td><td class="r">yes</td><td>When the return became final.</td></tr>
+  <tr><td class="k">channel_type</td><td>enum or null</td><td class="r"></td><td>As in order_lines.</td></tr>
+  <tr><td class="k">currency_code, source_updated_at, is_deleted</td><td></td><td class="r">yes / yes / no</td><td>As in order_lines. A return that is later rejected is re-sent with <code>is_deleted: true</code> so it stops counting.</td></tr>
+</table>
+
+<h3>6.3 products: one record per sellable item (the unit that order lines reference)</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th class="r">Req.</th><th>Meaning</th></tr>
+  <tr><td class="k">source_product_id</td><td>id</td><td class="r">yes</td><td>Matches <code>order_lines.source_product_id</code>.</td></tr>
+  <tr><td class="k">product_name</td><td>text 1 to 200</td><td class="r">yes</td><td>Display name.</td></tr>
+  <tr><td class="k">sku, category, subcategory, brand</td><td>text or null</td><td class="r"></td><td>SKU ≤ 64; category, subcategory and brand ≤ 100.</td></tr>
+  <tr><td class="k">list_price</td><td>money</td><td class="r">yes</td><td>Current tax-exclusive list price.</td></tr>
+  <tr><td class="k">unit_cost, cost_basis</td><td></td><td class="r">yes</td><td>As in order_lines.</td></tr>
+  <tr><td class="k">is_active</td><td>boolean</td><td class="r">yes</td><td>Currently sold.</td></tr>
+  <tr><td class="k">source_updated_at, is_deleted</td><td></td><td class="r">yes / no</td><td>As in order_lines.</td></tr>
+</table>
+
+<h3>6.4 inventory_snapshots: stock per product per day</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th class="r">Req.</th><th>Meaning</th></tr>
+  <tr><td class="k">snapshot_date</td><td>date_local</td><td class="r">yes</td><td>The day the quantities describe.</td></tr>
+  <tr><td class="k">source_product_id</td><td>id</td><td class="r">yes</td><td>The product.</td></tr>
+  <tr><td class="k">quantity_on_hand</td><td>integer</td><td class="r">yes</td><td>May be negative if your system allows it.</td></tr>
+  <tr><td class="k">quantity_reserved, reorder_level</td><td>integer ≥ 0 or null</td><td class="r"></td><td>Null when not recorded.</td></tr>
+  <tr><td class="k">unit_cost, cost_basis, currency_code, source_updated_at</td><td></td><td class="r">yes</td><td>As above.</td></tr>
+</table>
+<p class="small">A source without daily history declares <code>supports.inventory_history: false</code> and sends its current stock under the current date.</p>
+
+<h3>6.5 expenses, 6.6 targets, 6.7 control_totals</h3>
+<table>
+  <tr><th>Entity</th><th>Required fields</th><th>Notes</th></tr>
+  <tr><td class="k">expenses</td><td><code>source_expense_id</code>, <code>expense_date</code> (date_local), <code>category</code> (1 to 100), <code>amount</code>, <code>tax_amount</code>, <code>currency_code</code>, <code>source_updated_at</code></td><td><code>description</code> optional (≤ 200). Amount without tax.</td></tr>
+  <tr><td class="k">targets</td><td><code>source_target_id</code>, <code>target_month</code> (first day of the month, <code>YYYY-MM-01</code>), <code>metric</code> (<code>net_sales</code>, <code>gross_profit</code> or <code>orders</code>), <code>target_amount</code>, <code>currency_code</code>, <code>source_updated_at</code></td><td>One record per month and metric.</td></tr>
+  <tr><td class="k">control_totals</td><td><code>control_date</code> (date_local), <code>order_lines</code> (integer ≥ 0), <code>net_sales</code> (money), <code>source_updated_at</code></td><td>Daily totals of <strong>Completed</strong> lines, by Manila date of <code>order_ts</code>: the number of lines and the sum of <code>quantity × unit_price − discount_amount</code>. <code>source_updated_at</code> is the latest change of any line of that date, whatever its status, so a day changes again when an order leaves Completed. OmniSpace reconciles against these.</td></tr>
+</table>
+
+<h2>7. Business rules</h2>
+<h3>7.1 Net sales</h3>
+<p>For every line: <strong>gross = quantity × unit_price</strong>, <strong>net sales = gross − discount_amount</strong>. Net sales exclude tax and shipping.
+Tax and shipping are reported separately. Only <code>Completed</code> lines count as sales (System Documentation 20.9).</p>
+
+<h3>7.2 Tax-inclusive prices</h3>
+<p>If your prices include tax, declare <code>tax_basis: "inclusive"</code> with <code>tax_rate</code> and convert each line before sending:</p>
+<pre>unit_price      = round(inclusive unit price / (1 + rate), 2)      half up
+discount_amount = round(inclusive discount   / (1 + rate), 2)      half up, capped at quantity × unit_price
+tax_amount      = (quantity × inclusive price − inclusive discount) − (quantity × unit_price − discount_amount)</pre>
+<p>So <code>net + tax</code> equals what the customer paid exactly; net sales may differ from the exact value by under one centavo per line.
+A negative result is an error, not a value to send.</p>
+
+<h3>7.3 Order-level discounts and discount_basis</h3>
+<ul>
+  <li>A discount recorded on the order (not on lines) is split over the order's lines in proportion to each line's gross,
+      in whole centavos, using the <strong>largest remainder</strong> method: each line first gets the rounded-down share; the
+      leftover centavos go one by one to the lines with the largest remainders, the earlier line winning a tie. The
+      parts always add up exactly to the order discount, are never negative and never exceed a line's gross.</li>
+  <li>If an order cannot be split (no lines, a discount larger than the order's gross, an amount that is not whole
+      centavos), the adapter does not guess: it withholds those lines and lists them with the reason
+      <code>DISCOUNT_ALLOCATION_REFUSED</code> for the organization to fix.</li>
+  <li>Any other amount recorded only on the order that must be shown per line, such as shipping, should be split the same way, so the line values add up exactly to the order.</li>
+  <li><code>discount_basis: "tracked"</code> means your system records discounts, so <code>"0.00"</code> is a verified zero.
+      <code>"not_tracked"</code> means it does not, so <code>discount_amount</code> must be <code>"0.00"</code> and is read as
+      unknown. Reports then label those sales "before-discount estimate", never "verified net".</li>
+</ul>
+
+<h3>7.4 Cost and cost_basis</h3>
+<table>
+  <tr><th>cost_basis</th><th>unit_cost</th><th>Meaning</th></tr>
+  <tr><td class="k">at_sale</td><td>money</td><td>The cost recorded when the sale happened (for example an actual FIFO allocation).</td></tr>
+  <tr><td class="k">standard</td><td>money</td><td>The product's standard or estimated cost, applied by the adapter.</td></tr>
+  <tr><td class="k">not_tracked</td><td><strong>null</strong></td><td>Your system holds no cost for this line or product.</td></tr>
+</table>
+<p>A missing cost is <strong>never</strong> sent as <code>"0.00"</code>; <code>"0.00"</code> means a real zero cost (for example a free gift).
+Lines without cost are still loaded and count in revenue; OmniSpace shows gross profit and margin only for costed sales and
+always shows the cost coverage (amendment A1).</p>
+
+<h3>7.5 Order status</h3>
+<p>Your status values are mapped to four standard values; your own value is kept in <code>source_status</code>.</p>
+<table>
+  <tr><th>Standard</th><th>Use for</th></tr>
+  <tr><td class="k">Pending</td><td>Placed but not yet accepted or paid.</td></tr>
+  <tr><td class="k">Processing</td><td>Accepted and in progress: confirmed, packed, shipped, ready for pickup.</td></tr>
+  <tr><td class="k">Completed</td><td>The sale is final (delivered, picked up, completed). Only this status counts as sales.</td></tr>
+  <tr><td class="k">Cancelled</td><td>Cancelled before completion.</td></tr>
+</table>
+<p>The mapping for each organization is agreed in writing before its adapter is installed. A source value with no agreed
+mapping is not sent; the adapter lists it as <code>UNMAPPED_STATUS</code>. Any other value (for example <code>Shipped</code>) is rejected.</p>
+
+<h3>7.6 Channel</h3>
+<p><code>channel_type</code> is <code>Walk-in</code> (in-store / point of sale) or <code>Online</code> (website). A source that
+cannot tell them apart sends <code>null</code> and declares <code>supports.channel: false</code>. OmniSpace loads null, and any
+other value, as <strong>Unmapped</strong> and shows it separately, never guessed (amendment A3).</p>
+
+<h3>7.7 Personal data</h3>
+<p><code>customer_ref</code> must be an opaque key (for example an internal numeric ID or a UUID that the organization agrees to
+share). E-mail addresses and phone numbers are rejected. No record may contain names, contact details, street addresses,
+payment account numbers or references, uploaded evidence, or free-text notes that could identify a person.</p>
+
+<h3>7.8 Deleted or unidentified products</h3>
+<p>When a line's product no longer exists or was never identified, the line is sent with a placeholder
+<code>source_product_id</code> and <code>product_identity: "deleted_or_unknown"</code>. Its sales stay in organization revenue but
+are excluded from product rankings.</p>
+
+<h3>7.9 Deletions (tombstones)</h3>
+<p>Records are not silently dropped. A deleted order line, return line or product is re-sent once with
+<code>is_deleted: true</code> and a new <code>source_updated_at</code>, so OmniSpace removes it from its measures.</p>
+
+<h3>7.10 Unsupported entities</h3>
+<p>An entity your system does not have (for example expenses) is declared <code>false</code> in <code>meta.supports</code> and returns
+an empty page. OmniSpace then shows it as "not available", never as zero.</p>
+
+<h2>8. What OmniSpace does with your data</h2>
+<ul>
+  <li>Every page is validated record by record against this contract. A record that fails is kept in a <strong>quarantine</strong>
+      with its reasons (for example <code>DISCOUNT_EXCEEDS_GROSS</code>, <code>ORG_MISMATCH</code>, a date outside the
+      warehouse calendar) and shown on the Data Integration screen; valid records of the same page still load.</li>
+  <li>Loading is idempotent: re-sent records replace older versions only when their <code>source_updated_at</code> is not older.</li>
+  <li>Each day is <strong>reconciled</strong> against your <code>control_totals</code> with a tolerance of PHP 1.00. A difference
+      blocks the go-live sign-off until it is explained.</li>
+  <li>Missing cost is "Not tracked", missing channel is "Unmapped", missing entities are "not available". None of them is ever 0.</li>
+</ul>
+
+<h2>9. Change tracking</h2>
+<p>Every table the adapter reads needs a timestamp that changes on every insert and every edit, so that
+<code>source_updated_at</code> is truthful. Where a table has none, the organization's <code>010</code> script adds one with a
+trigger. The script is additive and comes with its own rollback; existing columns, values, policies and grants are not
+changed. A record's <code>source_updated_at</code> is the latest change among the rows it is built from (for an order line:
+the line and its order).</p>
+
+<h2>10. Errors</h2>
+<table>
+  <tr><th>Situation</th><th>Answer</th></tr>
+  <tr><td>Not signed in as the allow-listed sync user</td><td>HTTP 401/403, PostgreSQL 42501 "OmniSpace sync access denied"</td></tr>
+  <tr><td>Unknown entity; malformed <code>updated_since</code>, <code>updated_until</code> or <code>after_key</code>; <code>limit</code> outside 1 to 1000; impossible date; <code>updated_until</code> before <code>updated_since</code></td><td>HTTP 400 with <code>UNKNOWN_ENTITY</code>, <code>BAD_UPDATED_SINCE</code>, <code>BAD_UPDATED_UNTIL</code>, <code>BAD_AFTER_KEY</code>, <code>BAD_LIMIT</code>, <code>IMPOSSIBLE_DATE</code> or <code>UPDATED_UNTIL_BEFORE_SINCE</code></td></tr>
+  <tr><td>An entity this adapter has not implemented yet</td><td>HTTP 501, <code>ENTITY_NOT_IMPLEMENTED</code></td></tr>
+</table>
+
+<h2>11. Acceptance before the first sync</h2>
+<ol>
+  <li>The organization's adapter passes the contract test suite and its own adapter tests on a local copy of its schema.</li>
+  <li>The organization installs 010, 020 and 030, creates the sync user, allow-lists it and exposes only <code>omnispace_sync</code>.</li>
+  <li>The OmniSpace owner runs the gateway smoke test: <code>meta</code> and two pages are readable, and every private table returns 0 rows to the sync user.</li>
+  <li>After the first sync every day reconciles, or its difference is explained.</li>
+</ol>
+
+<h2>Appendix A: applying v1.3 to K-POP HAVEN PH's final schema</h2>
+<div class="note warn"><strong>Proposed, for K-POP HAVEN PH's confirmation.</strong> This appendix reads
+<code>KPOP_HAVEN_PH_FINAL_SCHEMA.sql</code> (capture 2026-12-13 10:59:29, SHA-256 8121fc86…d452) and its data dictionary. It is
+not part of the binding contract; it is the starting point for the new KpopHAVEN adapter (020), which will be written after
+the open items below are answered.</div>
+<table class="long">
+  <tr><th>Contract field</th><th>Proposed source</th><th>Status</th></tr>
+  <tr><td class="k">source_order_id</td><td><code>orders.id</code> (UUID)</td><td>From schema</td></tr>
+  <tr><td class="k">source_order_line_id</td><td><code>order_items.order_id || ':' || order_items.variant_id</code> (the table's primary key)</td><td>From schema</td></tr>
+  <tr><td class="k">order_ts</td><td><code>orders.placed_at</code> (timestamptz); <code>order_time_precision: datetime</code></td><td>From schema</td></tr>
+  <tr><td class="k">order_status</td><td><code>orders.fulfillment</code>: placed → Pending; processing, packed, shipped, ready_for_pickup → Processing; completed → Completed; cancelled → Cancelled</td><td>Confirm (no "unclaimed" value exists in the enum)</td></tr>
+  <tr><td class="k">channel_type</td><td><code>orders.walk_in</code>: true → Walk-in, false → Online; <code>supports.channel: true</code></td><td>Confirm</td></tr>
+  <tr><td class="k">source_product_id</td><td><code>product_variants.id</code> (the unit order lines reference); product name, category (<code>categories.name</code>) and artist (as brand) from the parent product</td><td>From schema</td></tr>
+  <tr><td class="k">unit_price</td><td><code>order_items.unit_price_centavos / 100</code></td><td>From schema</td></tr>
+  <tr><td class="k">discount_amount</td><td><code>orders.discount_centavos</code> split over lines (section 7.3); <code>discount_basis: tracked</code></td><td>From schema</td></tr>
+  <tr><td class="k">shipping_fee</td><td><code>orders.shipping_centavos</code> split over lines the same way</td><td>From schema</td></tr>
+  <tr><td class="k">tax</td><td>No tax column exists: <code>tax_basis: not_tracked</code>, <code>tax_amount: "0.00"</code></td><td>Confirm with the owner whether prices are VAT-inclusive</td></tr>
+  <tr><td class="k">unit_cost</td><td>No cost column exists: <code>cost_basis: not_tracked</code>, <code>unit_cost: null</code></td><td>From schema</td></tr>
+  <tr><td class="k">payment_method</td><td><code>payments.method</code> (one payment per order) mapped to GCash, Maya, Bank transfer, COD, Cash on pickup</td><td>From schema</td></tr>
+  <tr><td class="k">customer_ref</td><td><code>orders.customer_id</code> (UUID), or null</td><td>Needs K-POP HAVEN PH's approval (the dictionary marks it private)</td></tr>
+  <tr><td class="k">region / province / city</td><td>null (the destination snapshot is private)</td><td>Unless approved</td></tr>
+  <tr><td class="k">which rows</td><td><code>report_origin</code>: production and approved_import only</td><td>Decision needed: today all demo rows are development (Appendix A note)</td></tr>
+  <tr><td class="k">returns</td><td><code>claims</code> are order-level; returned units appear only in <code>inventory_movements.return_claim_id</code> when restocked; <code>refunds</code> belong to payment events, not lines</td><td>Open: no line-level return record; proposed <code>supports.returns: false</code> until one exists</td></tr>
+  <tr><td class="k">inventory_snapshots</td><td><code>inventory</code> summed over branches per variant, current date; <code>reserved</code>; reorder level = <code>business_settings.low_stock_threshold</code>; <code>supports.inventory_history: false</code></td><td>Confirm</td></tr>
+  <tr><td class="k">expenses, targets</td><td>None in the schema: <code>supports.expenses: false</code>, <code>supports.targets: false</code></td><td>From schema</td></tr>
+  <tr><td class="k">change tracking</td><td>New <code>010_kpop_change_tracking.sql</code> (version 2) adds <code>omnispace_updated_at</code> to nine tables</td><td>Supplied for review</td></tr>
+</table>
+<p class="small"><strong>Note on development data.</strong> The dictionary says production reporting filters out development and
+unclassified facts, and the current demo data is fictional. If the adapter sends only production rows, OmniSpace receives
+nothing during the school project. The owner and K-POP HAVEN PH must decide whether development rows are sent for the
+demonstration (clearly labelled as such) or not at all.</p>
+
+<h2>Appendix B: version history</h2>
+<table>
+  <tr><th>Version</th><th>Change</th></tr>
+  <tr><td class="k">1.0</td><td>System Documentation section 20.8: seven endpoints, timestamp-only cursor, cost required on every line.</td></tr>
+  <tr><td class="k">1.1, 1.2</td><td>Intermediate versions. Superseded; every rule they introduced that is still in force is part of 1.3 and described in this document.</td></tr>
+  <tr><td class="k">1.3 (rev1)</td><td><code>unit_cost</code> may be null with <code>cost_basis: not_tracked</code>, together with the reporting rules that depend on it (a missing cost is never zero; cost coverage is always shown). Current.</td></tr>
+</table>
+<p class="small muted">Prepared for the OmniSpace project owner, 13 December 2026. Questions about this contract go to the OmniSpace project owner.</p>
+</body>
+</html>

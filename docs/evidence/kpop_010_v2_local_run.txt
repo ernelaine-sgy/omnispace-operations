@@ -1,0 +1,51 @@
+# K-POP HAVEN PH change tracking v2 (source_side/kpophaven), LOCAL PostgreSQL 16 only, 2026-12-13T03:49:12Z
+# Input: KPOP_HAVEN_PH_FINAL_SCHEMA.sql as submitted 2026-12-13 (SHA-256 checked below). Nothing ran in any real project.
+
+schema sha256: 8121fc86b122a8f88fada1dd093c00c4ac8c2768997dd46945aa7d241b88d452
+PASS  the submitted schema has exactly 2 REVOKE ... ON SEQUENCE statements that name tables
+PASS  the local copy differs from the submission by exactly those 2 removed lines
+PASS  the OLD 010 (baseline v1.3) fails on the final schema: column "order_date" does not exist
+PASS  ... and its failure leaves nothing behind (one transaction)
+PASS  fictional fixture rows load into the final schema (before 010)
+PASS  version 2 applies cleanly to the final schema
+PASS  version 2 runs a second time without error
+PASS  a second run changes nothing (every catalog fingerprint equal)
+PASS  9 tables have omnispace_updated_at NOT NULL DEFAULT now()
+PASS  9 change-tracking triggers, enabled
+PASS  6 deletion-log triggers
+PASS  the application's own trigger is untouched
+PASS  unchanged by 010: constraints
+PASS  unchanged by 010: policies
+PASS  unchanged by 010: table_grants
+PASS  unchanged by 010: column_grants
+PASS  no application function added or removed
+PASS  both OmniSpace trigger functions pin an empty search_path
+PASS  no API role can read the deletion log
+PASS  anon and authenticated have no usage on omnispace_api
+PASS  the deletion log has RLS on (no policies)
+PASS  order backfill = its last order event (2026-12-02 09:00 Manila), not placed_at and not now
+PASS  order line backfill = the parent order's value
+PASS  claim backfill = its inspection time
+PASS  a status change moves the order's omnispace_updated_at forward
+PASS  ... and leaves its lines alone (the adapter takes the later of order and line)
+PASS  a product edit is stamped
+PASS  the stamp cannot be set by hand to an old time (the trigger overrides it)
+PASS  a new row is stamped on insert without naming the column (application inserts keep working)
+PASS  a deleted order line is logged under its (order_id:variant_id) key
+PASS  a variant that was sold still cannot be deleted (the application's foreign keys are unchanged)
+PASS  rollback runs
+PASS  after rollback every catalog fingerprint (columns, constraints, triggers, functions, policies, grants, schemas, indexes) equals the original
+PASS  the omnispace_api schema is removed when nothing else uses it
+PASS  a second rollback is harmless
+PASS  application data is untouched by install + rollback
+
+KPOP_010_V2_RESULT 36/0
+
+# Mutation check (each deliberate break must be caught)
+M1 backfill uses placed_at only                 -> CAUGHT (35/1)
+M2 schema usage granted to anon/authenticated    -> CAUGHT (35/1)
+M3 rollback leaves the columns                   -> CAUGHT (35/1)
+M4 trigger fires on insert only                  -> CAUGHT (34/2)
+mutations caught: 4 / 4
+
+# Contract v1.3 suite from a copy: 161 of 161 checks passed
