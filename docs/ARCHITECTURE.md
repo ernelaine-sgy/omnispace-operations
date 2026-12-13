@@ -32,16 +32,24 @@ Why not the prompt's names: the prompt allows a better arrangement when justifie
 
 Role authority lives in `app.profiles`, never in JWT claims or user metadata. Deactivation takes effect on the next request.
 
-## Data flow (target; only the left part exists)
+## Data flow (as built; everything right of the gateways is local-tested and not yet deployed: D23-D26)
+
+There is no separate ETL server and no Python worker. The only synchronization path is this one:
 
 ```
-org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-listed sync user)
-   --(HTTPS Data API: publishable key + sync user token, contract v1.3)--> Edge Function (D4) --> central DB
-   worker --> integration.sync_batch / sync_log / quarantine_record / sync_checkpoint     (built, Milestone 3)
-   worker --> integration staging tables                                                 (not built: grain open)
-   pg_cron (5 min) --> Edge Function sync-runner (as omnispace_worker) --> org gateways (HTTPS)                (M6, local)
-   runner --> integration.load_page --> raw_record + core dimensions/facts (+ quarantine, reconciliation)   (M4, local)
-   core --> reporting.refresh_changed --> daily summaries + views --> api views / api.olap --> Next.js      (M5, local)
+store's Supabase project                         central Supabase project (icoygxjegprsfnilrolq)
+  omnispace_api adapter (020, contract v1.3)
+  <- omnispace_sync gateway (030, allow-listed   pg_cron, every 5 min --> Edge Function sync-runner (Deno)
+     sync user, read-only)                          | signs in to each due store with its publishable key + sync user
+  <==== HTTPS Data API (meta, get_page) ==========  | (password read from Vault by the worker role only)
+                                                    v  every statement runs as omnispace_worker (NOLOGIN)
+                                                  integration: batches, checkpoints, watermarks, sync log, quarantine
+                                                    --> integration.load_page --> raw_record + core dims/facts
+                                                    --> reconciliation vs source control totals (PHP 1.00)
+                                                    --> reporting.refresh_changed --> daily summaries + views
+                                                  api views / api.olap / admin RPCs (RLS, MFA for admin writes)
+                                                    --> Next.js app on Vercel (supabase-js, publishable key only)
+                                                         Dashboard (M7) and Data Integration (M7) screens
 ```
 
 ## Synchronization model (Milestone 3)
@@ -61,7 +69,8 @@ org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-
 
 | Item | Blocked by |
 |---|---|
-| Worker login, connection configuration RPCs, triggering a sync, retry/replay/backfill execution | D4 (runtime, decided, not built) |
-| Staging tables, warehouse dimensions and facts, exchange rates | Fact grain (D1, D2, D10), FX source (D11) |
-| Reconciliation | Tolerance (D12) |
+| Anything live beyond migrations 1-20 | Owner approvals D23 (M4), D24 (M5), D25 (M6), D26 (M7) |
+| Real-token proof of Auth/RLS through the Data API | D18 (expose `api`), then D19 |
 | ZPU anything beyond a pending registry row | Source inspection and code approval (D9) |
+| Retention of batches, logs and quarantine | D20 |
+| Organizations, BI Analytics, Report Center, User Management, Activity Logs, Settings screens | Later milestones (pages exist as placeholders) |

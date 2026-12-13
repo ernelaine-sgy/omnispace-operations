@@ -24,3 +24,4 @@
 | D23 | Apply migrations 21-25 (warehouse) to the central project | Owner approval of `docs/deployment/m4_deployment_plan.md` | **Open, owner action.** Built and tested locally; rollback tested |
 | D24 | Apply migrations 26-28 (reporting layer) to the central project, after D23 | Owner approval | **Open, owner action.** Built and tested locally; rollback tested (`scripts/test_rollback.sh m5`) |
 | D25 | Deploy M6 (migration 29, Edge Function, pg_cron schedule), after D23 and D24 | Owner approval of `docs/deployment/m6_deployment_plan.md` | **Open, owner action.** Built and tested locally; rollback tested |
+| D26 | Deploy M7 (migration 30 `api.admin_connection_overview` + the Dashboard and Data Integration screens), after D18 and D23-D25 | Owner approval of `docs/deployment/m7_deployment_plan.md` | **Open, owner action.** Built and tested locally (M7 SQL 18/18, 5/5 breaks caught, rollback tested; UI 57 checks in Chromium) |

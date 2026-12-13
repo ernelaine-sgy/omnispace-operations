@@ -1,8 +1,20 @@
-# OmniSpace Operations Analytics Platform: backend-first
+# OmniSpace Operations Analytics Platform
 
-Central, read-only analytics platform over three independent organizations (PSG, KPOP, ZPU pending).
-Stack: Supabase (PostgreSQL, Auth, RLS) · Python ETL worker · Next.js on Vercel (later).
-Architecture as built: [docs/architecture.md](docs/architecture.md). Open decisions: [docs/open-decisions.md](docs/open-decisions.md).
+Central data warehouse, BI and operations analytics over three independent organizations: ProSportsGear PH (PSG),
+KpopHAVEN PH (KPOP) and, later, ZPU Computers PH (pending). Each organization keeps its own Supabase project; OmniSpace
+reads it through a read-only gateway and never writes to it.
+
+**Stack (as built):**
+- **Central database:** Supabase PostgreSQL with Auth, RLS and Vault. Only the `api` schema faces the browser.
+- **Synchronization:** a Supabase **Edge Function** (`supabase/functions/sync-runner`, Deno/TypeScript) started by
+  **pg_cron every 5 minutes**. It signs in to each store's gateway over HTTPS (publishable key + a dedicated sync user)
+  and loads pages through `integration.load_page` as the NOLOGIN role `omnispace_worker` (ADR 0008).
+  There is no separate ETL server and no Python worker. The Python files in `scripts/` are owner-run test tools only.
+- **Frontend:** Next.js (App Router) on Vercel, using supabase-js with the publishable key only.
+
+Further reading: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture as built),
+[docs/open-decisions.md](docs/open-decisions.md) (open decisions),
+[docs/deployment/DEPLOYMENT_CHECKLIST.md](docs/deployment/DEPLOYMENT_CHECKLIST.md) (deployment checklist).
 
 ## Status (central project `icoygxjegprsfnilrolq`)
 "Tested" means the test was executed and passed, with output saved in `docs/evidence/`.
@@ -24,18 +36,27 @@ Architecture as built: [docs/architecture.md](docs/architecture.md). Open decisi
 | Reporting layer and OLAP | Tested (local) | 20.7 summaries, views and allow-listed `api.olap`; M5 51/51, 19/19 breaks caught; real adapters to dashboard numbers end to end 25/25 (ADR 0007) | Not applied live (D24, after D23) |
 | Database functions | Tested | Permission allow-list checked live; every function pins search_path | Per-function reference is in the data dictionary |
 | Audit logging | Tested | Append-only proven; admin actions audited (M1–M3) | none |
+| Dashboard screen (M7) | Tested (local) | Company and per-organization KPIs from `api.v_daily_kpis`, channel shares (Walk-in / Online / Unmapped), targets, A1 cost rules; numbers checked against SQL in a real browser (`tests/ui`, 57/57) | Live data needs D18, D23, D24 and a first sync |
+| Data Integration screen (M7) | Tested (local) | Connection status, last and next sync, runs, batches, quarantine, Sync Now, enable/disable, configure; Super Admin only; every write needs MFA (TOTP step-up); `api.admin_connection_overview` (migration 30, 18/18, 5/5 breaks caught) | Migration 30 not applied (D26); real Supabase Auth MFA untested until D18/D19 |
 | Automated tests | Tested (local + live SQL) | `docs/evidence/m1_m2_m3_local_run.txt`, `m*_live_supabase.md` | GitHub Actions not yet run; Supabase CLI not used yet |
 
 ## Run the tests (disposable local PostgreSQL)
 ```bash
 export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=...   # a DISPOSABLE server, never a real project
-bash scripts/run_local_tests.sh      # clean install of every migration + M1, M2, M3 tests
+bash scripts/run_local_tests.sh      # clean install of every migration + M1 to M7 tests
 bash scripts/prove_failfast.sh       # a broken migration must fail the run
 bash scripts/mutation_check_m2.sh    # 11 security breaks, each must be caught
 bash scripts/mutation_check_m3.sh    # 10 sync-integrity breaks, each must be caught
 python3 scripts/make_live_tests.py   # regenerate supabase/tests/live/*.sql after changing a test
+bash scripts/mutation_check_m7.sh    # 5 breaks of the Data Integration overview, each must be caught
+bash scripts/test_rollback.sh m7     # also m4, m5, m6
+(cd supabase/functions/sync-runner/test && npm ci && node run_tests.mjs <socket_dir> <port>)   # runner, 37 checks
+(cd tests/ui && npm ci) && node tests/ui/run_ui_tests.mjs <socket_dir> <port>                  # screens, 57 checks
 (cd baseline && sha256sum -c SHA256SUMS --quiet)
 ```
+The UI tests build the app and drive it in Chromium (Playwright) against a local stand-in for Supabase Auth and
+PostgREST (`tests/ui/stand_in.mjs`) over the real local central database. Screenshots are saved in
+`docs/evidence/screenshots/m7/`.
 
 ## Real-token test (run on your own computer)
 Uses the project URL and the **publishable** key only; refuses a secret/service-role key.
@@ -53,8 +74,17 @@ Create your account (Authentication → Users → Add user; it starts inactive),
 `select app.bootstrap_super_admin('you@example.com');`. Admin actions require an MFA (aal2) session.
 
 ## Layout
-`baseline/` reviewed files (never edit) · `supabase/migrations/` central DB only · `supabase/tests/` (local + `live/`) ·
-`scripts/` · `docs/` (architecture, ADRs, data dictionary, evidence, open decisions, `source-inspection/` incl. ZPU) · `worker/` and `web/` placeholders.
+- `app/`, `components/`, `lib/`: the Next.js app (Dashboard and Data Integration in M7; other pages are placeholders).
+- `supabase/migrations/`: the central database only.
+- `supabase/functions/sync-runner/`: the Edge Function, with its tests.
+- `supabase/tests/`: local tests, and `live/`.
+- `supabase/rollback/` and `supabase/deploy/`.
+- `source_side/`: the gateway that organizations install.
+- `tests/ui/`: the screen tests.
+- `scripts/`.
+- `baseline/`: reviewed files (never edit).
+- `docs/`: architecture, ADRs, deployment plans and the checklist, production runbooks (`docs/production/`),
+  evidence, open decisions, and `source-inspection/` (incl. ZPU).
 
 ## Rules
 Never run source migration 010 outside staging with owner approval · never modify source databases · no secrets in the repo ·

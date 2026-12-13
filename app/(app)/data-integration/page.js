@@ -1,14 +1,9 @@
-import ComingSoon from "../../../components/ComingSoon";
+import DataIntegrationView from "../../../components/DataIntegrationView";
 
 export const metadata = { title: "Data Integration" };
 
+// Super Admin only: the sidebar hides it from Executives and AppShell refuses the page for them; the database refuses
+// every call behind it anyway (api.admin_connection_overview, v_sync_log and v_quarantine RLS, admin_gate + MFA).
 export default function DataIntegrationPage() {
-  return (
-    <ComingSoon
-      title="Data Integration"
-      subtitle="Source systems and synchronization"
-      about="Source systems, sync batches, checkpoints, sync log and quarantine review (Super Admin only)."
-      blockedBy="decision D3 (how the worker connects to each source); the tables already exist"
-    />
-  );
+  return <DataIntegrationView />;
 }

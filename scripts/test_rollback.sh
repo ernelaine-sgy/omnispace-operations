@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6
+# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6|m7
 #   m4: A = clean install of migrations 1-20;  B = 1-25 with warehouse rows, then rollback_m4_warehouse.sql
 #   m5: A = clean install of migrations 1-25;  B = 1-28 with warehouse rows and refreshed summaries, then rollback_m5_reporting.sql
 #   m6: A = clean install of migrations 1-28;  B = 1-29 with warehouse rows, then rollback_m6_sync_runner.sql
@@ -17,7 +17,8 @@ case "${1:-}" in
   m4) BEFORE=20261212000020; AFTER=20261212000025; RB=supabase/rollback/rollback_m4_warehouse.sql; T=supabase/tests/m4_warehouse.sql; TAG=M4; ACT=migration.rollback_m4_warehouse ;;
   m5) BEFORE=20261212000025; AFTER=20261212000028; RB=supabase/rollback/rollback_m5_reporting.sql; T=supabase/tests/m5_reporting.sql; TAG=M5; ACT=migration.rollback_m5_reporting ;;
   m6) BEFORE=20261212000028; AFTER=20261212000029; RB=supabase/rollback/rollback_m6_sync_runner.sql; T=supabase/tests/m6_runner.sql; TAG=M6; ACT=migration.rollback_m6_sync_runner ;;
-  *) echo "usage: $0 m4|m5|m6"; exit 2 ;;
+  m7) BEFORE=20261212000029; AFTER=20261212000030; RB=supabase/rollback/rollback_m7_data_integration.sql; T=supabase/tests/m7_data_integration.sql; TAG=M7; ACT=migration.rollback_m7_data_integration ;;
+  *) echo "usage: $0 m4|m5|m6|m7"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0

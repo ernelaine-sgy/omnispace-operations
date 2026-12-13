@@ -395,6 +395,20 @@ def run_checks(url, key, st, results):
     check("admin: a JWT edited to claim aal2 is rejected", r.status == 401, r)
     check("admin aal1: can read the sync log (read access needs no MFA)", api.get("v_sync_log", tok["admin"]).status == 200)
 
+    # M7 Data Integration overview (migration 30). Until migration 30 is applied (D26) PostgREST answers 404 PGRST202:
+    # the three checks are then reported as skipped, not passed.
+    r = api.rpc("admin_connection_overview", token=tok["admin"])
+    if r.status == 404:
+        print("SKIP  M7 Data Integration overview not installed yet (migration 30, D26): 3 checks not run")
+    else:
+        ov = r.json if isinstance(r.json, list) else []
+        flat = json.dumps(ov)
+        check("admin aal1: Data Integration overview readable without MFA, all 3 organizations", r.status == 200 and len(ov) == 3, r)
+        check("overview exposes no Vault id, password or full publishable key",
+              "vault_secret_id" not in flat and "password\"" not in flat.replace("password_stored", "")
+              and not re.search(r"sb_publishable_[A-Za-z0-9_-]{20,}", flat), flat[:160])
+        check("exec: Data Integration overview refused (FORBIDDEN)", denied(api.rpc("admin_connection_overview", token=tok["exec"]), "PT403", "FORBIDDEN"))
+
     # 6. Real TOTP enrolment and verification
     r = api.auth("POST", "factors", {"factor_type": "totp", "friendly_name": f"rt-{st['run']}"}, tok["admin"])
     if not check("admin: TOTP factor enrolment", r.status == 200 and (r.json or {}).get("totp", {}).get("secret"), r):

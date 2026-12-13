@@ -1,0 +1,191 @@
+# Milestone 7 (Dashboard + Data Integration) and full M1-M7 regression, LOCAL ONLY, 2026-12-13
+# Disposable PostgreSQL 16 (unix socket), Node 22.23, Next.js 15.5 production build, Playwright Chromium.
+# Nothing in this file touched a live Supabase project or Vercel. Store databases were built from a COPY of baseline/.
+# Harness notes (honest record):
+#  - A first regression attempt was discarded: the harness itself suppressed NOTICE output (client_min_messages)
+#    and ran the live variants without -1, so its M2/M3 mutation and roll-forward results were invalid. Re-run below.
+#  - In that attempt the runner tests could not start (node_modules missing in this checkout) and
+#    mutation_check_runner.sh counted the crash as "caught". The script now requires a passing reference run first
+#    and reports crashes as INVALID; the re-run below has a real reference pass and 3/3 genuine catches.
+
+===== baseline checksums (2026-12-13T03:12:12Z)
+BASELINE_OK
+
+===== run_local_tests.sh (clean install of migrations 1-30 + M1..M7) (2026-12-13T03:12:12Z)
+exit=0
+M1 PASS lines: 130  total PASS lines: 136  FAIL lines: 0
+PASS  M2 acceptance checks: 74 passed, 0 failed
+PASS  M3 acceptance checks: 84 passed, 0 failed
+PASS  M4 acceptance checks: 49 passed, 0 failed
+PASS  M5 acceptance checks: 51 passed, 0 failed
+PASS  M6 acceptance checks: 49 passed, 0 failed
+PASS  M7 acceptance checks: 18 passed, 0 failed
+ALL MILESTONE 1 TO 7 CHECKS PASSED
+
+===== fingerprint of a clean 1-30 install (2026-12-13T03:12:15Z)
+Output format is unaligned.
+functions|69ef9c15554981a561c92f1b664eb9a4
+relations|faf0e8c474cf7069bd2d4bc969f50ed7
+columns|3ef15b4da0143e5bb72b6258f4f14364
+constraints|00660ab1b1f7b60cec8ee884f111ecac
+indexes|00422e2434b05b67d248ae795a9486b5
+policies|a959afeea8601674460a2119e95ed030
+triggers|1ce8854c81a8605c726f93d8866243af
+views|e6e431473d1722dc68e74059594e3750
+schemas|b9ef058de036d4acb3f350867fc7ddf0
+settings|5823b1a03abfc54b49922ac1af885d0f
+org_rows|6c768fcf81a62d0b93d5c863acd3007b
+
+===== live variants executed on the 1-30 install (each must report failed=0) (2026-12-13T03:12:15Z)
+LIVE_M1_RESULT passed=129 failed=0 failures=none
+LIVE_M2_RESULT passed=74 failed=0 failures=none
+LIVE_M3_RESULT passed=84 failed=0 failures=none
+LIVE_M4_RESULT passed=49 failed=0 failures=none
+LIVE_M5_RESULT passed=51 failed=0 failures=none
+LIVE_M6_RESULT passed=49 failed=0 failures=none
+LIVE_M7_RESULT passed=18 failed=0 failures=none
+
+===== mutation_check_m2 (2026-12-13T03:12:16Z)
+
+mutations caught: 11 / 11
+
+===== mutation_check_m3 (2026-12-13T03:12:18Z)
+
+mutations caught: 10 / 10
+
+===== mutation_check_m4 (2026-12-13T03:12:20Z)
+
+mutations caught: 19 / 19
+
+===== mutation_check_m5 (2026-12-13T03:12:24Z)
+
+mutations caught: 19 / 19
+
+===== mutation_check_m6 (2026-12-13T03:12:30Z)
+
+mutations caught: 17 / 17
+
+===== mutation_check_m7 (2026-12-13T03:12:33Z)
+
+mutations caught: 5 / 5
+
+===== test_rollback m4 (2026-12-13T03:12:34Z)
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M4 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M4 acceptance checks: 49 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+===== test_rollback m5 (2026-12-13T03:12:37Z)
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M5 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M5 acceptance checks: 51 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+===== test_rollback m6 (2026-12-13T03:12:41Z)
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M6 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M6 acceptance checks: 49 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+===== test_rollback m7 (2026-12-13T03:12:45Z)
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M7 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M7 acceptance checks: 18 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+===== sync access (source side) (2026-12-13T03:12:49Z)
+NOTICE:  database "sync_noadapter" does not exist, skipping
+PASS  030 refuses to run without the adapter
+ALL_SYNC_ACCESS_TESTS_PASSED
+
+===== e2e adapters -> warehouse -> reporting (2026-12-13T03:13:08Z)
+PASS  full replay with new batches: same facts, same dimensions, no duplicates
+PASS  replay rejects exactly what the first run rejected, and reconciliation is unchanged
+E2E_RESULT 25/0
+
+===== gateway smoke harness + real-token validation (2026-12-13T03:14:45Z)
+SMOKE_HARNESS_RESULT 17/0
+VALIDATION_RESULT 9/0
+
+===== UI tests (2026-12-13T03:14:50Z)
+PASS  setup: runner loaded both stores (run 1 ok for PSG and KPOP)
+PASS  setup: KpopHAVEN failure recorded as SOURCE_UNREACHABLE
+PASS  DB: Executive calling admin_connection_overview is refused (403 FORBIDDEN)
+PASS  DB: Executive calling admin_request_sync is refused (403)
+PASS  DB: Executive sees no sync log rows (RLS)
+PASS  DB: pending (inactive) account reads no KPI rows
+PASS  DB: Super Admin WITHOUT MFA (aal1) is refused for Sync Now (403 MFA_REQUIRED)
+PASS  DB: Super Admin reads the overview without MFA (read only)
+PASS  DB: overview never contains a store password or a full publishable key
+PASS  signed out: /dashboard redirects to /login
+PASS  pending account: sees 'awaiting approval' and no KPI tiles
+PASS  pending account: sidebar shows no pages
+PASS  Executive: sidebar has Dashboard/Organizations/BI Analytics/Report Center only
+PASS  dashboard (company, 24 months): net sales tile = SQL sum (808461.04)
+PASS  dashboard: orders tile = SQL sum
+PASS  dashboard: cost coverage tile = costed ÷ net (30.1%)
+PASS  A1: margin = gross profit ÷ COSTED net sales (49.4%), not ÷ all net sales
+PASS  A1: gross profit tile = SQL gross profit of costed lines
+PASS  A1: partial cost coverage is flagged (notice + 'Covers x% of net sales')
+PASS  channels: Walk-in, Online and Unmapped are three separate cards
+PASS  channels: all sales are Unmapped (neither store sends a channel; A3) — Walk-in and Online show 0
+PASS  organizations table: PSG row shows its own net sales
+PASS  organizations table: ZPU listed as pending with no figures
+PASS  targets: empty state explains no store sends targets
+PASS  A1: KpopHAVEN (no cost data) shows gross profit 'Not tracked', not ₱0
+PASS  A1: KpopHAVEN margin 'Not tracked' and coverage 0.0%
+PASS  organization filter: KpopHAVEN net sales = SQL
+PASS  Executive: /data-integration is refused by the app, and no connection cards render
+PASS  phone width (390 px): no horizontal page scroll
+PASS  Super Admin: sidebar includes Data Integration
+PASS  PSG card: 'Up to date', last successful sync shown, next scheduled sync shown
+PASS  KPOP card: 'Failing' with SOURCE_UNREACHABLE and a plain-language explanation
+PASS  ZPU card: pending, not connected, no actions
+PASS  sync runs table: shows the finished runs and the failed KPOP run with its code
+PASS  batches table: lists only batches that carried rows or failed (10 shown; DB: 10, plus 158 empty windows counted, not listed)
+PASS  quarantine summary: 82 open rejected rows grouped by reason
+PASS  screen never contains a store password or a full publishable key
+PASS  Sync Now without MFA: the database answers MFA_REQUIRED and the app opens the MFA step-up (enrolment with QR code)
+PASS  the QR code image actually renders (decoded, non-zero size)
+PASS  before verification the request was NOT recorded
+PASS  wrong 6-digit code is rejected
+PASS  after a valid code the action is retried and succeeds
+PASS  database: PSG sync_requested_at is set (the runner picks it up on its next 5-minute tick)
+PASS  audit log records the Sync Now request with the Super Admin as actor
+PASS  PSG card shows 'Sync now requested'
+PASS  runner tick: picks up the requested PSG sync and succeeds
+PASS  after the tick the request flag is cleared
+PASS  configure form: password field starts empty (stored password is never sent back)
+PASS  configure form: publishable key starts empty, masked key only as a hint
+PASS  configure form: a secret key is refused before anything is sent
+PASS  configure form: a short password is refused
+PASS  database refuses a service_role JWT pasted as the key (SECRET_KEY_REFUSED shown)
+PASS  configure with the store's real values succeeds
+PASS  disable KPOP: status Paused, next sync 'Disabled', Sync Now disabled
+PASS  enable KPOP again
+PASS  KPOP recovers after the store is reachable again: status 'Up to date'
+PASS  api schema not exposed (D18 pending): the app fails closed, names D18, and shows no figures
+UI_RESULT 57/0
+
+===== app production build (2026-12-13T03:16:47Z)
+ ✓ Compiled successfully in 6.9s
+
+===== done (2026-12-13T03:17:06Z)
+
+===== runner (re-run after npm ci in supabase/functions/sync-runner/test)
+RUNNER_RESULT 37/0
+
+===== mutation_check_runner (with mandatory reference run)
+reference run: RUNNER_RESULT 37/0
+CAUGHT: transient failures are not retried  ->  RUNNER_RESULT 35/2 FAIL  two transient 503s are retried and the run succeeds   [[{"org_code":"PSG","ok":false,"more_pending":fals
+CAUGHT: a budget stop is recorded as a complete window (rows skipped)  ->  RUNNER_RESULT 35/2 FAIL  resumable backfill: 20 small runs (10 pages each) end with exactly the same warehouse as one big run   [
+CAUGHT: a failed sign-in is reported as success  ->  RUNNER_RESULT 32/5 FAIL  wrong password: run fails with AUTH_FAILED, no batch opened, checkpoints unchanged   [[{"org_code":"PSG"
+mutations caught: 3 / 3

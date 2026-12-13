@@ -15,4 +15,5 @@ $P -d $DB -f supabase/tests/m3_sync.sql
 $P -d $DB -f supabase/tests/m4_warehouse.sql
 $P -d $DB -f supabase/tests/m5_reporting.sql
 $P -d $DB -f supabase/tests/m6_runner.sql
-echo "ALL MILESTONE 1 TO 6 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m7_data_integration.sql
+echo "ALL MILESTONE 1 TO 7 CHECKS PASSED"

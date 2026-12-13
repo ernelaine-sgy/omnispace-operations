@@ -1,0 +1,7 @@
+{
+  "name": "omnispace-ui-tests",
+  "private": true,
+  "type": "module",
+  "description": "Local UI tests: a Supabase Auth + PostgREST stand-in over the local central database, driven by Playwright.",
+  "dependencies": { "postgres": "3.4.5", "qrcode": "1.5.4" }
+}
