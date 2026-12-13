@@ -1,0 +1,91 @@
+# OmniSpace warehouse loader
+
+Pulls sales data from each store's OmniSpace gateway (the `030` scripts: `omnispace_sync.meta()` and
+`omnispace_sync.get_page()`), checks every record against contract v1.3, and loads it into warehouse tables
+kept separate per organization (KPOP, ZPU, PSG). After each sync it compares the loaded completed order lines
+with the store's own daily control totals and reports any date that does not match.
+
+## What it does
+
+- **Signs in** to each store's Supabase project as that store's sync user, with the store's **publishable key**.
+  It refuses a `sb_secret_…` or `service_role` key and refuses plain `http` addresses.
+- **Checks meta first**: the store must say it is the organization you configured and contract version 1.3,
+  otherwise nothing is loaded.
+- **Pages incrementally** per entity by `(source_updated_at, key)`, starting 15 minutes before the last
+  watermark so late commits are picked up. One window end is used for every entity in a run.
+- **Validates** every page (count, order, cursor, window, duplicates) and every record (contract schema,
+  organization, discount above gross, personal data, dates outside the calendar). A bad page stops that entity
+  without moving its watermark; the next run resumes from the last good page. A bad record goes to
+  `omnispace_wh.quarantine` with its reasons, and the rest of the page still loads.
+- **Upserts idempotently**: a record replaces the stored one only when its `source_updated_at` is the same or
+  newer. Deletions arrive as tombstones and are kept with `is_deleted = true`.
+- **Keeps every raw page** in `omnispace_wh.raw_page`, so the warehouse can be rebuilt without calling the store.
+- **Reconciles** completed, non-deleted lines by Manila date against `control_totals` (tolerance PHP 1.00, line
+  counts must match) and writes the result to `omnispace_wh.reconciliation`, with history.
+- One loader at a time per organization (a second one is refused).
+
+## Setup
+
+Python 3.11 or later and PostgreSQL 14 or later for the warehouse.
+
+```
+python3 -m pip install -r requirements.txt
+```
+
+Create the warehouse tables (schema `omnispace_wh`; safe to run again):
+
+```
+python3 -m omnispace_loader init-warehouse
+```
+
+On Supabase, use `sql/001_warehouse_supabase.sql` instead: the same tables with RLS on and no access for
+`anon` or `authenticated`. It is already applied on omnispace-demo-orgs (migration
+`omnispace_wh_warehouse_tables`). Connect the loader there with a database role that owns or is granted these
+tables, never through the Data API. Undo: `drop schema omnispace_wh cascade;`.
+
+Each store must have installed its `010`, `020` and `030` scripts and created its sync user in the allow-list.
+
+## Environment variables
+
+Credentials are read only from environment variables. Nothing secret is written to files or logs.
+
+| Variable | Needed | Meaning |
+|---|---|---|
+| `OMNISPACE_WAREHOUSE_DSN` | yes | Connection string for the warehouse database |
+| `OMNISPACE_ORGS` | no | Organizations to sync, default `KPOP,ZPU,PSG` |
+| `OMNISPACE_<ORG>_URL` | per org | The store's Supabase project URL, `https://…supabase.co` |
+| `OMNISPACE_<ORG>_PUBLISHABLE_KEY` | per org | The store's publishable (or legacy anon) key, never a secret key |
+| `OMNISPACE_<ORG>_SYNC_EMAIL` | per org | Email of the store's OmniSpace sync user |
+| `OMNISPACE_<ORG>_SYNC_PASSWORD` | per org | That user's password |
+| `OMNISPACE_PAGE_LIMIT` | no | Rows per page, 1 to 1000, default 500 |
+| `OMNISPACE_OVERLAP_MINUTES` | no | How far before the last watermark each sync starts, default 15 |
+| `OMNISPACE_INITIAL_SINCE` | no | Start of the first sync, default `2000-01-01T00:00:00.000Z` |
+| `OMNISPACE_RECON_TOLERANCE` | no | Allowed net-sales difference per day in PHP, default `1.00` |
+| `OMNISPACE_CALENDAR_START` | no | Earliest date accepted, default `2020-01-01` |
+| `OMNISPACE_CALENDAR_DAYS_AHEAD` | no | Days after today accepted, default 1 |
+| `OMNISPACE_HTTP_RETRIES` / `OMNISPACE_HTTP_BACKOFF` | no | Retries on 429/5xx/network errors, default 3 and 1.0 s |
+
+`<ORG>` is the organization code, for example `OMNISPACE_KPOP_URL`. When the loader runs on the hub, keep the
+sync passwords in Supabase Vault or the host's secret store and set them as environment variables at run time.
+
+## How to run
+
+```
+python3 -m omnispace_loader check --org KPOP      # read-only: meta plus 5 rows of each entity, loads nothing
+python3 -m omnispace_loader sync                  # all configured orgs (add --org KPOP for one)
+python3 -m omnispace_loader report                # last run, open differences, quarantine counts
+python3 -m omnispace_loader reconcile --org KPOP  # recompute reconciliation from the warehouse only
+python3 -m omnispace_loader replay-window --org KPOP --entity order_lines --since 2026-12-01T00:00:00.000Z
+python3 -m omnispace_loader replay-raw --org KPOP --entity order_lines   # rebuild from stored pages, no network
+```
+
+Exit codes: `0` all good, `2` loaded but something needs a look (a reconciliation difference or quarantined
+records), `1` a run failed. Schedule `sync` hourly; run a `replay-window` over the last few days now and then
+to pick up changes a store could not timestamp (see the test report).
+
+## Tests
+
+`tests/run_loader_tests.py` builds a local K-POP HAVEN PH store from its schema and scripts with made-up data,
+a second made-up store for faults, and local warehouse databases, then checks the loader end to end.
+`tests/run_mutants.py` breaks the loader on purpose to show the tests notice. Neither touches any real project.
+See `TEST_REPORT.md`.
