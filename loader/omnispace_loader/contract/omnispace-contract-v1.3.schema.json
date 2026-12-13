@@ -1,0 +1,1008 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnispace.example/contract/v1.3/schema.json",
+  "title": "OmniSpace source API contract v1.3",
+  "description": "Record, envelope and request schemas for the eight read-only endpoints. The envelope validates every record in data against the schema of its entity. Rules that need more than one field or row (net = gross - discount, key uniqueness, ordering, cursor continuity, allocation, tax normalization) are in test_contract.py and the contract document.",
+  "$defs": {
+    "money": {
+      "type": "string",
+      "pattern": "^\\d{1,12}\\.\\d{2}$",
+      "description": "Non-negative decimal string with exactly 2 places. On the wire every price, discount and cost is tax-exclusive. A source that stores tax-inclusive prices is normalized by its adapter first (see normalize_inclusive in test_contract.py). Never a JSON number."
+    },
+    "ts_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
+      "description": "UTC instant, RFC 3339, always with exactly 3 millisecond digits and a trailing Z, so text order equals time order. No offsets.",
+      "format": "omni-instant"
+    },
+    "date_local": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Calendar date in the organization's timezone (Asia/Manila).",
+      "format": "date"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\\s].*[^\\s]$|^[^\\s]$",
+      "description": "Source identifier as text. Immutable for the life of the record. No leading or trailing spaces."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "channel_type": {
+      "enum": [
+        "Online",
+        "Walk-in",
+        null
+      ],
+      "description": "null or any other value loads as Unmapped."
+    },
+    "cost_basis": {
+      "enum": [
+        "at_sale",
+        "standard",
+        "not_tracked"
+      ],
+      "description": "at_sale: cost recorded when the sale happened. standard: the product's standard cost applied by the adapter. not_tracked: the source holds no cost; unit_cost must be null. Never replace a missing cost with 0.00."
+    },
+    "order_status": {
+      "enum": [
+        "Pending",
+        "Processing",
+        "Completed",
+        "Cancelled"
+      ]
+    },
+    "order_line": {
+      "type": "object",
+      "required": [
+        "source_order_id",
+        "source_order_line_id",
+        "line_no",
+        "order_ts",
+        "order_status",
+        "source_product_id",
+        "quantity",
+        "unit_price",
+        "discount_amount",
+        "tax_amount",
+        "shipping_fee",
+        "unit_cost",
+        "cost_basis",
+        "currency_code",
+        "source_updated_at",
+        "discount_basis"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "source_order_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_order_line_id": {
+          "$ref": "#/$defs/id"
+        },
+        "line_no": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "order_ts": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "order_status": {
+          "$ref": "#/$defs/order_status"
+        },
+        "source_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "channel_type": {
+          "$ref": "#/$defs/channel_type"
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "province": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "city": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "payment_method": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "customer_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64,
+          "not": {
+            "type": "string",
+            "pattern": "@|^\\+?\\d[\\d\\s-]{6,}$"
+          },
+          "description": "Opaque customer key. An email address or phone number is rejected."
+        },
+        "source_product_id": {
+          "$ref": "#/$defs/id"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "unit_price": {
+          "$ref": "#/$defs/money"
+        },
+        "discount_amount": {
+          "$ref": "#/$defs/money"
+        },
+        "tax_amount": {
+          "$ref": "#/$defs/money"
+        },
+        "shipping_fee": {
+          "$ref": "#/$defs/money"
+        },
+        "unit_cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/money"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cost per unit as a money string, or null when cost_basis is not_tracked. A missing cost is never sent as 0.00."
+        },
+        "cost_basis": {
+          "$ref": "#/$defs/cost_basis"
+        },
+        "currency_code": {
+          "$ref": "#/$defs/currency"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "default": false
+        },
+        "discount_basis": {
+          "enum": [
+            "tracked",
+            "not_tracked"
+          ],
+          "description": "tracked: the source records discounts, so discount_amount is the real value (0.00 means none). not_tracked: the source does not record discounts, so discount_amount must be 0.00 and means unknown, not zero."
+        },
+        "product_identity": {
+          "enum": [
+            "known",
+            "deleted_or_unknown"
+          ],
+          "description": "known (default when absent). deleted_or_unknown: the line uses a placeholder product id because the real product is gone or was never identified. Keep its sales in organization revenue, exclude it from product rankings."
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cost_basis": {
+                "const": "not_tracked"
+              }
+            },
+            "required": [
+              "cost_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "unit_cost": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "unit_cost": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "discount_basis": {
+                "const": "not_tracked"
+              }
+            },
+            "required": [
+              "discount_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "discount_amount": {
+                "const": "0.00"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "return_line": {
+      "type": "object",
+      "required": [
+        "source_return_id",
+        "source_return_line_id",
+        "source_order_id",
+        "source_order_line_id",
+        "source_product_id",
+        "return_quantity",
+        "refund_amount",
+        "tax_refunded",
+        "returned_at",
+        "currency_code",
+        "source_updated_at"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "source_return_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_return_line_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_order_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_order_line_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_product_id": {
+          "$ref": "#/$defs/id"
+        },
+        "return_quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "refund_amount": {
+          "$ref": "#/$defs/money"
+        },
+        "tax_refunded": {
+          "$ref": "#/$defs/money"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "restocked": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "returned_at": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "currency_code": {
+          "$ref": "#/$defs/currency"
+        },
+        "channel_type": {
+          "$ref": "#/$defs/channel_type"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": true
+    },
+    "product": {
+      "type": "object",
+      "required": [
+        "source_product_id",
+        "product_name",
+        "list_price",
+        "unit_cost",
+        "cost_basis",
+        "is_active",
+        "source_updated_at"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "source_product_id": {
+          "$ref": "#/$defs/id"
+        },
+        "sku": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "product_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "subcategory": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "brand": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "list_price": {
+          "$ref": "#/$defs/money"
+        },
+        "unit_cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/money"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cost per unit as a money string, or null when cost_basis is not_tracked. A missing cost is never sent as 0.00."
+        },
+        "cost_basis": {
+          "$ref": "#/$defs/cost_basis"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "is_deleted": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cost_basis": {
+                "const": "not_tracked"
+              }
+            },
+            "required": [
+              "cost_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "unit_cost": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "unit_cost": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "inventory_snapshot": {
+      "type": "object",
+      "required": [
+        "snapshot_date",
+        "source_product_id",
+        "quantity_on_hand",
+        "unit_cost",
+        "cost_basis",
+        "currency_code",
+        "source_updated_at"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "snapshot_date": {
+          "$ref": "#/$defs/date_local"
+        },
+        "source_product_id": {
+          "$ref": "#/$defs/id"
+        },
+        "quantity_on_hand": {
+          "type": "integer"
+        },
+        "quantity_reserved": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "reorder_level": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unit_cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/money"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cost per unit as a money string, or null when cost_basis is not_tracked. A missing cost is never sent as 0.00."
+        },
+        "cost_basis": {
+          "$ref": "#/$defs/cost_basis"
+        },
+        "currency_code": {
+          "$ref": "#/$defs/currency"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cost_basis": {
+                "const": "not_tracked"
+              }
+            },
+            "required": [
+              "cost_basis"
+            ]
+          },
+          "then": {
+            "properties": {
+              "unit_cost": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "unit_cost": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expense": {
+      "type": "object",
+      "required": [
+        "source_expense_id",
+        "expense_date",
+        "category",
+        "amount",
+        "tax_amount",
+        "currency_code",
+        "source_updated_at"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "source_expense_id": {
+          "$ref": "#/$defs/id"
+        },
+        "expense_date": {
+          "$ref": "#/$defs/date_local"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "amount": {
+          "$ref": "#/$defs/money"
+        },
+        "tax_amount": {
+          "$ref": "#/$defs/money"
+        },
+        "currency_code": {
+          "$ref": "#/$defs/currency"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        }
+      },
+      "additionalProperties": true
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "source_target_id",
+        "target_month",
+        "metric",
+        "target_amount",
+        "currency_code",
+        "source_updated_at"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "source_target_id": {
+          "$ref": "#/$defs/id"
+        },
+        "target_month": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-01$",
+          "description": "First day of the month.",
+          "format": "date"
+        },
+        "metric": {
+          "enum": [
+            "net_sales",
+            "gross_profit",
+            "orders"
+          ]
+        },
+        "target_amount": {
+          "$ref": "#/$defs/money"
+        },
+        "currency_code": {
+          "$ref": "#/$defs/currency"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        }
+      },
+      "additionalProperties": true
+    },
+    "control_total": {
+      "type": "object",
+      "required": [
+        "control_date",
+        "order_lines",
+        "net_sales",
+        "source_updated_at"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "control_date": {
+          "$ref": "#/$defs/date_local"
+        },
+        "order_lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "net_sales": {
+          "$ref": "#/$defs/money"
+        },
+        "source_updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        }
+      },
+      "additionalProperties": true
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "organization_code",
+        "contract_version",
+        "timezone",
+        "currency_code",
+        "order_time_precision",
+        "tax_basis",
+        "supports"
+      ],
+      "properties": {
+        "organization_code": {
+          "type": "string"
+        },
+        "contract_version": {
+          "type": "string",
+          "pattern": "^1\\.\\d+$"
+        },
+        "timezone": {
+          "const": "Asia/Manila"
+        },
+        "currency_code": {
+          "$ref": "#/$defs/currency"
+        },
+        "order_time_precision": {
+          "enum": [
+            "datetime",
+            "date"
+          ]
+        },
+        "tax_basis": {
+          "enum": [
+            "exclusive",
+            "inclusive",
+            "not_tracked"
+          ]
+        },
+        "supports": {
+          "type": "object",
+          "required": [
+            "returns",
+            "expenses",
+            "targets",
+            "inventory_history",
+            "channel"
+          ],
+          "properties": {
+            "returns": {
+              "type": "boolean"
+            },
+            "expenses": {
+              "type": "boolean"
+            },
+            "targets": {
+              "type": "boolean"
+            },
+            "inventory_history": {
+              "type": "boolean"
+            },
+            "channel": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "tax_rate": {
+          "type": "string",
+          "pattern": "^0\\.\\d{1,4}$",
+          "description": "Tax rate as a decimal string, such as 0.12. Required when tax_basis is inclusive."
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tax_basis": {
+                "const": "inclusive"
+              }
+            },
+            "required": [
+              "tax_basis"
+            ]
+          },
+          "then": {
+            "required": [
+              "tax_rate"
+            ]
+          }
+        }
+      ]
+    },
+    "cursor": {
+      "type": "object",
+      "required": [
+        "updated_at",
+        "key"
+      ],
+      "properties": {
+        "updated_at": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "key": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false
+    },
+    "envelope": {
+      "type": "object",
+      "required": [
+        "contract_version",
+        "count",
+        "data",
+        "entity",
+        "generated_at",
+        "next",
+        "updated_since",
+        "updated_until"
+      ],
+      "properties": {
+        "contract_version": {
+          "type": "string",
+          "pattern": "^1\\.\\d+$"
+        },
+        "entity": {
+          "enum": [
+            "order_lines",
+            "returns",
+            "products",
+            "inventory_snapshots",
+            "expenses",
+            "targets",
+            "control_totals"
+          ]
+        },
+        "generated_at": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "updated_since": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "updated_until": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "type": "array",
+          "maxItems": 1000
+        },
+        "after_key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "order_lines"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/order_line"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "returns"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/return_line"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "products"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/product"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "inventory_snapshots"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/inventory_snapshot"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "expenses"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/expense"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "targets"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/target"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "entity": {
+                "const": "control_totals"
+              }
+            },
+            "required": [
+              "entity"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "items": {
+                  "$ref": "#/$defs/control_total"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "request": {
+      "type": "object",
+      "required": [
+        "updated_since"
+      ],
+      "properties": {
+        "updated_since": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "after_key": {
+          "$ref": "#/$defs/id"
+        },
+        "updated_until": {
+          "$ref": "#/$defs/ts_utc"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "x-revision": "1.3-rev1"
+}
