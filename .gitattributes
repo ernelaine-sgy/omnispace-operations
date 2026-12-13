@@ -1,0 +1,3 @@
+# Files in baseline/ are reviewed byte-for-byte against baseline/SHA256SUMS.
+# Never convert their line endings, on any machine.
+baseline/** -text
