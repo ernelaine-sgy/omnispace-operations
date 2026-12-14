@@ -1,14 +1,6 @@
-import ComingSoon from "../../../components/ComingSoon";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Report Center" };
-
+// System Documentation 19.1: the Report Center moved into the OLAP Explorer as its second tab.
 export default function ReportsPage() {
-  return (
-    <ComingSoon
-      title="Report Center"
-      subtitle="Reports and CSV exports"
-      about="Scheduled and on-demand reports with permitted CSV exports."
-      blockedBy="the analytics milestone"
-    />
-  );
+  redirect("/olap-explorer?tab=reports");
 }
