@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6|m31|m32|m33
+# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6|m31|m32|m33|m34
 #   m4: A = clean install of migrations 1-20;  B = 1-25 with warehouse rows, then rollback_m4_warehouse.sql
 #   m5: A = clean install of migrations 1-25;  B = 1-28 with warehouse rows and refreshed summaries, then rollback_m5_reporting.sql
 #   m6: A = clean install of migrations 1-28;  B = 1-29 with warehouse rows, then rollback_m6_sync_runner.sql
 #   m31: A = clean install of migrations 1-30; B = 1-31 with warehouse rows, then rollback_m31_contract_target_month.sql
 #   m32: A = clean install of migrations 1-31; B = 1-32 with warehouse rows, then rollback_m32_loader_key_counters.sql
 #   m33: A = clean install of migrations 1-32; B = 1-33 with warehouse rows, then rollback_m33_approve_zpu.sql
+#   m34: A = clean install of migrations 1-33; B = 1-34 with warehouse rows, then rollback_m34_olap_app.sql
 #   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
 # Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
 set -uo pipefail
@@ -23,7 +24,8 @@ case "${1:-}" in
   m31) BEFORE=20261212000030; AFTER=20261212000031; RB=supabase/rollback/rollback_m31_contract_target_month.sql; T=supabase/tests/m31_target_month.sql; TAG=M31; ACT=migration.rollback_m31_contract_target_month ;;
   m32) BEFORE=20261212000031; AFTER=20261212000032; RB=supabase/rollback/rollback_m32_loader_key_counters.sql; T=supabase/tests/m32_key_counters.sql; TAG=M32; ACT=migration.rollback_m32_loader_key_counters ;;
   m33) BEFORE=20261212000032; AFTER=20261212000033; RB=supabase/rollback/rollback_m33_approve_zpu.sql; T=supabase/tests/m33_approve_zpu.sql; TAG=M33; ACT=migration.rollback_m33_approve_zpu ;;
-  *) echo "usage: $0 m4|m5|m6|m31|m32|m33"; exit 2 ;;
+  m34) BEFORE=20261212000033; AFTER=20261212000034; RB=supabase/rollback/rollback_m34_olap_app.sql; T=supabase/tests/m34_olap_app.sql; TAG=M34; ACT=migration.rollback_m34_olap_app ;;
+  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m34"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0

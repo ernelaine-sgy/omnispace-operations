@@ -33,8 +33,12 @@ jobs:
         run: bash scripts/test_rollback.sh m32
       - name: Migration 33 rollback restores the exact earlier database
         run: bash scripts/test_rollback.sh m33
+      - name: Migration 34 rollback restores the exact earlier database
+        run: bash scripts/test_rollback.sh m34
       - name: Warehouse bridge copies the loader's records into the central warehouse
         run: bash bridge/test_bridge.sh
+      - name: Deliberate breaks of report history, export audit and stock coverage must be caught (migration 34)
+        run: bash scripts/mutation_check_m34.sh
       - name: Live test files are up to date with the local tests
         run: python3 scripts/make_live_tests.py && git diff --exit-code supabase/tests/live/
 # NOTE: this workflow has not been run on GitHub yet. It was written alongside tests that pass on PostgreSQL 16;
