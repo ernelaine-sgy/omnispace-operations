@@ -83,6 +83,31 @@ Exit codes: `0` all good, `2` loaded but something needs a look (a reconciliatio
 records), `1` a run failed. Schedule `sync` hourly; run a `replay-window` over the last few days now and then
 to pick up changes a store could not timestamp (see the test report).
 
+## Running on GitHub Actions (no computer needed)
+
+`.github/workflows/warehouse-sync.yml` runs `loader/actions_sync.py sync` every hour at :17 UTC on GitHub's
+servers. It does nothing on the schedule until the repository variable `OMNISPACE_SYNC_ENABLED` is `true`; a
+manual run (Actions > warehouse-sync > Run workflow) works either way and can be a read-only `check`.
+
+Add in Settings > Secrets and variables > Actions:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `OMNISPACE_WAREHOUSE_DSN` | Supabase Session pooler connection string of the warehouse project (port 5432). GitHub's runners have no IPv6, so the direct connection does not work there. |
+| Secret | `OMNISPACE_ZPU_URL`, `OMNISPACE_ZPU_PUBLISHABLE_KEY`, `OMNISPACE_ZPU_SYNC_EMAIL`, `OMNISPACE_ZPU_SYNC_PASSWORD` | As in the table above. KPOP and PSG use the same names with their code. |
+| Variable | `OMNISPACE_ORGS` | Default `ZPU` |
+| Variable | `OMNISPACE_INITIAL_SINCE` | First-load start, default `2026-11-30T16:00:00.000Z` (1 Dec 00:00 Manila). Used only while an org has no watermark yet. |
+| Variable | `OMNISPACE_SYNC_ENABLED` | `true` starts the hourly runs |
+| Variable | `OMNISPACE_FULL_LOGS` | `true` shows the loader's full output; honoured only in a private repository |
+
+The wrapper lists missing settings by name and stops before connecting. In a public repository anyone can
+read the job log, so by default it prints only each organization's run status and each entity's batch status:
+no row counts, sales figures, dates, record contents, hosts or connection strings. A run that loaded but needs a
+look (loader exit code 2) shows a warning and stays green; a failed run turns red. Run `report` from a computer
+that can reach the warehouse for the details. `tests/test_actions_sync.py` checks all of this against a made-up
+store and a throwaway database, and runs in `.github/workflows/loader-tests.yml` on every push that touches the
+loader.
+
 ## Tests
 
 `tests/run_loader_tests.py` builds a local K-POP HAVEN PH store from its schema and scripts with made-up data,
