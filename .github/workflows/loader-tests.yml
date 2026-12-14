@@ -1,0 +1,41 @@
+# Checks the warehouse loader's GitHub Actions entry point on every push and pull request that touches it.
+# Uses a throwaway PostgreSQL and a made-up store on the runner: no secrets, no real project.
+name: loader-tests
+
+on:
+  push:
+    paths: ["loader/**", ".github/workflows/warehouse-sync.yml", ".github/workflows/loader-tests.yml"]
+  pull_request:
+    paths: ["loader/**", ".github/workflows/warehouse-sync.yml", ".github/workflows/loader-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  actions-entry-point:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: loader/requirements.txt
+      - name: Install the loader's packages
+        run: python -m pip install --quiet --disable-pip-version-check -r loader/requirements.txt
+      - name: Every loader module imports
+        run: cd loader && python -c "import omnispace_loader.__main__, omnispace_loader.warehouse; print('imports ok')"
+      - name: Actions entry point, end to end (made-up store, throwaway warehouse)
+        env:
+          OMNISPACE_TEST_PG: "host=localhost port=5432 user=postgres password=postgres"
+        run: python -I loader/tests/test_actions_sync.py
