@@ -98,13 +98,16 @@ select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.o
                       and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
                     where n.nspname in ('app','org','audit','api','integration','core','reporting') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
--- api.olap is approved from Milestone 5 on, the connection RPCs from Milestone 6 on; before their milestone is
--- installed they must not exist at all.
+-- api.olap is approved from Milestone 5 on, the connection RPCs from Milestone 6 on, the report history, export log and
+-- stock coverage functions from Milestone 7 on; before their milestone is installed they must not exist at all.
 select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array(select x from unnest(array[
       'api.admin_configure_connection','api.admin_request_sync','api.admin_review_quarantine','api.admin_set_connection_enabled',
-      'api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.olap','api.update_my_preferences','api.whoami',
+      'api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.log_export','api.olap',
+      'api.report_run_finish','api.report_run_start','api.stock_coverage','api.update_my_preferences','api.whoami',
       'app.has_role','app.is_active']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
+        and (x not in ('api.log_export','api.report_run_finish','api.report_run_start','api.stock_coverage')
+             or to_regclass('app.report_run') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
              or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null))
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
