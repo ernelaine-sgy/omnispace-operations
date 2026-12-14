@@ -85,7 +85,7 @@ to pick up changes a store could not timestamp (see the test report).
 
 ## Running on GitHub Actions (no computer needed)
 
-`.github/workflows/warehouse-sync.yml` runs `loader/actions_sync.py sync` every hour at :17 UTC on GitHub's
+`.github/workflows/warehouse-sync.yml` runs `loader/actions_sync.py sync` twice an hour (at :07 and :37 UTC, because GitHub drops some scheduled runs) on GitHub's
 servers. It does nothing on the schedule until the repository variable `OMNISPACE_SYNC_ENABLED` is `true`; a
 manual run (Actions > warehouse-sync > Run workflow) works either way and can be a read-only `check`.
 
