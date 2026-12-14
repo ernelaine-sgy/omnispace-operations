@@ -16,6 +16,7 @@ import {
   toCsv,
 } from "../../lib/olap";
 import { REPORTS, addChannelShare, lastFullQuarter } from "../../lib/olapReports";
+import { DEMO_ENABLED } from "../../lib/config";
 import PivotTable from "./PivotTable";
 import ResultTable from "./ResultTable";
 
@@ -133,8 +134,7 @@ export default function ReadyReports({ run, today, source, onOpen, onUseDemo }) 
           </label>
           <span className="muted small">Each report runs through the same query as the Explorer. Open one in the Explorer to keep drilling.</span>
         </div>
-        <p className="muted small">Run history is not saved yet: it needs a report-run table in the warehouse.</p>
-        {missing && source !== "demo" ? (
+        {missing && source !== "demo" && onUseDemo ? (
           <p>
             The warehouse cannot run reports yet.{" "}
             <button type="button" className="olap-small-btn" onClick={onUseDemo}>Use demo data</button>
@@ -143,7 +143,7 @@ export default function ReadyReports({ run, today, source, onOpen, onUseDemo }) 
       </section>
 
       <div className="olap-reports">
-        {REPORTS.map((r) => {
+        {REPORTS.filter((r) => DEMO_ENABLED || !r.unavailable).map((r) => {
           const out = outs[r.id];
           const state = r.unavailable ? null : reportState(r, dates, today);
           return (

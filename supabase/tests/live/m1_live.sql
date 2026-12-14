@@ -97,12 +97,18 @@ select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.o
 -- api.olap is approved from Milestone 5 on, the connection RPCs from Milestone 6 on; before their milestone is
 -- installed they must not exist at all.
 select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array(select x from unnest(array[
-      'api.admin_configure_connection','api.admin_request_sync','api.admin_review_quarantine','api.admin_set_connection_enabled',
-      'api.admin_set_user_active','api.admin_set_user_role','api.admin_update_setting','api.list_users','api.olap','api.update_my_preferences','api.whoami',
+      'api.admin_cancel_batch','api.admin_configure_connection','api.admin_create_adjustment','api.admin_request_sync',
+      'api.admin_review_quarantine','api.admin_set_connection_enabled','api.admin_set_user_active','api.admin_set_user_role',
+      'api.admin_trigger_backfill','api.admin_update_setting','api.admin_upsert_fx_rate','api.list_users','api.log_export',
+      'api.log_report_run','api.olap','api.update_my_preferences','api.whoami',
       'app.has_role','app.is_active']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
-             or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null))
+             or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null)
+        -- Migration 30 (monitoring and egress): approved once installed.
+        and (x not in ('api.admin_cancel_batch','api.admin_create_adjustment','api.admin_trigger_backfill',
+                       'api.admin_upsert_fx_rate','api.log_export','api.log_report_run')
+             or to_regclass('integration.report_run') is not null))
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in ('app','org','audit','api','integration','core','reporting') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
   'authenticated can execute exactly the approved helper and api functions');

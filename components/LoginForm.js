@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { getSupabase } from "../lib/supabase";
-import { APP_NAME } from "../lib/config";
+import { APP_NAME, DEMO_ENABLED } from "../lib/config";
 
 export default function LoginForm() {
   const { session, loading, signInDemo } = useAuth();
@@ -55,6 +55,7 @@ export default function LoginForm() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
 
+        {DEMO_ENABLED ? (
         <div className="login-demo">
           <p className="muted small">
             <strong>Local Demo Preview</strong> (browser-only; does not connect to Supabase):
@@ -76,6 +77,7 @@ export default function LoginForm() {
             </button>
           </div>
         </div>
+        ) : null}
       </form>
     </main>
   );
