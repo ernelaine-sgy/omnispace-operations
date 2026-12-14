@@ -39,6 +39,8 @@ jobs:
         run: bash bridge/test_bridge.sh
       - name: Deliberate breaks of report history, export audit and stock coverage must be caught (migration 34)
         run: bash scripts/mutation_check_m34.sh
+      - name: OLAP Explorer screen logic, and the demo engine against the real api.olap and api.stock_coverage
+        run: node scripts/test_olap_explorer.mjs --pg
       - name: Live test files are up to date with the local tests
         run: python3 scripts/make_live_tests.py && git diff --exit-code supabase/tests/live/
 # NOTE: this workflow has not been run on GitHub yet. It was written alongside tests that pass on PostgreSQL 16;

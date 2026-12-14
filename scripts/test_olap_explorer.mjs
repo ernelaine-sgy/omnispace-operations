@@ -11,13 +11,14 @@
 // (access to api.olap is covered by supabase/tests/m5_reporting.sql).
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as O from "../lib/olap.js";
-import { generateDemoLines, runDemoOlap } from "../lib/olapDemo.js";
-import { REPORTS, addChannelShare, lastFullQuarter } from "../lib/olapReports.js";
+import { DEMO_ORG_CODES, generateDemoLines, generateDemoStock, runDemoOlap, runDemoStockCoverage } from "../lib/olapDemo.js";
+import { REPORTS, STOCK_LEVELS, addChannelShare, lastFullQuarter, stockCsvRows, stockDrill, stockRequest } from "../lib/olapReports.js";
+import * as A from "../lib/olapAudit.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let pass = 0;
@@ -132,7 +133,14 @@ check(eq(pv2.columns.map((c) => c.label), ["KPOP", "PSG", "Total"]) && pv2.rows.
 // CSV
 const csv = O.toCsv(["a", "b"], [["=cmd()", 1], ["x,y", null], ['say "hi"', -3]]);
 check(csv === "a,b\r\n'=cmd(),1\r\n\"x,y\",\r\n\"say \"\"hi\"\"\",-3\r\n", "CSV quoting, formula guard on text, numbers untouched", JSON.stringify(csv));
-check(O.toCsv(["a"], Array.from({ length: 20005 }, () => [1])).split("\r\n").length - 2 === 20000, "CSV capped at 20,000 rows");
+check(O.toCsv(["a"], Array.from({ length: 20000 }, () => [1])).split("\r\n").length - 2 === 20000, "CSV of exactly 20,000 rows is allowed");
+let refused = null;
+try {
+  O.toCsv(["a"], Array.from({ length: 20001 }, () => [1]));
+} catch (e) {
+  refused = e.code;
+}
+check(refused === "TOO_MANY_ROWS", "CSV of 20,001 rows is refused, not cut short (23.12)");
 const tcsv = O.tableCsv({ rows: rows }, ["organization", "channel"], "rollup", ["net_sales"]);
 check(tcsv.includes("PSG,(blank),5") && tcsv.includes("PSG,All channel type,9") && tcsv.includes("All organization,All channel type,20"), "table CSV keeps blank and subtotal labels apart");
 
@@ -162,7 +170,7 @@ check(eq(lastFullQuarter("2026-12-14"), { from: "2026-07-01", to: "2026-09-30" }
 check(eq(lastFullQuarter("2026-02-10"), { from: "2025-10-01", to: "2025-12-31" }), "last full quarter in Q1 is last year's Q4");
 check(REPORTS.length === 9, "the report catalog has the 9 reports of 4.5.1");
 const rDates = { dateFrom: "2025-12-14", dateTo: "2026-12-13", filters: {}, limit: 1000 };
-for (const r of REPORTS.filter((x) => !x.unavailable)) {
+for (const r of REPORTS.filter((x) => !x.stock)) {
   const st = { ...rDates, ...r.state };
   const problems = O.validateState(st);
   let out = null;
@@ -184,6 +192,87 @@ for (const r of shared.rows.filter((x) => !x.channel_is_total && !x.month_is_tot
 }
 check(groups.size > 0 && [...groups.values()].every((v) => Math.abs(v - 100) <= 0.5), "channel shares add up to 100% per organization and month");
 check(shared.rows.filter((x) => x.channel_is_total).every((x) => x.share_net_sales == null), "subtotal rows get no share");
+
+
+// ---------------------------------------------------------------- migration 34: report catalog, export log, stock
+const M30 = readFileSync(join(ROOT, "supabase/migrations/20261212000034_olap_reports_history_and_export_audit.sql"), "utf8");
+const seeded = [...M30.matchAll(/\('(RPT-\d{3})', '([^']+)'/g)].map((m) => [m[1], m[2]]);
+check(seeded.length === 9 && eq(REPORTS.map((r) => [r.code, r.name]), seeded), "every report's code and name match the catalog seeded by migration 34", JSON.stringify(seeded));
+const cKeys = M30.match(/c_keys constant text\[\] := array\[([^\]]+)\]/)[1].match(/'([a-z_]+)'/g).map((x) => x.slice(1, -1));
+check(eq(cKeys, A.EXPORT_DETAIL_KEYS), "the screen sends only the detail keys api.log_export accepts", JSON.stringify(cKeys));
+
+// export audit entry (FR-28, 23.12)
+check(A.exportTooLarge(20000) === null && /20,001 rows/.test(A.exportTooLarge(20001) || ""), "exports above 20,000 rows are refused with a reason");
+check(A.csvDataRows("a,b\r\n1,2\r\n3,4\r\n") === 2 && A.csvDataRows("a\r\n") === 0, "the logged row count is the file's data rows");
+const xReq = O.buildRequest({ ...base, filters: { organization: ["PSG"] } });
+const xa = A.exportArgs({ screen: "olap_explorer", rowCount: 12, source: "warehouse", fileName: "olap-explorer-2026-12-14.csv", view: "table", request: xReq });
+check(xa.p_screen === "olap_explorer" && xa.p_report_code === null && xa.p_row_count === 12, "export arguments: screen, no report, row count");
+check(Object.keys(xa.p_details).every((k) => A.EXPORT_DETAIL_KEYS.includes(k)) && !("level" in xa.p_details) && !("pivot_columns" in xa.p_details),
+  "export details carry only known keys and drop empty ones", JSON.stringify(xa.p_details));
+check(eq(xa.p_details.filters, { organization: ["PSG"] }) && xa.p_details.date_from === base.dateFrom && eq(xa.p_details.dimensions, base.dimensions) && xa.p_details.currency === "PHP",
+  "export details describe the query: filters, dates, dimensions, currency");
+const big = A.exportArgs({ screen: "olap_explorer", rowCount: 1, source: "warehouse", request: { ...xReq, p_filters: { product: Array.from({ length: 200 }, (_, i) => `A product with a fairly long name number ${i}`) } } });
+check(JSON.stringify(big.p_details).length < A.EXPORT_DETAILS_MAX_CHARS && big.p_details.filters.product === "200 values", "a very long filter list is logged as a count, within the 8,000 characters the log accepts");
+const calls = [];
+const okRpc = async (name, args) => { calls.push([name, args]); return { data: 41, error: null }; };
+const missingRpc = async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function api.log_export" } });
+const throwingRpc = async () => { throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL"); };
+let rec = await A.recordExport(okRpc, xa);
+check(rec.ok && rec.auditId === 41 && calls.length === 1 && calls[0][0] === "log_export", "export is recorded first, then allowed");
+rec = await A.recordExport(missingRpc, xa);
+check(!rec.ok && /not available/.test(rec.message), "warehouse export without an audit entry is blocked (no log, no file)");
+rec = await A.recordExport(throwingRpc, xa);
+check(!rec.ok, "warehouse export is blocked when the log cannot be reached at all");
+rec = await A.recordExport(missingRpc, { ...xa, p_details: { ...xa.p_details, source: "demo" } });
+check(rec.ok && /could not be recorded/.test(rec.note), "demo export still downloads, with a note, when the log is missing");
+calls.length = 0;
+rec = await A.recordExport(okRpc, { ...xa, p_row_count: 20001 });
+check(!rec.ok && calls.length === 0, "an export above the cap is refused before anything is sent");
+check(/narrow/i.test(A.explainExportError({ message: "TOO_MANY_ROWS" })), "a server-side row cap (System settings) is explained");
+
+// run history (FR-29, 23.7)
+check(eq(A.runStartArgs({ reportCode: "RPT-001", orgCode: "PSG", dateFrom: "2026-01-01", dateTo: "2026-12-31" }),
+  { p_report_code: "RPT-001", p_org_code: "PSG", p_date_from: "2026-01-01", p_date_to: "2026-12-31", p_currency: "PHP" }), "run start arguments");
+check(A.runStartArgs({ reportCode: "RPT-009" }).p_org_code === null && A.runStartArgs({ reportCode: "RPT-009", orgCode: "" }).p_org_code === null, "no organization means all organizations");
+check(eq(A.runFinishArgs("u1", { ok: true, rowCount: 7 }), { p_run_id: "u1", p_status: "ready", p_row_count: 7, p_reason: null }), "a run that worked finishes Ready with its row count");
+const failed = A.runFinishArgs("u1", { ok: false, reason: "x".repeat(400) });
+check(failed.p_status === "failed" && failed.p_row_count === null && failed.p_reason.length === 300, "a failed run finishes Failed with its reason (cut to 300 characters)");
+check(/10:37/.test(A.historyTime("2026-12-14T02:37:00Z")) && /Dec/.test(A.historyTime("2026-12-14T02:37:00Z")), "history times are shown in Manila time", A.historyTime("2026-12-14T02:37:00Z"));
+check(/not available/.test(A.explainHistoryError({ code: "PGRST205" }, "load")) && /not saved/.test(A.explainHistoryError({ code: "PGRST202" })), "a missing history table is explained, not hidden");
+
+// stock coverage (4.5.1, 20.9)
+check(REPORTS.find((r) => r.code === "RPT-009").stock === true, "the stock coverage report is runnable (no longer marked unavailable)");
+check(eq(STOCK_LEVELS, ["organization", "category", "product"]), "stock drill path: organization, category, product");
+const sd1 = stockDrill({ level: "organization", filters: {} }, { organization: "PSG" });
+const sd2 = stockDrill(sd1, { organization: "PSG", category: "Footwear" });
+check(eq(sd1, { level: "category", filters: { organization: ["PSG"] } }) && eq(sd2, { level: "product", filters: { organization: ["PSG"], category: ["Footwear"] } })
+  && stockDrill(sd2, {}) === null, "stock drill-down narrows the slice one level at a time");
+check(eq(stockRequest({ level: "organization", filters: {} }, "KPOP"), { p_level: "organization", p_filters: { organization: ["KPOP"] }, p_limit: 1000 })
+  && eq(stockRequest(sd1, "KPOP").p_filters, { organization: ["PSG"] }), "the scope picker slices the stock report; a drill keeps its own organization");
+const stock = generateDemoStock(demo, { endDate: "2026-12-13" });
+check(stock.length === 25 && new Set(stock.map((r) => r.snapshot_date)).size === 3, "demo stock: every demo product, each organization on its own snapshot date");
+check(eq(generateDemoStock(demo, { endDate: "2026-12-13" }), stock), "demo stock is reproducible");
+check(stock.every((r) => r.stock_status === (r.quantity_on_hand <= 0 ? "Out of stock" : r.reorder_level != null && r.quantity_on_hand <= r.reorder_level ? "Low stock" : "In stock")),
+  "demo stock status follows the reporting layer's rule");
+check(stock.some((r) => r.stock_status === "Out of stock") && stock.some((r) => r.stock_status === "Low stock") && stock.some((r) => r.reorder_level == null), "demo stock has out-of-stock, low-stock and no-reorder-level products");
+const psgP1 = stock.find((r) => r.organization === "PSG" && r.product === "Pegasus Road Runner");
+const soldP1 = demo.filter((l) => l.organization === "PSG" && l.product === "Pegasus Road Runner" && l.full_date >= "2026-11-14" && l.full_date <= "2026-12-13").reduce((a, l) => a + l.quantity, 0);
+check(psgP1.units_sold_30d === soldP1, "units sold in 30 days come from the demo sales up to the snapshot date");
+const sc = runDemoStockCoverage(stock, { p_level: "organization" });
+const tot = sc.total;
+check(sc.rows.length === 3 && sc.rows.reduce((a, r) => a + r.on_hand, 0) === tot.on_hand && sc.rows.reduce((a, r) => a + r.products, 0) === 25,
+  "stock by organization adds up to the total (semi-additive across organizations)");
+check(tot.days_of_inventory === Math.round((tot.on_hand * 30 * 10) / tot.units_sold_30d) / 10, "total days of inventory is sum over sum (21.6), not an average of rows");
+const sp = runDemoStockCoverage(stock, { p_level: "product", p_filters: { organization: ["PSG"], category: ["Footwear"] } });
+check(sp.rows.length === 3 && sp.rows.every((r) => r.product_key != null && r.sku) && sp.total.products === 3, "drill to products of one category");
+const scNone = runDemoStockCoverage(stock, { p_level: "category", p_filters: { organization: ["NOPE"] } });
+check(scNone.rows.length === 0 && scNone.total.products === 0 && scNone.total.on_hand === null, "no snapshot for the scope: empty rows, empty total");
+const csvStock = stockCsvRows(sp);
+check(eq(csvStock.header.slice(0, 4), ["Organization", "Category", "Product", "SKU"]) && csvStock.rows.length === 4 && csvStock.rows[3][0] === "Total", "stock CSV has the product columns and the total row");
+let e3 = "";
+try { runDemoStockCoverage(stock, { p_level: "brand" }); } catch (e) { e3 = e.message; }
+check(e3 === "BAD_LEVEL", "demo stock engine refuses an unknown level like api.stock_coverage");
+check(eq(DEMO_ORG_CODES, ["PSG", "KPOP", "ZPU"]), "demo scope picker lists the three demo organizations");
 
 // ============================================================== part B: demo engine vs the real api.olap
 if (process.argv.includes("--pg")) {
@@ -286,6 +375,94 @@ if (process.argv.includes("--pg")) {
   same("refusal: too many dimensions", { ...O.buildRequest(S), p_dimensions: ["year", "quarter", "month", "day", "city", "brand", "product"] });
   same("refusal: empty filter list", { ...O.buildRequest(S), p_filters: { channel: [] } });
   same("refusal: bad mode", { ...O.buildRequest(S), p_mode: "pivot" });
+
+  // ---- stock coverage: the demo engine vs the real api.stock_coverage over the same demo snapshots
+  const stockRows = generateDemoStock(lines, { endDate: "2026-12-13" });
+  const stockCsv = join(dir, "stock.csv");
+  const sCols = ["org_key", "organization", "category", "product_key", "product", "sku", "quantity_on_hand", "reorder_level", "stock_status", "units_sold_30d", "snapshot_date"];
+  writeFileSync(stockCsv, stockRows.map((r) => sCols.map((c) => (r[c] == null ? "" : `"${String(r[c]).replace(/"/g, '""')}"`)).join(",")).join("\n") + "\n");
+  psql(["-d", DB], `
+    drop view reporting.v_stock_coverage;
+    create table reporting.v_stock_coverage (org_key smallint, organization text, category text, product_key int, product text,
+      sku text, quantity_on_hand int, reorder_level int, stock_status text, units_sold_30d int, snapshot_date date);
+    \\copy reporting.v_stock_coverage from '${stockCsv}' with (format csv)
+  `);
+  const realStock = (r) => {
+    const q = `select api.stock_coverage(${lit(r.p_level)}, ${lit(JSON.stringify(r.p_filters ?? {}))}::jsonb, ${r.p_limit ?? 1000})::text`;
+    try {
+      return JSON.parse(psql(["-d", DB, "-At", "-c", q]));
+    } catch (e) {
+      const m = String(e.stderr || e.message).match(/ERROR:\s+([A-Z_]+)/);
+      return { error: m ? m[1] : String(e.stderr || e.message) };
+    }
+  };
+  const demoStockRun = (r) => {
+    try {
+      return runDemoStockCoverage(stockRows, r);
+    } catch (e) {
+      return { error: e.message };
+    }
+  };
+  const canonObj = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, typeof o[k] === "string" && /^-?\d+(\.\d+)?$/.test(o[k]) ? Number(o[k]) : o[k]]));
+  function sameStock(name, r) {
+    const a = realStock(r);
+    const b = demoStockRun(r);
+    if (a.error || b.error) return check(a.error === b.error, `stock ${name}: same refusal (${a.error})`, `real=${a.error} demo=${b.error}`);
+    const ra = a.rows.map(canonObj);
+    const rb = b.rows.map(canonObj);
+    const firstDiff = ra.findIndex((x, i) => x !== rb[i]);
+    check(ra.length === rb.length && firstDiff === -1 && canonObj(a.total) === canonObj(b.total) && a.truncated === b.truncated && a.row_count === b.row_count,
+      `stock ${name}: ${ra.length} rows and the total identical, in the same order`,
+      firstDiff >= 0 ? `row ${firstDiff}: real=${ra[firstDiff]} demo=${rb[firstDiff]}` : `total real=${canonObj(a.total)} demo=${canonObj(b.total)} truncated ${a.truncated}/${b.truncated}`);
+  }
+  sameStock("by organization", { p_level: "organization" });
+  sameStock("by category", { p_level: "category" });
+  sameStock("by product", { p_level: "product" });
+  sameStock("drill: PSG by category", stockRequest({ level: "category", filters: { organization: ["PSG"] } }, null));
+  sameStock("drill: PSG Footwear by product", stockRequest({ level: "product", filters: { organization: ["PSG"], category: ["Footwear"] } }, null));
+  sameStock("scope picker: KPOP only", stockRequest({ level: "organization", filters: {} }, "KPOP"));
+  sameStock("slice: two categories across organizations", { p_level: "category", p_filters: { category: ["Albums", "Laptops"] } });
+  sameStock("truncation at the limit (products, limit 7)", { p_level: "product", p_limit: 7 });
+  sameStock("empty scope", { p_level: "product", p_filters: { organization: ["NOPE"] } });
+  sameStock("refusal: unknown level", { p_level: "brand" });
+  sameStock("refusal: unknown filter", { p_level: "product", p_filters: { brand: ["Nike"] } });
+  sameStock("refusal: empty filter list", { p_level: "product", p_filters: { organization: [] } });
+  sameStock("refusal: filter that is not a list", { p_level: "product", p_filters: { organization: "PSG" } });
+  sameStock("refusal: limit too large", { p_level: "product", p_limit: 5001 });
+
+  // ---- the export log and the run history accept exactly what the screen sends (one transaction, rolled back)
+  const uid = "f0000000-0000-0000-0000-000000000001";
+  const asUser = (sql) => psql(["-d", DB, "-At"], `begin;
+    insert into auth.users (id, email) values ('${uid}', 'screen@olap.test');
+    do $do$ begin perform set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', true); end $do$;
+    ${sql}
+    rollback;`).trim().split("\n").filter(Boolean);
+  const logCall = (a) => `select api.log_export(${lit(a.p_screen)}, ${a.p_row_count}, ${lit(JSON.stringify(a.p_details))}::jsonb, ${a.p_report_code ? lit(a.p_report_code) : "null"});`;
+  const explorerArgs = A.exportArgs({ screen: "olap_explorer", rowCount: 13, source: "warehouse", fileName: "olap-explorer-2026-12-14.csv", view: "table",
+    request: O.buildRequest({ ...S, filters: { organization: ["PSG"], channel: ["Online"] } }) });
+  const pivotArgs = A.exportArgs({ screen: "ready_report", reportCode: "RPT-005", rowCount: 40, source: "warehouse", fileName: "RPT-005.csv", view: "pivot",
+    request: O.buildPivotRequest({ ...S, measures: ["net_sales"] }, ["region", "quarter"], "channel"), pivotColumns: ["channel"] });
+  const stockArgs = A.exportArgs({ screen: "ready_report", reportCode: "RPT-009", rowCount: 4, source: "demo", fileName: "DEMO-RPT-009.csv", view: "table",
+    level: "product", filters: { organization: ["PSG"], category: ["Footwear"] } });
+  const longArgs = A.exportArgs({ screen: "olap_explorer", rowCount: 1, source: "warehouse",
+    request: { ...O.buildRequest(S), p_filters: { product: Array.from({ length: 200 }, (_, i) => `A product with a fairly long name number ${i}`) } } });
+  const out = asUser(`${logCall(explorerArgs)} ${logCall(pivotArgs)} ${logCall(stockArgs)} ${logCall(longArgs)}
+    select action || '|' || coalesce(entity_id, '-') || '|' || coalesce((select org_code from org.organization o where o.org_key = a.org_key), '-') || '|' || (details->>'row_count') || '|' || (details->>'screen')
+      from audit.audit_log a where action = 'export.csv' order by id;`);
+  check(out.length === 8 && out.slice(0, 4).every((x) => /^\d+$/.test(x)), "api.log_export accepts every export the screen builds (Explorer, pivot report, stock report, long filter list)", out.join(" / "));
+  check(eq(out.slice(4), ["export.csv|-|PSG|13|olap_explorer", "export.csv|RPT-005|-|40|ready_report", "export.csv|RPT-009|PSG|4|ready_report", "export.csv|-|-|1|olap_explorer"]),
+    "the audit entries record screen, report, organization and row count", out.slice(4).join(" / "));
+  const run1 = asUser(`select api.report_run_start(${["p_report_code", "p_org_code", "p_date_from", "p_date_to", "p_currency"].map((k) => {
+    const v = A.runStartArgs({ reportCode: "RPT-001", orgCode: "PSG", dateFrom: "2025-12-14", dateTo: "2026-12-13" })[k];
+    return v == null ? "null" : lit(v);
+  }).join(", ")}) as id \\gset
+    select api.report_run_finish(:'id', ${lit(A.runFinishArgs("x", { ok: true, rowCount: 39 }).p_status)}, 39, null);
+    select api.report_run_start('RPT-009', null, null, null, 'PHP') as id2 \\gset
+    select api.report_run_finish(:'id2', 'failed', null, ${lit(A.runFinishArgs("x", { ok: false, reason: "The stock coverage report is not installed" }).p_reason)});
+    select report_code || '|' || coalesce(org_code, 'all') || '|' || status || '|' || coalesce(row_count::text, '-') || '|' || coalesce(date_from::text, '-') from api.v_report_runs order by run_at, report_code;
+    select count(*) from audit.audit_log where action = 'report.run' and result = 'failed';`);
+  check(eq(run1.filter((x) => x.includes("|")), ["RPT-001|PSG|ready|39|2025-12-14", "RPT-009|all|failed|-|-"]) && run1[run1.length - 1] === "1",
+    "run history: a run the screen starts and finishes is saved with its scope; a failed one is audited", run1.join(" / "));
   psql(["-d", "postgres", "-c", `drop database if exists ${DB}`]);
 }
 

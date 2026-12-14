@@ -1,4 +1,4 @@
-# node scripts/test_olap_explorer.mjs --pg   (2026-12-14T01:11Z, local PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1))
+# node scripts/test_olap_explorer.mjs --pg   (2026-12-14T02:54Z, local PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), Node v22.23.5)
 == Part A: screen logic (lib/olap.js)
 PASS  dimension picker = api.olap allow-list (16 names, same order)
 PASS  measure picker = api.olap allow-list (14 names)
@@ -43,7 +43,8 @@ PASS  pivot rows sorted, grand total last
 PASS  missing cell stays empty; grand total from the database
 PASS  swapping rows and columns uses the same database totals
 PASS  CSV quoting, formula guard on text, numbers untouched
-PASS  CSV capped at 20,000 rows
+PASS  CSV of exactly 20,000 rows is allowed
+PASS  CSV of 20,001 rows is refused, not cut short (23.12)
 PASS  table CSV keeps blank and subtotal labels apart
 PASS  missing function explained
 PASS  PT400 codes explained
@@ -67,6 +68,42 @@ PASS  report runs on demo data: Walk-in versus online percentage
 PASS  report runs on demo data: Discount and tax summary
 PASS  channel shares add up to 100% per organization and month
 PASS  subtotal rows get no share
+PASS  every report's code and name match the catalog seeded by migration 30
+PASS  the screen sends only the detail keys api.log_export accepts
+PASS  exports above 20,000 rows are refused with a reason
+PASS  the logged row count is the file's data rows
+PASS  export arguments: screen, no report, row count
+PASS  export details carry only known keys and drop empty ones
+PASS  export details describe the query: filters, dates, dimensions, currency
+PASS  a very long filter list is logged as a count, within the 8,000 characters the log accepts
+PASS  export is recorded first, then allowed
+PASS  warehouse export without an audit entry is blocked (no log, no file)
+PASS  warehouse export is blocked when the log cannot be reached at all
+PASS  demo export still downloads, with a note, when the log is missing
+PASS  an export above the cap is refused before anything is sent
+PASS  a server-side row cap (System settings) is explained
+PASS  run start arguments
+PASS  no organization means all organizations
+PASS  a run that worked finishes Ready with its row count
+PASS  a failed run finishes Failed with its reason (cut to 300 characters)
+PASS  history times are shown in Manila time
+PASS  a missing history table is explained, not hidden
+PASS  the stock coverage report is runnable (no longer marked unavailable)
+PASS  stock drill path: organization, category, product
+PASS  stock drill-down narrows the slice one level at a time
+PASS  the scope picker slices the stock report; a drill keeps its own organization
+PASS  demo stock: every demo product, each organization on its own snapshot date
+PASS  demo stock is reproducible
+PASS  demo stock status follows the reporting layer's rule
+PASS  demo stock has out-of-stock, low-stock and no-reorder-level products
+PASS  units sold in 30 days come from the demo sales up to the snapshot date
+PASS  stock by organization adds up to the total (semi-additive across organizations)
+PASS  total days of inventory is sum over sum (21.6), not an average of rows
+PASS  drill to products of one category
+PASS  no snapshot for the scope: empty rows, empty total
+PASS  stock CSV has the product columns and the total row
+PASS  demo stock engine refuses an unknown level like api.stock_coverage
+PASS  demo scope picker lists the three demo organizations
 
 == Part B: browser demo engine vs real api.olap on a disposable PostgreSQL
 PASS  the same 31006 demo lines loaded into the database
@@ -92,5 +129,22 @@ PASS  refusal: unknown filter dimension: same refusal (UNKNOWN_FILTER_DIMENSION)
 PASS  refusal: too many dimensions: same refusal (BAD_DIMENSIONS)
 PASS  refusal: empty filter list: same refusal (BAD_FILTER_VALUES)
 PASS  refusal: bad mode: same refusal (BAD_MODE)
+PASS  stock by organization: 3 rows and the total identical, in the same order
+PASS  stock by category: 10 rows and the total identical, in the same order
+PASS  stock by product: 25 rows and the total identical, in the same order
+PASS  stock drill: PSG by category: 4 rows and the total identical, in the same order
+PASS  stock drill: PSG Footwear by product: 3 rows and the total identical, in the same order
+PASS  stock scope picker: KPOP only: 1 rows and the total identical, in the same order
+PASS  stock slice: two categories across organizations: 2 rows and the total identical, in the same order
+PASS  stock truncation at the limit (products, limit 7): 7 rows and the total identical, in the same order
+PASS  stock empty scope: 0 rows and the total identical, in the same order
+PASS  stock refusal: unknown level: same refusal (BAD_LEVEL)
+PASS  stock refusal: unknown filter: same refusal (UNKNOWN_FILTER_DIMENSION)
+PASS  stock refusal: empty filter list: same refusal (BAD_FILTER_VALUES)
+PASS  stock refusal: filter that is not a list: same refusal (BAD_FILTER_VALUES)
+PASS  stock refusal: limit too large: same refusal (BAD_LIMIT)
+PASS  api.log_export accepts every export the screen builds (Explorer, pivot report, stock report, long filter list)
+PASS  the audit entries record screen, report, organization and row count
+PASS  run history: a run the screen starts and finishes is saved with its scope; a failed one is audited
 
-ALL PASSED: 90 passed, 0 failed
+ALL PASSED: 144 passed, 0 failed
