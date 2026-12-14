@@ -15,6 +15,11 @@ Why a wrapper:
     records, the loader's exit code 2) is reported as a warning and exits 0, so a known difference does not
     turn every hourly run red. Set OMNISPACE_ATTENTION_FAILS=true to make it fail instead.
 
+  * Before a sync it checks the warehouse database size and loads nothing once it reaches OMNISPACE_MAX_DB_MB
+    (default 400), so part of the free plan's 500 MB always stays free.
+  * Spaces and line breaks around every OMNISPACE_ value are trimmed (pasted secrets often end with one), and a
+    failed warehouse connection is explained with a fixed sentence naming the likely cause.
+
 Nothing here reads or writes a file other than $GITHUB_STEP_SUMMARY.
 """
 from __future__ import annotations
@@ -39,6 +44,45 @@ HINTS = {
                       "SYNC_PASSWORD secrets.",
     "ACCESS_DENIED": "The store refused the sync user: it is not in the store's OmniSpace allow-list.",
 }
+
+
+# Known causes of a failed warehouse connection. Matched against the loader's hidden output; only the fixed
+# sentence on the right is printed, never the matched text.
+DB_CAUSES = [
+    (re.compile(r"password authentication failed", re.I),
+     "The database password in OMNISPACE_WAREHOUSE_DSN was refused. Check that [YOUR-PASSWORD] was replaced with "
+     "the database password, without the square brackets."),
+    (re.compile(r"Tenant or user not found", re.I),
+     "The pooler did not recognise the user name. In the Session pooler string it is postgres.<project id>."),
+    (re.compile(r"Network is unreachable|No route to host|Cannot assign requested address", re.I),
+     "The warehouse address can only be reached over IPv6, which means the direct connection string was used. "
+     "Use the Session pooler string instead."),
+    (re.compile(r"could not translate host name|Name or service not known|nodename nor servname", re.I),
+     "The host name in OMNISPACE_WAREHOUSE_DSN could not be found. Check for a typo, and if the password has "
+     "characters such as @ # / ? or %, they break the address: reset the password to letters and digits only."),
+    (re.compile(r"timeout expired|timed out", re.I),
+     "The connection to the warehouse timed out. Check the host and port (Session pooler uses port 5432)."),
+    (re.compile(r"Connection refused", re.I),
+     "The warehouse refused the connection. Check the host and port (Session pooler uses port 5432)."),
+    (re.compile(r"invalid dsn|invalid connection option|missing \"=\"|invalid URI", re.I),
+     "OMNISPACE_WAREHOUSE_DSN is not a valid connection string. Paste the Session pooler string as it is, starting "
+     "with postgresql://, with only the password changed."),
+    (re.compile(r"SSL", re.I),
+     "The secure connection to the warehouse failed. Paste the Session pooler string again as Supabase shows it."),
+]
+
+
+def db_cause(output: str) -> str | None:
+    for rx, sentence in DB_CAUSES:
+        if rx.search(output):
+            return sentence
+    return None
+
+
+def clean_env(environ) -> dict:
+    """Copy of the environment with spaces and line breaks trimmed from every OMNISPACE_ setting. A value pasted
+    into a GitHub secret often ends with a line break, which would break a URL or a connection string."""
+    return {k: (v.strip() if k.startswith("OMNISPACE_") else v) for k, v in environ.items()}
 
 
 def orgs_from_env(env) -> list[str]:
@@ -114,7 +158,9 @@ def summarize(output: str, command: str) -> list[str]:
     exc = unexpected_error(lines)
     if exc:
         name = exc.rsplit(".", 1)[-1]
-        out.append(f"The loader stopped with an unexpected error ({exc})." + (f" {HINTS[name]}" if name in HINTS else ""))
+        cause = db_cause(output) if exc.startswith("psycopg.") else None
+        hint = cause or HINTS.get(name)
+        out.append(f"The loader stopped with an unexpected error ({exc})." + (f" {hint}" if hint else ""))
     if hidden:
         out.append(f"({hidden} more line(s) hidden. Full logs can be turned on in a private repository.)")
     return out
@@ -167,6 +213,16 @@ def summarize_check(output: str) -> list[str]:
     return out
 
 
+def database_mb(dsn: str) -> tuple[float | None, str | None]:
+    """Size of the warehouse database in MB, or None and a safe reason when it cannot be read."""
+    try:
+        import psycopg
+        with psycopg.connect(dsn, connect_timeout=20) as c:
+            return c.execute("select pg_database_size(current_database()) / 1048576.0").fetchone()[0], None
+    except Exception as e:  # the message may hold the host or user, so only a fixed sentence comes back
+        return None, db_cause(f"{type(e).__name__}: {e}") or f"Could not connect to the warehouse ({type(e).__name__})."
+
+
 def github_summary(lines, code_meaning):
     p = os.environ.get("GITHUB_STEP_SUMMARY")
     if not p:
@@ -181,7 +237,7 @@ def main(argv=None) -> int:
     if command not in ("sync", "check"):
         print("usage: actions_sync.py sync|check")
         return 1
-    env = dict(os.environ)
+    env = clean_env(os.environ)
     full = env.get("OMNISPACE_FULL_LOGS", "").lower() == "true"
 
     missing = missing_settings(env)
@@ -192,6 +248,23 @@ def main(argv=None) -> int:
         print("Add them in GitHub: Settings > Secrets and variables > Actions.")
         github_summary(missing, "Not run: settings missing (names below).")
         return 1
+
+    if command == "sync":
+        limit = float(env.get("OMNISPACE_MAX_DB_MB") or 400)
+        size, why = database_mb(env["OMNISPACE_WAREHOUSE_DSN"])
+        if size is None:
+            print(why)
+            print("Failed: nothing was loaded.")
+            github_summary([why], "Failed: nothing was loaded.")
+            return 1
+        print(f"Warehouse database: {size:.0f} MB (loads stop at {limit:.0f} MB).")
+        if size >= limit:
+            msg = (f"The warehouse database is {size:.0f} MB, at or over the {limit:.0f} MB limit set for loads, so "
+                   "nothing was loaded and the rest of the free 500 MB stays free. Make room, or raise the "
+                   "repository variable OMNISPACE_MAX_DB_MB.")
+            print(f"::error title=Warehouse loader::{msg}")
+            github_summary([msg], "Stopped: database size limit reached.")
+            return 1
 
     cmd = [sys.executable, "-m", "omnispace_loader", command]
     if full:
