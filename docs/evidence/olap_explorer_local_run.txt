@@ -1,0 +1,96 @@
+# node scripts/test_olap_explorer.mjs --pg   (2026-12-14T01:11Z, local PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1))
+== Part A: screen logic (lib/olap.js)
+PASS  dimension picker = api.olap allow-list (16 names, same order)
+PASS  measure picker = api.olap allow-list (14 names)
+PASS  every hierarchy level is an allow-listed dimension
+PASS  an empty filter list is never sent (5.2)
+PASS  measures sent as picked
+PASS  a cost measure brings cost coverage with it (A1)
+PASS  coverage not duplicated
+PASS  a valid state has no problems
+PASS  no measure is refused before the round trip
+PASS  7 dimensions refused
+PASS  reversed dates refused
+PASS  over 1,830 days refused
+PASS  malformed date refused
+PASS  changing the region resets province and city, keeps channel
+PASS  re-setting the same region keeps its children
+PASS  clearing a filter removes it
+PASS  drill year 2026 -> quarters of 2026
+PASS  drill Q4 -> months, both filters kept
+PASS  organization has no finer level in its own hierarchy
+PASS  day is the finest time level
+PASS  a blank value cannot be drilled
+PASS  drilling into a level already shown does not duplicate it
+PASS  company -> organization adds the organization dimension
+PASS  roll month up to quarter
+PASS  organization rolls up to the company
+PASS  brand has no parent level
+PASS  location and channel hierarchies
+PASS  province values cascade from region, ignore own and finer filters
+PASS  a real NULL reads (blank)
+PASS  a subtotal reads All ...
+PASS  subtotal rows recognised by flag
+PASS  grand total recognised
+PASS  group mode never shows a subtotal
+PASS  missing cost reads Not tracked
+PASS  missing non-cost value reads –
+PASS  percentages as the database computed them
+PASS  counts
+PASS  a real zero is shown as zero
+PASS  pivot columns + Total
+PASS  pivot rows sorted, grand total last
+PASS  missing cell stays empty; grand total from the database
+PASS  swapping rows and columns uses the same database totals
+PASS  CSV quoting, formula guard on text, numbers untouched
+PASS  CSV capped at 20,000 rows
+PASS  table CSV keeps blank and subtotal labels apart
+PASS  missing function explained
+PASS  PT400 codes explained
+PASS  today is Manila's date
+PASS  date arithmetic
+PASS  demo dataset generated (31006 lines)
+PASS  demo dataset is reproducible
+PASS  demo KpopHAVEN lines carry no cost (A1)
+PASS  demo engine refuses unknown names like api.olap
+PASS  demo roll-up: organization subtotals add up to the grand total
+PASS  last full quarter in Q4 is Q3
+PASS  last full quarter in Q1 is last year's Q4
+PASS  the report catalog has the 9 reports of 4.5.1
+PASS  report runs on demo data: Net sales by organization, by month
+PASS  report runs on demo data: Organization to category to product
+PASS  report runs on demo data: Online only sales
+PASS  report runs on demo data: Two organizations, three categories, last quarter
+PASS  report runs on demo data: Region by channel by quarter
+PASS  report runs on demo data: All subtotal combinations of organization and channel
+PASS  report runs on demo data: Walk-in versus online percentage
+PASS  report runs on demo data: Discount and tax summary
+PASS  channel shares add up to 100% per organization and month
+PASS  subtotal rows get no share
+
+== Part B: browser demo engine vs real api.olap on a disposable PostgreSQL
+PASS  the same 31006 demo lines loaded into the database
+PASS  company total, every measure: 1 rows identical
+PASS  group organization x month, every measure: 39 rows identical
+PASS  roll-up organization > category > product (report: drill-down): 39 rows identical
+PASS  roll-up organization x month (report: net sales by org by month): 43 rows identical
+PASS  cube organization x channel (report: all subtotal combinations): 16 rows identical
+PASS  slice channel = Online: 3 rows identical
+PASS  dice 2 orgs x 3 categories x last quarter, margin: 3 rows identical
+PASS  pivot request: cube region x channel x quarter: 84 rows identical
+PASS  KpopHAVEN cost measures stay empty, coverage 0 (A1): 6 rows identical
+PASS  partial cost coverage per product (PSG): 10 rows identical
+PASS  drill-down path built by the screen: 3 rows identical
+PASS  filter values request (province, cascading): 2 rows identical
+PASS  empty result: unknown value: 0 rows identical
+PASS  empty input with roll-up (grand total row on no data): 1 rows identical
+PASS  empty input, no dimensions: 1 rows identical
+PASS  truncation at the limit (day x organization, limit 50): 50 rows identical
+PASS  cube of three dimensions, every measure: 72 rows identical
+PASS  refusal: unknown measure: same refusal (UNKNOWN_MEASURE)
+PASS  refusal: unknown filter dimension: same refusal (UNKNOWN_FILTER_DIMENSION)
+PASS  refusal: too many dimensions: same refusal (BAD_DIMENSIONS)
+PASS  refusal: empty filter list: same refusal (BAD_FILTER_VALUES)
+PASS  refusal: bad mode: same refusal (BAD_MODE)
+
+ALL PASSED: 90 passed, 0 failed
