@@ -1,4 +1,4 @@
-loader-tests on GitHub Actions, run 49192878358, branch loader/github-actions-hourly, commit f7ea799, 2026-12-14
+loader-tests on GitHub Actions, run 49195574590, branch loader/actions-diagnostics, commit 57d7d48, 2026-12-14
 ubuntu-latest, Python 3.12, PostgreSQL 17 service; made-up store, throwaway warehouse, no secrets
 
 imports ok
@@ -23,6 +23,12 @@ PASS  after that the warehouse watermark ignores OMNISPACE_INITIAL_SINCE (as doc
 PASS  reconciliation difference (new line, old control total): warning, exit 0, no figures
 PASS  OMNISPACE_ATTENTION_FAILS=true turns that into a failure
 PASS  wrong sync password: exit 1, error code shown, password not shown
-PASS  warehouse unreachable: exit 1, one clear line, no stack trace, no DSN or password
+PASS  warehouse unreachable: exit 1, the likely cause in one line, no stack trace, no DSN or password
+PASS  same failure inside the loader (check): exception type plus the likely cause, nothing else
+PASS  wrong database password: says the password was refused, never shows it
+PASS  a mangled connection string fails with a clear sentence, exit 1
+PASS  secrets pasted with a line break or spaces still work (values are trimmed)
+PASS  size limit reached: loads nothing, fails with a clear error naming the limit
+PASS  the read-only check still runs when the size limit is reached
 PASS  full logs (private repos only): the stack trace shows, secrets still masked
-23 passed, 0 failed
+29 passed, 0 failed
