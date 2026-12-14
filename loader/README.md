@@ -98,6 +98,7 @@ Add in Settings > Secrets and variables > Actions:
 | Variable | `OMNISPACE_ORGS` | Default `ZPU` |
 | Variable | `OMNISPACE_INITIAL_SINCE` | First-load start, default `2026-11-30T16:00:00.000Z` (1 Dec 00:00 Manila). Used only while an org has no watermark yet. |
 | Variable | `OMNISPACE_SYNC_ENABLED` | `true` starts the hourly runs |
+| Variable | `OMNISPACE_MAX_DB_MB` | A sync loads nothing once the warehouse database is this many MB, default `400`, so part of the free plan's 500 MB stays free |
 | Variable | `OMNISPACE_FULL_LOGS` | `true` shows the loader's full output; honoured only in a private repository |
 
 The wrapper lists missing settings by name and stops before connecting. In a public repository anyone can

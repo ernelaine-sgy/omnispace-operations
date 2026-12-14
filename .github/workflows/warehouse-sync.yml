@@ -8,7 +8,8 @@
 #              OMNISPACE_ZPU_SYNC_EMAIL, OMNISPACE_ZPU_SYNC_PASSWORD  (KPOP and PSG: same names with KPOP / PSG)
 #   Variables: OMNISPACE_SYNC_ENABLED (true to start the hourly runs), OMNISPACE_ORGS (default ZPU),
 #              OMNISPACE_INITIAL_SINCE (first-load start, default 2026-11-30T16:00:00.000Z = 1 Dec 00:00 Manila),
-#              OMNISPACE_FULL_LOGS (true shows the loader's full output, honoured only in a private repository)
+#              OMNISPACE_FULL_LOGS (true shows the loader's full output, honoured only in a private repository),
+#              OMNISPACE_MAX_DB_MB (a sync loads nothing once the warehouse database is this big, default 400)
 # Use Supabase's Session pooler connection string for the DSN: GitHub's runners have no IPv6, which the direct
 # connection needs on the free plan.
 name: warehouse-sync
@@ -72,6 +73,7 @@ jobs:
           OMNISPACE_INITIAL_SINCE: ${{ vars.OMNISPACE_INITIAL_SINCE || '2026-11-30T16:00:00.000Z' }}
           OMNISPACE_FULL_LOGS: ${{ steps.logs.outputs.full }}
           OMNISPACE_RUN_TIMEOUT_S: "2400"
+          OMNISPACE_MAX_DB_MB: ${{ vars.OMNISPACE_MAX_DB_MB || '400' }}
           OMNISPACE_ZPU_URL: ${{ secrets.OMNISPACE_ZPU_URL }}
           OMNISPACE_ZPU_PUBLISHABLE_KEY: ${{ secrets.OMNISPACE_ZPU_PUBLISHABLE_KEY }}
           OMNISPACE_ZPU_SYNC_EMAIL: ${{ secrets.OMNISPACE_ZPU_SYNC_EMAIL }}
