@@ -220,7 +220,10 @@ def database_mb(dsn: str) -> tuple[float | None, str | None]:
         with psycopg.connect(dsn, connect_timeout=20) as c:
             return c.execute("select pg_database_size(current_database()) / 1048576.0").fetchone()[0], None
     except Exception as e:  # the message may hold the host or user, so only a fixed sentence comes back
-        return None, db_cause(f"{type(e).__name__}: {e}") or f"Could not connect to the warehouse ({type(e).__name__})."
+        cause = db_cause(f"{type(e).__name__}: {e}")
+        if not cause and type(e).__name__ == "ProgrammingError":  # psycopg could not parse the connection string
+            cause = DB_CAUSES[6][1]
+        return None, cause or f"Could not connect to the warehouse ({type(e).__name__})."
 
 
 def github_summary(lines, code_meaning):
