@@ -258,6 +258,12 @@ class OrgLoader:
                 except Exception:
                     continue
                 qd[d] = qd.get(d, 0) + 1
+            # History keeps one row per change of a date's result, so repeated runs that find the same
+            # result add nothing (a row per date per run would grow by about 0.1 MB a run per shop).
+            cur.execute("select control_date, status, source_lines, source_net_sales, wh_lines, wh_net_sales, "
+                        "net_diff, quarantined_lines from omnispace_wh.reconciliation where org_code = %s",
+                        (self.org,))
+            prev = {r[0]: tuple(r[1:]) for r in cur.fetchall()}
             out = []
             for d in sorted(set(wh) | set(ct)):
                 wn, wnet = wh.get(d, (0, Decimal("0.00")))
@@ -280,9 +286,10 @@ class OrgLoader:
                             "wh_lines = excluded.wh_lines, wh_net_sales = excluded.wh_net_sales, "
                             "net_diff = excluded.net_diff, quarantined_lines = excluded.quarantined_lines, "
                             "run_id = excluded.run_id, checked_at = now()", vals)
-                cur.execute("insert into omnispace_wh.reconciliation_history (org_code, control_date, status, "
-                            "source_lines, source_net_sales, wh_lines, wh_net_sales, net_diff, quarantined_lines, "
-                            "run_id, checked_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())", vals)
+                if prev.get(d) != vals[2:9]:
+                    cur.execute("insert into omnispace_wh.reconciliation_history (org_code, control_date, status, "
+                                "source_lines, source_net_sales, wh_lines, wh_net_sales, net_diff, quarantined_lines, "
+                                "run_id, checked_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())", vals)
         self.db.commit()
         for r in out:
             if r["status"] != "ok":
