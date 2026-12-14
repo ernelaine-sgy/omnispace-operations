@@ -1,0 +1,28 @@
+loader-tests on GitHub Actions, run 49192878358, branch loader/github-actions-hourly, commit f7ea799, 2026-12-14
+ubuntu-latest, Python 3.12, PostgreSQL 17 service; made-up store, throwaway warehouse, no secrets
+
+imports ok
+PASS  missing secrets: exit 1 and each missing name listed
+PASS  missing secrets: only the missing names, no stack trace, no value printed
+PASS  an empty secret counts as missing
+PASS  nothing set: names the warehouse DSN and the org list
+PASS  public log keeps run and batch status
+PASS  public log drops sales figures, row counts, dates and hosts
+PASS  public log counts reconciliation differences and names the error code
+PASS  a crash shows only the exception type and a hint
+PASS  mask hides the DSN, its host and its password
+PASS  check: exit 0, meta and every entity ok
+PASS  check: no record contents in the log
+PASS  check loaded nothing
+PASS  first sync: exit 0 and the run is ok
+PASS  first sync honours OMNISPACE_INITIAL_SINCE: only lines changed after it are loaded
+PASS  first sync: reconciliation clean for the loaded date
+PASS  sync log shows status only: no counts, figures or secrets
+PASS  next sync picks up a new line from where the last one stopped
+PASS  after that the warehouse watermark ignores OMNISPACE_INITIAL_SINCE (as documented: first sync only)
+PASS  reconciliation difference (new line, old control total): warning, exit 0, no figures
+PASS  OMNISPACE_ATTENTION_FAILS=true turns that into a failure
+PASS  wrong sync password: exit 1, error code shown, password not shown
+PASS  warehouse unreachable: exit 1, one clear line, no stack trace, no DSN or password
+PASS  full logs (private repos only): the stack trace shows, secrets still masked
+23 passed, 0 failed
