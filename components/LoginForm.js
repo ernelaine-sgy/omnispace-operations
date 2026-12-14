@@ -7,7 +7,7 @@ import { getSupabase } from "../lib/supabase";
 import { APP_NAME } from "../lib/config";
 
 export default function LoginForm() {
-  const { session, loading } = useAuth();
+  const { session, loading, signInDemo } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,8 +22,12 @@ export default function LoginForm() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const { error } = await getSupabase().auth.signInWithPassword({ email, password });
-    if (error) setError(error.message);
+    try {
+      const { error } = await getSupabase().auth.signInWithPassword({ email, password });
+      if (error) setError(error.message);
+    } catch (err) {
+      setError(err?.message || "Supabase is not configured in .env.local.");
+    }
     setBusy(false);
   }
 
@@ -50,6 +54,28 @@ export default function LoginForm() {
         <button type="submit" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
+
+        <div className="login-demo">
+          <p className="muted small">
+            <strong>Local Demo Preview</strong> (browser-only; does not connect to Supabase):
+          </p>
+          <div className="olap-row">
+            <button
+              type="button"
+              className="ghost olap-small-btn"
+              onClick={() => signInDemo("super_admin")}
+            >
+              Demo Super Admin
+            </button>
+            <button
+              type="button"
+              className="ghost olap-small-btn"
+              onClick={() => signInDemo("executive")}
+            >
+              Demo Executive
+            </button>
+          </div>
+        </div>
       </form>
     </main>
   );

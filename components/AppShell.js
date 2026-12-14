@@ -48,7 +48,7 @@ function Notice({ icon: Icon, title, children }) {
 // Wraps every signed-in page: redirects to /login when signed out, renders the role-based sidebar,
 // and refuses pages the user's role may not open. The database still enforces every permission itself.
 export default function AppShell({ children }) {
-  const { session, loading, role, isActive, profileError, user, displayName, signOut } = useAuth();
+  const { session, loading, role, isActive, isDemoAuth, profileError, user, displayName, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const activeRef = useRef(null);
@@ -119,7 +119,10 @@ export default function AppShell({ children }) {
             <span className="side-user-name truncate" title={user?.email || ""}>
               {displayName}
             </span>
-            <span className="side-user-role">{role ? ROLE_LABELS[role] || role : "No access yet"}</span>
+            <span className="side-user-role">
+              {role ? ROLE_LABELS[role] || role : "No access yet"}
+              {isDemoAuth ? " (Demo)" : ""}
+            </span>
           </span>
           <button type="button" className="icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
             <LogOut size={18} strokeWidth={1.8} aria-hidden="true" />
