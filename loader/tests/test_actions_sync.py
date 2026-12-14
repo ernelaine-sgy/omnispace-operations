@@ -204,11 +204,35 @@ try:
 
     bad_dsn = f"host=127.0.0.1 port=1 user=nobody password={WH_PASSWORD} dbname=x connect_timeout=3"
     rc, out = wrapper("sync", dict(env, OMNISPACE_WAREHOUSE_DSN=bad_dsn))
-    check("warehouse unreachable: exit 1, one clear line, no stack trace, no DSN or password",
-          rc == 1 and "OperationalError" in out and "Traceback" not in out
+    check("warehouse unreachable: exit 1, the likely cause in one line, no stack trace, no DSN or password",
+          rc == 1 and "refused the connection" in out and "Traceback" not in out
           and not leaks(out, WH_PASSWORD, "127.0.0.1", "nobody"), out)
+    rc, out = wrapper("check", dict(env, OMNISPACE_WAREHOUSE_DSN=bad_dsn))
+    check("same failure inside the loader (check): exception type plus the likely cause, nothing else",
+          rc == 1 and "psycopg.OperationalError" in out and "refused the connection" in out
+          and "Traceback" not in out and not leaks(out, WH_PASSWORD, "127.0.0.1"), out)
 
-    rc, out = wrapper("sync", dict(env, OMNISPACE_FULL_LOGS="true", OMNISPACE_WAREHOUSE_DSN=bad_dsn))
+    wrong_pw = PG.replace("password=postgres", f"password={WH_PASSWORD}") + f" dbname={DB}"
+    rc, out = wrapper("sync", dict(env, OMNISPACE_WAREHOUSE_DSN=wrong_pw))
+    check("wrong database password: says the password was refused, never shows it",
+          rc == 1 and "password in OMNISPACE_WAREHOUSE_DSN was refused" in out and not leaks(out, WH_PASSWORD), out)
+    rc, out = wrapper("sync", dict(env, OMNISPACE_WAREHOUSE_DSN="postgresql://u:p@exa mple.invalid:5432/x?bad"))
+    check("a mangled connection string fails with a clear sentence, exit 1", rc == 1 and "Traceback" not in out
+          and ("not a valid connection string" in out or "could not be found" in out), out)
+
+    n_before = wq("select count(*) from omnispace_wh.order_line")[0][0]
+    rc, out = wrapper("sync", dict(env, OMNISPACE_WAREHOUSE_DSN=role_dsn + "\n", OMNISPACE_PSG_URL=proj.url + "\n",
+                                   OMNISPACE_PSG_SYNC_PASSWORD=" " + PW + "\n"))
+    check("secrets pasted with a line break or spaces still work (values are trimmed)",
+          rc == 0 and "PSG: run" in out and "Warehouse database:" in out, out)
+    rc, out = wrapper("sync", dict(env, OMNISPACE_MAX_DB_MB="1"))
+    check("size limit reached: loads nothing, fails with a clear error naming the limit",
+          rc == 1 and "1 MB limit" in out and "nothing was loaded" in out and "PSG: run" not in out
+          and wq("select count(*) from omnispace_wh.order_line")[0][0] == n_before, out)
+    rc, out = wrapper("check", dict(env, OMNISPACE_MAX_DB_MB="1"))
+    check("the read-only check still runs when the size limit is reached", rc == 0 and "PSG: meta ok" in out, out)
+
+    rc, out = wrapper("check", dict(env, OMNISPACE_FULL_LOGS="true", OMNISPACE_WAREHOUSE_DSN=bad_dsn))
     check("full logs (private repos only): the stack trace shows, secrets still masked",
           rc == 1 and "Traceback" in out and not leaks(out, WH_PASSWORD, PW, KEY), out)
 finally:
