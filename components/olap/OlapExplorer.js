@@ -31,7 +31,8 @@ import {
   validateState,
   withCoverage,
 } from "../../lib/olap";
-import { generateDemoLines, runDemoOlap } from "../../lib/olapDemo";
+import { DEMO_ORG_CODES, generateDemoLines, generateDemoStock, runDemoOlap, runDemoStockCoverage } from "../../lib/olapDemo";
+import { csvDataRows, exportArgs, exportTooLarge, recordExport } from "../../lib/olapAudit";
 import BarChart from "./BarChart";
 import FilterPicker from "./FilterPicker";
 import PivotTable from "./PivotTable";
@@ -69,18 +70,46 @@ export function downloadCsv(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// The data source: the warehouse's api.olap, or the made-up demo dataset run by the same rules in the browser.
+// An api-schema function or view of the warehouse, as { data, error } (a missing configuration is an error too).
+async function callApi(name, args) {
+  try {
+    return await getSupabase().schema("api").rpc(name, args);
+  } catch (e) {
+    return { data: null, error: e };
+  }
+}
+async function selectApi(view, build) {
+  try {
+    return await build(getSupabase().schema("api").from(view));
+  } catch (e) {
+    return { data: null, error: e };
+  }
+}
+
+// The data source: the warehouse's api.olap and api.stock_coverage, or the made-up demo dataset run by the same rules
+// in the browser.
 function useOlapRunner(source, today) {
   const demoLines = useMemo(() => (source === "demo" ? generateDemoLines({ endDate: today }) : null), [source, today]);
-  return useCallback(
+  const demoStock = useMemo(() => (demoLines ? generateDemoStock(demoLines, { endDate: today }) : null), [demoLines, today]);
+  const run = useCallback(
     async (request) => {
       if (source === "demo") return runDemoOlap(demoLines, request);
-      const { data, error } = await getSupabase().schema("api").rpc("olap", request);
+      const { data, error } = await callApi("olap", request);
       if (error) throw error;
       return data;
     },
     [source, demoLines]
   );
+  const runStock = useCallback(
+    async (request) => {
+      if (source === "demo") return runDemoStockCoverage(demoStock, request);
+      const { data, error } = await callApi("stock_coverage", request);
+      if (error) throw error;
+      return data;
+    },
+    [source, demoStock]
+  );
+  return { run, runStock };
 }
 
 function SourceBar({ source, setSource }) {
@@ -115,7 +144,9 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
   const today = useMemo(() => manilaToday(), []);
   const [tab, setTab] = useState(initialTab === "reports" ? "reports" : "explorer");
   const [source, setSource] = useState("warehouse");
-  const run = useOlapRunner(source, today);
+  const { run, runStock } = useOlapRunner(source, today);
+  const [exportNote, setExportNote] = useState(null); // { kind: "error" | "note", text }
+  const [exporting, setExporting] = useState(false);
 
   const [state, setState] = useState(() => defaultState(today));
   const [crumbs, setCrumbs] = useState([]); // drill history: [{ label, state }] where state is the view before the drill
@@ -148,6 +179,8 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
     return { request: buildRequest(state), shape: null };
     // the key covers everything the query is built from
   }, [queryKey]);
+
+  useEffect(() => setExportNote(null), [query, source]);
 
   useEffect(() => {
     if (tab !== "explorer" || !query) return;
@@ -203,10 +236,37 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
   const hasCost = rMeasures.some((m) => measureInfo(m).cost);
   const stale = res.status === "loading";
 
-  const exportCsv = () => {
+  // FR-28 / 23.12: more than 20,000 rows is refused, and the audit entry is written before the file is handed over.
+  // For warehouse data no entry means no file; demo files still download, with a note, since their rows are made up.
+  const exportCsv = async () => {
     if (!data) return;
+    const tooBig = exportTooLarge(pivot ? pivot.rows.length : (data.rows || []).length);
+    if (tooBig) {
+      setExportNote({ kind: "error", text: tooBig });
+      return;
+    }
     const text = pivot ? pivotCsv(pivot) : tableCsv(data, rDims, rMode, rMeasures);
-    downloadCsv(`${source === "demo" ? "DEMO-" : ""}olap-explorer-${today}.csv`, text);
+    const name = `${source === "demo" ? "DEMO-" : ""}olap-explorer-${today}.csv`;
+    setExporting(true);
+    const res = await recordExport(
+      callApi,
+      exportArgs({
+        screen: "olap_explorer",
+        rowCount: csvDataRows(text),
+        source,
+        fileName: name,
+        view: pivot ? "pivot" : "table",
+        request: shown,
+        pivotColumns: shape ? [shape.colDim] : undefined,
+      })
+    );
+    setExporting(false);
+    if (!res.ok) {
+      setExportNote({ kind: "error", text: res.message });
+      return;
+    }
+    setExportNote(res.note ? { kind: "note", text: res.note } : null);
+    downloadCsv(name, text);
   };
 
   const unusedDims = DIMENSIONS.filter((d) => !dims.includes(d.key));
@@ -228,7 +288,17 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
       {source === "demo" ? <DemoBanner /> : null}
 
       {tab === "reports" ? (
-        <ReadyReports run={run} today={today} source={source} onOpen={openReport} onUseDemo={() => setSource("demo")} />
+        <ReadyReports
+          run={run}
+          runStock={runStock}
+          api={callApi}
+          select={selectApi}
+          today={today}
+          source={source}
+          demoOrgs={DEMO_ORG_CODES}
+          onOpen={openReport}
+          onUseDemo={() => setSource("demo")}
+        />
       ) : (
         <>
           <section className="card olap-builder" aria-label="Query">
@@ -413,12 +483,19 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
               ) : null}
               <span className="olap-spacer" />
               {data && !empty ? (
-                <button type="button" className="ghost olap-small-btn" onClick={exportCsv} title={`CSV of the table on screen, at most ${LIMITS.csvRows.toLocaleString()} rows`}>
-                  <Download size={14} aria-hidden="true" /> Export CSV
+                <button
+                  type="button"
+                  className="ghost olap-small-btn"
+                  onClick={exportCsv}
+                  disabled={exporting || stale}
+                  title={`CSV of the table on screen, at most ${LIMITS.csvRows.toLocaleString()} rows. The export is recorded in the audit log first.`}
+                >
+                  <Download size={14} aria-hidden="true" /> {exporting ? "Recording…" : "Export CSV"}
                 </button>
               ) : null}
             </div>
 
+            {exportNote ? <p className={exportNote.kind === "error" ? "olap-warn small" : "muted small"}>{exportNote.text}</p> : null}
             {problems.length ? (
               <div className="olap-empty">{problems.map((p) => <p key={p}>{p}</p>)}</div>
             ) : res.status === "error" ? (

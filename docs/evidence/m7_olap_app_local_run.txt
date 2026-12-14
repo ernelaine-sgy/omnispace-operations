@@ -1,0 +1,185 @@
+# Milestone 7 (migration 30) local evidence, 2026-12-14T02:54Z, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), Node v22.23.5
+# Local Postgres only. Nothing applied to any Supabase project (migration 30 = D26, after D23 and D24).
+
+## scripts/run_local_tests.sh (clean install of all 30 migrations, then M1-M7)
+PASS  RLS audit: every table in owned schemas has RLS enabled
+PASS  seven logical schemas exist
+PASS  public schema holds no tables or views
+PASS  every table in owned schemas has RLS enabled
+PASS  anon cannot read integration.sync_checkpoint
+PASS  anon cannot read core.dim_customer
+PASS  anon cannot read org.source_system
+PASS  anon cannot read app.system_settings
+PASS  anon cannot read audit.audit_log
+PASS  anon cannot read integration.sync_batch
+PASS  anon cannot read integration.sync_log
+PASS  anon cannot read core.dim_date
+PASS  anon cannot read org.org_capability
+PASS  anon cannot read org.connection_check
+PASS  anon cannot read org.organization
+PASS  anon cannot read app.profiles
+PASS  anon cannot read integration.quarantine_record
+PASS  anon cannot read core.dim_channel
+PASS  anon cannot read core.dim_department
+PASS  anon cannot read core.dim_category
+PASS  anon cannot read core.dim_subcategory
+PASS  anon cannot read core.dim_province
+PASS  anon cannot read core.dim_city
+PASS  anon cannot read core.fact_sales_line
+PASS  anon cannot read core.fact_returns
+PASS  anon cannot read core.dim_brand
+PASS  anon cannot read core.dim_product
+PASS  anon cannot read core.category_map
+PASS  anon cannot read integration.raw_record
+PASS  anon cannot read core.dim_region
+PASS  anon cannot read integration.changed_date
+PASS  anon cannot read core.dim_payment_type
+PASS  anon cannot read core.dim_payment_method
+PASS  anon cannot read core.dim_expense_group
+PASS  anon cannot read core.dim_order_status
+PASS  anon cannot read core.dim_expense_category
+PASS  anon cannot read core.fx_rate
+PASS  anon cannot read core.fact_inventory_snapshot
+PASS  anon cannot read core.fact_expenses
+PASS  anon cannot read core.fact_targets
+PASS  anon cannot read core.fact_adjustment
+PASS  anon cannot read core.source_control_total
+PASS  anon cannot read integration.reconciliation
+PASS  anon cannot read reporting.daily_org_channel
+PASS  anon cannot read reporting.daily_expenses
+PASS  anon cannot read reporting.daily_product_sales
+PASS  anon cannot read reporting.daily_returns
+PASS  anon cannot read integration.sync_watermark
+PASS  anon cannot read app.report_catalog
+PASS  anon cannot read org.org_connection
+PASS  anon cannot read app.report_run
+PASS  signed-in user with no profile sees 0 rows of integration.sync_checkpoint
+PASS  signed-in user with no profile sees 0 rows of core.dim_customer
+PASS  signed-in user with no profile sees 0 rows of org.source_system
+PASS  signed-in user with no profile sees 0 rows of app.system_settings
+PASS  signed-in user with no profile sees 0 rows of audit.audit_log
+PASS  signed-in user with no profile sees 0 rows of integration.sync_batch
+PASS  signed-in user with no profile sees 0 rows of integration.sync_log
+PASS  signed-in user with no profile sees 0 rows of core.dim_date
+PASS  signed-in user with no profile sees 0 rows of org.org_capability
+PASS  signed-in user with no profile sees 0 rows of org.connection_check
+PASS  signed-in user with no profile sees 0 rows of org.organization
+PASS  signed-in user with no profile sees 0 rows of app.profiles
+PASS  signed-in user with no profile sees 0 rows of integration.quarantine_record
+PASS  signed-in user with no profile sees 0 rows of core.dim_channel
+PASS  signed-in user with no profile sees 0 rows of core.dim_department
+PASS  signed-in user with no profile sees 0 rows of core.dim_category
+PASS  signed-in user with no profile sees 0 rows of core.dim_subcategory
+PASS  signed-in user with no profile sees 0 rows of core.dim_province
+PASS  signed-in user with no profile sees 0 rows of core.dim_city
+PASS  signed-in user with no profile sees 0 rows of core.fact_sales_line
+PASS  signed-in user with no profile sees 0 rows of core.fact_returns
+PASS  signed-in user with no profile sees 0 rows of core.dim_brand
+PASS  signed-in user with no profile sees 0 rows of core.dim_product
+PASS  signed-in user with no profile sees 0 rows of core.category_map
+PASS  signed-in user with no profile sees 0 rows of integration.raw_record
+PASS  signed-in user with no profile sees 0 rows of core.dim_region
+PASS  signed-in user with no profile sees 0 rows of integration.changed_date
+PASS  signed-in user with no profile sees 0 rows of core.dim_payment_type
+PASS  signed-in user with no profile sees 0 rows of core.dim_payment_method
+PASS  signed-in user with no profile sees 0 rows of core.dim_expense_group
+PASS  signed-in user with no profile sees 0 rows of core.dim_order_status
+PASS  signed-in user with no profile sees 0 rows of core.dim_expense_category
+PASS  signed-in user with no profile sees 0 rows of core.fx_rate
+PASS  signed-in user with no profile sees 0 rows of core.fact_inventory_snapshot
+PASS  signed-in user with no profile sees 0 rows of core.fact_expenses
+PASS  signed-in user with no profile sees 0 rows of core.fact_targets
+PASS  signed-in user with no profile sees 0 rows of core.fact_adjustment
+PASS  signed-in user with no profile sees 0 rows of core.source_control_total
+PASS  signed-in user with no profile sees 0 rows of integration.reconciliation
+PASS  signed-in user with no profile sees 0 rows of reporting.daily_org_channel
+PASS  signed-in user with no profile sees 0 rows of reporting.daily_expenses
+PASS  signed-in user with no profile sees 0 rows of reporting.daily_product_sales
+PASS  signed-in user with no profile sees 0 rows of reporting.daily_returns
+PASS  signed-in user with no profile sees 0 rows of integration.sync_watermark
+PASS  signed-in user with no profile sees 0 rows of app.report_catalog
+PASS  signed-in user with no profile sees 0 rows of org.org_connection
+PASS  signed-in user with no profile sees 0 rows of app.report_run
+PASS  anon cannot call audit.write_event
+PASS  authenticated cannot call audit.write_event
+PASS  authenticated cannot call app.validate_setting
+PASS  authenticated cannot insert into the audit log directly
+PASS  UPDATE is blocked even when no row matches
+PASS  DELETE is blocked even when no row matches
+PASS  TRUNCATE is blocked
+PASS  seed migration wrote an audit event
+PASS  worker has no direct write privilege on the audit log
+PASS  worker can call audit.write_event
+PASS  sync_interval_minutes 30 is valid
+PASS  sync_interval_minutes 4 is invalid
+PASS  sync_interval_minutes 1441 is invalid
+PASS  non-integer interval is invalid
+PASS  string interval is invalid
+PASS  base currency must be PHP
+PASS  unknown keys are rejected
+PASS  table rejects an unknown key
+PASS  table rejects an out-of-range value
+PASS  registry holds KPOP (approved), PSG (provisional) and ZPU (pending placeholder)
+PASS  ZPU is inactive with no invented industry or city
+PASS  ZPU has no connection, capabilities or source system
+PASS  a connection cannot be created for a pending organization
+PASS  capabilities cannot be invented for a pending organization
+PASS  a pending organization cannot be activated
+PASS  both connections exist, disabled, transport undecided
+PASS  organization code format is enforced
+PASS  a connection cannot be enabled before it is configured
+PASS  schedule_minutes below 5 is rejected
+PASS  capability snapshot must declare every supports flag
+PASS  seeded settings: the four documented ones, require_admin_mfa, and the three warehouse settings (M4)
+PASS  reconciliation tolerance is PHP 1.00 as System Documentation 22.6 states (D12)
+PASS  worker role is NOLOGIN, not BYPASSRLS, not superuser
+PASS  every function in owned schemas pins search_path
+PASS  anon can execute no function in owned schemas
+PASS  authenticated can execute exactly the approved helper and api functions
+PASS  M2 acceptance checks: 74 passed, 0 failed
+PASS  M3 acceptance checks: 84 passed, 0 failed
+PASS  M4 acceptance checks: 49 passed, 0 failed
+PASS  M5 acceptance checks: 51 passed, 0 failed
+PASS  M6 acceptance checks: 49 passed, 0 failed
+PASS  M7 acceptance checks: 64 passed, 0 failed
+ALL MILESTONE 1 TO 7 CHECKS PASSED
+
+## scripts/mutation_check_m7.sh
+CAUGHT: a run is saved without who ran it  ->  ERROR:  M7 TESTS FAILED: 56 passed, 8 failed: starting a run saves who, when and scope before the report runs (status running) | the Executi
+CAUGHT: inactive users may start runs  ->  ERROR:  M7 TESTS FAILED: 61 passed, 3 failed: an inactive user cannot start a run | the history shows every run with who ran it, the report 
+CAUGHT: anyone may finish anyone's run  ->  ERROR:  M7 TESTS FAILED: 59 passed, 5 failed: nobody can finish another user's run | the Super Admin marks their run failed | a failed run k
+CAUGHT: a finished run can be changed again  ->  ERROR:  M7 TESTS FAILED: 61 passed, 3 failed: a finished run cannot be changed | a successful run writes no audit entry (23.7 audits failure
+CAUGHT: a failed run writes no audit entry  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: a failed run writes an audit entry with the reason (23.7)
+CAUGHT: export audit records no actor-facing row count  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: an export writes who, what, filters and row count; one organization in the filter becomes the 
+CAUGHT: export over the row limit is allowed  ->  ERROR:  M7 TESTS FAILED: 61 passed, 3 failed: more than 20,000 rows is refused (23.12) | a lower export row limit in the system settings (FR
+CAUGHT: export system setting ignored  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: a lower export row limit in the system settings (FR-39) is applied
+CAUGHT: export details accept any key (rows could be logged)  ->  ERROR:  M7 TESTS FAILED: 62 passed, 2 failed: only a description of the query is accepted, never the exported rows | the export entries are 
+CAUGHT: inactive users may export  ->  ERROR:  M7 TESTS FAILED: 62 passed, 2 failed: an inactive user cannot export | the export entries are visible to the Super Admin only (migra
+CAUGHT: days of inventory averaged instead of sum over sum  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: PSG: 3 products, 9 on hand, 5 sold in 30 days -> 54.0 days; 1 out of stock, 1 low
+CAUGHT: no sales reads as 0 days instead of empty  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: a product with no sales in 30 days has no days of inventory (empty, never 0 or infinite)
+CAUGHT: stock filter keys not allow-listed  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: a hostile filter key is refused
+CAUGHT: stock coverage ignores the organization slice  ->  ERROR:  M7 TESTS FAILED: 62 passed, 2 failed: drill to products of PSG: 3 rows, the total matches the PSG row | slice organization and categ
+CAUGHT: stock coverage row limit not enforced  ->  ERROR:  M7 TESTS FAILED: 61 passed, 3 failed: category level keeps organizations apart (each has its own snapshot date) | slice organization
+CAUGHT: stock coverage runs with the owner's rights  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: stock coverage runs with the caller's rights (RLS applies)
+CAUGHT: stock coverage loses the product's category  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: slice organization and category: PSG products with no category mapping are under Unmapped
+CAUGHT: inactive users can read the run history  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: an inactive user sees no history, through the view or the table
+CAUGHT: signed-in users may edit the history  ->  ERROR:  M7 TESTS FAILED: 63 passed, 1 failed: the history cannot be written, edited or deleted directly
+mutations caught: 19 / 19
+
+## scripts/test_rollback.sh m7
+psql:supabase/migrations/20261212000029_sync_runner_support.sql:280: NOTICE:  role "postgres" has already been granted membership in role "omnispace_worker" by role "postgres"
+warehouse rows before rollback: 1
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M7 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M7 acceptance checks: 64 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+## scripts/prove_failfast.sh, mutation_check_m2.sh, mutation_check_m3.sh
+PASS  broken migration failed the run (exit 3)
+mutations caught: 11 / 11
+mutations caught: 10 / 10
+
+## contract v1.3 suite
+161 of 161 checks passed
