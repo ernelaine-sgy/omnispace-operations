@@ -5,6 +5,7 @@ import {
   Database,
   FileText,
   LayoutGrid,
+  Table2,
   Settings,
   UserCog,
 } from "lucide-react";
@@ -15,6 +16,7 @@ const ICONS = {
   organizations: Building2,
   analytics: ChartLine,
   reports: FileText,
+  olap: Table2,
   integration: Database,
   users: UserCog,
   activity: Clock,
