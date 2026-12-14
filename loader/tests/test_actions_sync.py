@@ -195,8 +195,16 @@ try:
     check("reconciliation difference (new line, old control total): warning, exit 0, no figures",
           rc == 0 and "::warning" in out and "date(s) with a reconciliation difference" in out
           and not leaks(out, "14500.00", "11600.00"), out)
+    hist = lambda: wq("select count(*) from omnispace_wh.reconciliation_history where org_code='PSG'")[0][0]
+    h_before = hist()
     rc, out = wrapper("sync", dict(env, OMNISPACE_ATTENTION_FAILS="true"))
     check("OMNISPACE_ATTENTION_FAILS=true turns that into a failure", rc == 1, out)
+    check("reconciliation history: a run with the same results adds no history rows", hist() == h_before,
+          (h_before, hist()))
+    per_date = wq("select control_date, array_agg(status order by hist_id) from omnispace_wh.reconciliation_history "
+                  "where org_code='PSG' group by 1")
+    check("reconciliation history: still records each change of a date's result",
+          any(s[0] == "ok" and s[-1] == "mismatch" for _, s in per_date), per_date)
 
     rc, out = wrapper("sync", dict(env, OMNISPACE_PSG_SYNC_PASSWORD="wrong-password-not-real-0001"))
     check("wrong sync password: exit 1, error code shown, password not shown",
