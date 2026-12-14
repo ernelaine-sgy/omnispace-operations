@@ -1,0 +1,233 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import PageHeader from "./PageHeader";
+import {
+  DataSourceBar,
+  DemoBanner,
+  MfaNotice,
+  MissingSourceNotice,
+  StatusBadge,
+} from "./DataSourceBar";
+import { useAuth } from "../lib/auth";
+import { ROLE_LABELS, ROLES } from "../lib/config";
+import { apiRpc, explainApiError, manilaToday } from "../lib/platform";
+import { createDemoStore } from "../lib/platformDemo";
+import { dateTimeLabel } from "../lib/format";
+
+export default function UsersScreen() {
+  const { userId, aal } = useAuth();
+  const today = useMemo(() => manilaToday(), []);
+  const [source, setSource] = useState("warehouse");
+  const [demoStore, setDemoStore] = useState(() => createDemoStore(today));
+  const [state, setState] = useState({ status: "loading", users: [], error: null });
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [busyId, setBusyId] = useState("");
+  const [feedback, setFeedback] = useState({ tone: "", text: "" });
+
+  const loadUsers = useCallback(async () => {
+    setState((prev) => ({ ...prev, status: "loading", error: null }));
+    if (source === "demo") {
+      setState({ status: "ready", users: demoStore.users, error: null });
+      return;
+    }
+    try {
+      const rows = await apiRpc("list_users");
+      setState({ status: "ready", users: rows || [], error: null });
+    } catch (err) {
+      setState({ status: "error", users: [], error: explainApiError(err, "User Management") });
+    }
+  }, [source, demoStore.users]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  async function toggleActive(targetUser) {
+    setBusyId(targetUser.id);
+    setFeedback({ tone: "", text: "" });
+    const next = !targetUser.is_active;
+    try {
+      if (source === "demo") {
+        setDemoStore((prev) => ({
+          ...prev,
+          users: prev.users.map((u) => (u.id === targetUser.id ? { ...u, is_active: next } : u)),
+        }));
+        setFeedback({ tone: "good", text: `${targetUser.email} ${next ? "activated" : "deactivated"} (demo).` });
+      } else {
+        await apiRpc("admin_set_user_active", { p_user: targetUser.id, p_active: next });
+        setFeedback({ tone: "good", text: `${targetUser.email} ${next ? "activated" : "deactivated"}.` });
+        await loadUsers();
+      }
+    } catch (err) {
+      setFeedback({ tone: "bad", text: explainApiError(err, "User activation")?.text || "Update failed." });
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function changeRole(targetUser, nextRole) {
+    if (nextRole === targetUser.role) return;
+    setBusyId(targetUser.id);
+    setFeedback({ tone: "", text: "" });
+    try {
+      if (source === "demo") {
+        setDemoStore((prev) => ({
+          ...prev,
+          users: prev.users.map((u) => (u.id === targetUser.id ? { ...u, role: nextRole } : u)),
+        }));
+        setFeedback({ tone: "good", text: `${targetUser.email} role changed to ${ROLE_LABELS[nextRole]} (demo).` });
+      } else {
+        await apiRpc("admin_set_user_role", { p_user: targetUser.id, p_role: nextRole });
+        setFeedback({ tone: "good", text: `${targetUser.email} role changed to ${ROLE_LABELS[nextRole]}.` });
+        await loadUsers();
+      }
+    } catch (err) {
+      setFeedback({ tone: "bad", text: explainApiError(err, "Role change")?.text || "Role update failed." });
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return state.users.filter((u) => {
+      if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
+      if (statusFilter === "active" && !u.is_active) return false;
+      if (statusFilter === "inactive" && u.is_active) return false;
+      if (!q) return true;
+      return (
+        String(u.email || "").toLowerCase().includes(q) ||
+        String(u.full_name || "").toLowerCase().includes(q)
+      );
+    });
+  }, [state.users, search, roleFilter, statusFilter]);
+
+  return (
+    <>
+      <PageHeader
+        title="User Management"
+        subtitle="Account activation and role assignments (Super Admin only; changes are audited)"
+      />
+
+      <DataSourceBar
+        source={source}
+        setSource={setSource}
+        note="New signups start inactive until approved · Self-modification blocked"
+      />
+      {source === "demo" ? <DemoBanner actionNote="user changes stay in your browser" /> : null}
+      <MfaNotice aal={aal} source={source} />
+
+      {feedback.text ? (
+        <div className={`card feedback ${feedback.tone}`} role="status">
+          {feedback.text}
+        </div>
+      ) : null}
+
+      <div className="olap-toolbar">
+        <input
+          type="search"
+          placeholder="Search email or name…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search users"
+        />
+        <label className="olap-inline small">
+          Role
+          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <option value="ALL">All roles</option>
+            <option value={ROLES.EXECUTIVE}>Executive</option>
+            <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+          </select>
+        </label>
+        <label className="olap-inline small">
+          Status
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="ALL">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </label>
+      </div>
+
+      {state.status === "loading" ? <p className="muted">Loading users…</p> : null}
+
+      {state.status === "error" ? (
+        state.error?.kind === "missing" ? (
+          <MissingSourceNotice message={state.error.text} onUseDemo={() => setSource("demo")} />
+        ) : (
+          <section className="card">
+            <p className="error">{state.error?.text || "Could not load users."}</p>
+          </section>
+        )
+      ) : null}
+
+      {state.status === "ready" ? (
+        <section className="card">
+          <div className="section-head">
+            <h2>Accounts ({filtered.length})</h2>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Status</th>
+                  <th>Role</th>
+                  <th>Created</th>
+                  <th>Last Sign In</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((u) => {
+                  const isSelf = source === "warehouse" && userId && u.id === userId;
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div><strong>{u.full_name || u.email}</strong></div>
+                        <div className="muted small">{u.email}</div>
+                      </td>
+                      <td>
+                        <StatusBadge value={u.is_active ? "active" : "inactive"} label={u.is_active ? "Active" : "Inactive"} />
+                      </td>
+                      <td>
+                        <select
+                          aria-label={`Role for ${u.email}`}
+                          value={u.role || ROLES.EXECUTIVE}
+                          disabled={isSelf || busyId === u.id}
+                          onChange={(e) => changeRole(u, e.target.value)}
+                        >
+                          <option value={ROLES.EXECUTIVE}>Executive</option>
+                          <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+                        </select>
+                      </td>
+                      <td>{dateTimeLabel(u.created_at)}</td>
+                      <td>{dateTimeLabel(u.last_sign_in_at)}</td>
+                      <td>
+                        {isSelf ? (
+                          <span className="muted small">Current session (cannot self-modify)</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={u.is_active ? "ghost olap-small-btn" : "olap-small-btn"}
+                            disabled={busyId === u.id}
+                            onClick={() => toggleActive(u)}
+                          >
+                            {u.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
