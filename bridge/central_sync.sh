@@ -10,6 +10,9 @@
 #                             call runs after SET LOCAL ROLE omnispace_worker (granted by migration 29).
 #   OMNISPACE_BRIDGE_ORGS     organizations to copy, default "KPOP PSG" (each must be registered centrally)
 #   OMNISPACE_BRIDGE_PAGE_SIZE  records per page, 1 to 1000, default 500
+#   OMNISPACE_BRIDGE_RELOAD   optional "ORG:entity" pairs (for example "PSG:order_lines PSG:returns") to read again from
+#                             the start of the warehouse, after records were quarantined by a central fault that is now
+#                             fixed. Loading is idempotent (each record replaces itself by its source id).
 #
 # Needs only psql. Prints one status line per organization and entity: no counts, no data, no host names, because
 # the repository's job logs are public. Exit code 0 ok, 1 failed.
@@ -27,6 +30,10 @@ declare -A TABLE=([products]=product [order_lines]=order_line [returns]=return_l
                   [inventory_snapshots]=inventory_snapshot [expenses]=expense [targets]=target
                   [control_totals]=control_total)
 
+RELOAD=" ${OMNISPACE_BRIDGE_RELOAD:-} "
+for pair in $RELOAD; do
+  [[ "$pair" =~ ^[A-Z]{2,10}:[a-z_]+$ && " $ENTITIES " == *" ${pair#*:} "* ]] || { echo "OMNISPACE_BRIDGE_RELOAD: '$pair' is not ORG:entity"; exit 1; }
+done
 [[ "$PAGE_SIZE" =~ ^[0-9]+$ ]] && (( PAGE_SIZE >= 1 && PAGE_SIZE <= 1000 )) || { echo "OMNISPACE_BRIDGE_PAGE_SIZE must be 1 to 1000"; exit 1; }
 
 ERR="$(mktemp)"; trap 'rm -f "$ERR"' EXIT
@@ -35,8 +42,18 @@ PSQL=(psql -X -q -At -v ON_ERROR_STOP=1)
 # Print only a fixed sentence or a short error code, never the database's own message (it can name hosts).
 explain() {
   local where="$1"
-  if grep -qiE "could not connect|connection to server|could not translate host|password authentication|Tenant or user" "$ERR"; then
-    echo "  $where: could not connect. Check the ${2} secret (use Supabase's Session pooler string)."
+  local why=""
+  if grep -qi "password authentication failed" "$ERR"; then why="the database refused the password in the string"
+  elif grep -qiE "Tenant or user not found|role \".*\" does not exist" "$ERR"; then why="the pooler does not know the user name; it must be postgres.<project ref>"
+  elif grep -qi "could not translate host" "$ERR"; then why="the host name in the string was not found"
+  elif grep -qiE "Network is unreachable|Cannot assign requested address" "$ERR"; then why="the host is reachable only over IPv6, which GitHub runners lack (the Direct connection string); use the Session pooler string"
+  elif grep -qiE "timed out|timeout expired" "$ERR"; then why="the connection timed out"
+  elif grep -qi "Connection refused" "$ERR"; then why="the server refused the connection (check the port: 5432 for the Session pooler)"
+  elif grep -qiE "invalid (URI|connection option|integer value|port)|missing \"=\"|unterminated quoted" "$ERR"; then why="the string is not a valid connection string (no quotes, no [YOUR-PASSWORD] placeholder)"
+  elif grep -qiE "could not connect|connection to server" "$ERR"; then why="the server could not be reached"
+  fi
+  if [[ -n "$why" ]]; then
+    echo "  $where: could not connect: $why. Check the ${2} secret (use Supabase's Session pooler string)."
   else
     local code; code="$(grep -oE 'ERROR: +[A-Z][A-Z0-9_]{2,47}' "$ERR" | head -1 | awk '{print $2}')"
     echo "  $where: failed${code:+ ($code)}"
@@ -79,6 +96,7 @@ select coalesce(max(details ->> 'wh_loaded_until'), '') from integration.sync_lo
 SQL
 )" || { explain "$entity" OMNISPACE_CENTRAL_DSN; org_ok=0; break; }
     run_type=incremental; [ -z "$marker" ] && { run_type=backfill; marker='-infinity'; }
+    [[ "$RELOAD" == *" $org:$entity "* ]] && { run_type=backfill; marker='-infinity'; echo "  $entity: reading again from the start"; }
 
     # Stream what the warehouse stored since then into the central loader. The organization comes from the command
     # line and the central registry, never from a record.
