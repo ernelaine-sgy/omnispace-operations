@@ -34,7 +34,9 @@ insert into k values ('admin','bbbbbbbb-0000-0000-0000-000000000001'), ('exec','
                      ('pending','bbbbbbbb-0000-0000-0000-000000000003');
 insert into k select 'psg',  org_key::text from org.organization where org_code = 'PSG';
 insert into k select 'kpop', org_key::text from org.organization where org_code = 'KPOP';
-insert into k select 'zpu',  org_key::text from org.organization where org_code = 'ZPU_PENDING';
+-- a throwaway pending organization for the pending guard (ZPU itself was approved by migration 33)
+insert into org.organization (org_code, org_name, is_active, registry_status) values ('TESTPEND', 'Test pending', false, 'pending');
+insert into k select 'zpu',  org_key::text from org.organization where org_code = 'TESTPEND';
 insert into k select 'psg_src',  source_system_key::text from org.source_system where system_code = 'PSG_PROGEAR';
 insert into k select 'kpop_src', source_system_key::text from org.source_system where system_code = 'KPOP_HAVEN';
 create function pg_temp.k(n text) returns text language sql as $$ select val from k where name = n $$;
@@ -53,20 +55,21 @@ returns text language sql as $$
 
 -- ============ 1. Source-system registry ============
 select pg_temp.chk((select array_agg(system_code || ':' || approval_status || ':' || is_active::text order by system_code)
-                    = array['KPOP_HAVEN:approved:false','PSG_PROGEAR:provisional:false'] from org.source_system),
-                   'source systems: KPOP_HAVEN (approved) and PSG_PROGEAR (provisional), both inactive');
-select pg_temp.chk((select bool_and(contract_version = '1.3' and adapter_ref like 'baseline/approved_baseline/%') from org.source_system),
-                   'each source system points at its approved baseline adapter, contract 1.3');
+                    = array['KPOP_HAVEN:approved:false','PSG_PROGEAR:provisional:false','ZPU_COMPUTERS:provisional:false'] from org.source_system),
+                   'source systems: KPOP_HAVEN (approved), PSG_PROGEAR and ZPU_COMPUTERS (provisional), all inactive');
+select pg_temp.chk((select bool_and(contract_version = '1.3' and adapter_ref like 'baseline/approved_baseline/%') from org.source_system where system_code <> 'ZPU_COMPUTERS')
+                   and (select contract_version = '1.3' and adapter_ref like 'loader/%' from org.source_system where system_code = 'ZPU_COMPUTERS'),
+                   'KPOP and PSG point at their approved baseline adapters and ZPU at the warehouse loader, all contract 1.3');
 select pg_temp.chk(pg_temp.owner(format($$insert into org.source_system (org_key, system_code, system_name, approval_status) values (%s, 'ZPU_SRC', 'x', 'pending') returning 1$$, pg_temp.k('zpu'))) like '%ORG_PENDING%',
-                   'a source system cannot be registered for the pending ZPU record');
+                   'a source system cannot be registered for a pending organization');
 select pg_temp.chk(pg_temp.owner($$update org.source_system set is_active = true, contract_version = null where system_code = 'PSG_PROGEAR' returning 1$$) like '%source_system_active_needs_contract%',
                    'a source system cannot be active without a contract version');
 
-select pg_temp.chk(pg_temp.w('select count(*) from org.organization') = '3' and pg_temp.w('select count(*) from org.source_system') = '2',
+select pg_temp.chk(pg_temp.w('select count(*) from org.organization') = '4' and pg_temp.w('select count(*) from org.source_system') = '3',
                    'the worker can see the organizations and source systems it was granted (RLS policy for the worker)');
 select pg_temp.chk(pg_temp.w(format($$insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports)
                    values (%s,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true,"expenses":true,"targets":true,"inventory_history":true,"channel":true}') returning 1$$, pg_temp.k('zpu'))) like '%ORG_PENDING%',
-                   'the worker cannot record capabilities for the pending ZPU record');
+                   'the worker cannot record capabilities for a pending organization');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from app.profiles where false') = '0'
                and pg_temp.w('select count(*) from app.profiles') like 'ERR:42501:%', 'the worker cannot read user profiles');
 
@@ -201,7 +204,7 @@ select pg_temp.chk(pg_temp.owner(format($$update integration.quarantine_record s
 select pg_temp.chk(pg_temp.owner('delete from integration.quarantine_record where false') like '%append-only%', 'quarantined records cannot be deleted');
 
 -- ============ 6. Who sees what ============
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_source_systems') = '2', 'Executive sees the source-system registry');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_source_systems') = '3', 'Executive sees the source-system registry (three source systems)');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_sync_batches')::int >= 4, 'Executive sees batch status');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_sync_checkpoints') = '1', 'Executive sees checkpoint freshness');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_sync_log') = '0', 'Executive sees no operational log lines');

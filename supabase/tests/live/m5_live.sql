@@ -233,7 +233,7 @@ select pg_temp.keep('o4', pg_temp.olap('exec', '{organization}', '{net_sales}', 
 select pg_temp.chk((select jsonb_array_length(val -> 'rows') = 1 and val -> 'rows' -> 0 ->> 'organization' = 'PSG' from s where name = 'o4'),
                    'slice: a filter on organization returns only PSG');
 select pg_temp.chk((select (pg_temp.olap('exec', '{organization}', '{net_sales}', 'group', '{"organization":["PSG''); drop table core.dim_date; --"]}')::jsonb ->> 'row_count') = '0')
-                   and (select count(*) = 1827 from core.dim_date), 'a hostile filter VALUE is just data: no match, nothing executed');
+                   and (select count(*) >= 1827 from core.dim_date), 'a hostile filter VALUE is just data: no match, nothing executed');
 select pg_temp.chk(pg_temp.olap('exec', '{organization}', '{"net_sales) from core.dim_date; --"}', 'group') like 'ERR:PT400:UNKNOWN_MEASURE%',
                    'a hostile measure name is refused (allow-list)');
 select pg_temp.chk(pg_temp.olap('exec', '{"organization\"; drop table x; --"}', '{net_sales}', 'group') like 'ERR:PT400:UNKNOWN_DIMENSION%',

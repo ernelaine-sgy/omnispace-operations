@@ -74,7 +74,7 @@ select pg_temp.chk((select count(*) = 1 from audit.audit_log where action = 'use
 -- 6. Active Executive: reads yes, writes no
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select api.whoami()->>''role''') = 'executive', 'whoami reports the Executive role');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_organizations') = '3', 'Executive sees all three registry organizations');
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_org_connections') = '2', 'Executive sees integration status');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_org_connections') = '3', 'Executive sees integration status (three connections)');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from api.v_audit_log') = '0', 'Executive cannot view the audit log (Super Admin only)');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*) from audit.audit_log') = '0', 'Executive sees no audit rows even querying the table directly');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', 'select count(*) from api.v_audit_log')::int >= 1, 'Super Admin can view the audit log (no MFA needed to read)');
