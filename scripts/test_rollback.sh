@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6
+# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6|m31
 #   m4: A = clean install of migrations 1-20;  B = 1-25 with warehouse rows, then rollback_m4_warehouse.sql
 #   m5: A = clean install of migrations 1-25;  B = 1-28 with warehouse rows and refreshed summaries, then rollback_m5_reporting.sql
 #   m6: A = clean install of migrations 1-28;  B = 1-29 with warehouse rows, then rollback_m6_sync_runner.sql
+#   m31: A = clean install of migrations 1-30; B = 1-31 with warehouse rows, then rollback_m31_contract_target_month.sql
 #   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
 # Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
 set -uo pipefail
@@ -17,7 +18,8 @@ case "${1:-}" in
   m4) BEFORE=20261212000020; AFTER=20261212000025; RB=supabase/rollback/rollback_m4_warehouse.sql; T=supabase/tests/m4_warehouse.sql; TAG=M4; ACT=migration.rollback_m4_warehouse ;;
   m5) BEFORE=20261212000025; AFTER=20261212000028; RB=supabase/rollback/rollback_m5_reporting.sql; T=supabase/tests/m5_reporting.sql; TAG=M5; ACT=migration.rollback_m5_reporting ;;
   m6) BEFORE=20261212000028; AFTER=20261212000029; RB=supabase/rollback/rollback_m6_sync_runner.sql; T=supabase/tests/m6_runner.sql; TAG=M6; ACT=migration.rollback_m6_sync_runner ;;
-  *) echo "usage: $0 m4|m5|m6"; exit 2 ;;
+  m31) BEFORE=20261212000030; AFTER=20261212000031; RB=supabase/rollback/rollback_m31_contract_target_month.sql; T=supabase/tests/m31_target_month.sql; TAG=M31; ACT=migration.rollback_m31_contract_target_month ;;
+  *) echo "usage: $0 m4|m5|m6|m31"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0

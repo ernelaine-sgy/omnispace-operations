@@ -1,0 +1,48 @@
+# Copies what the warehouse loader stored (omnispace_wh) into the central warehouse that the website reads, with
+# bridge/central_sync.sh. Runs after every successful warehouse-sync run, and by hand (Actions > central-sync >
+# Run workflow).
+#
+# Nothing runs after a load until the repository variable OMNISPACE_CENTRAL_SYNC_ENABLED is set to true.
+# Settings > Secrets and variables > Actions
+#   Secrets:   OMNISPACE_CENTRAL_DSN   the central project's Session pooler connection string (its postgres user);
+#                                      every warehouse call runs as omnispace_worker after SET LOCAL ROLE
+#              OMNISPACE_WAREHOUSE_DSN already set for warehouse-sync; only read here
+#   Variables: OMNISPACE_CENTRAL_SYNC_ENABLED (true to copy after every load), OMNISPACE_BRIDGE_ORGS (default "KPOP PSG")
+# Needs central migrations 26 to 29 and 31 (reporting layer, sync runner support, contract target month).
+name: central-sync
+
+on:
+  workflow_run:
+    workflows: [warehouse-sync]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warehouse-sync     # same group as the loader: the bridge never reads while a load is writing
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.OMNISPACE_CENTRAL_SYNC_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy into the central warehouse
+        env:
+          OMNISPACE_WAREHOUSE_DSN: ${{ secrets.OMNISPACE_WAREHOUSE_DSN }}
+          OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
+          OMNISPACE_BRIDGE_ORGS: ${{ vars.OMNISPACE_BRIDGE_ORGS || 'KPOP PSG' }}
+        run: |
+          missing=""
+          [ -n "$OMNISPACE_WAREHOUSE_DSN" ] || missing="$missing OMNISPACE_WAREHOUSE_DSN"
+          [ -n "$OMNISPACE_CENTRAL_DSN" ] || missing="$missing OMNISPACE_CENTRAL_DSN"
+          if [ -n "$missing" ]; then echo "::error::Add these repository secrets first:$missing"; exit 1; fi
+          bash bridge/central_sync.sh
