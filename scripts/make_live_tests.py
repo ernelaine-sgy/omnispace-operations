@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates supabase/tests/live/m{1,2,3,4,5,6,32}_live.sql from the local test files. A live variant has no transaction wrapper
+"""Generates supabase/tests/live/m{1,2,3,4,5,6,32,33}_live.sql from the local test files. A live variant has no transaction wrapper
 and ends with a deliberate exception, so a SQL tool that runs it as one transaction rolls everything back and returns
 'LIVE_Mx_RESULT passed=.. failed=.. failures=..' in the error text."""
 import os, re
@@ -32,5 +32,6 @@ for name, text in [("m1_live.sql", m1()), ("m2_live.sql", from_collecting("m2_au
                    ("m4_live.sql", from_collecting("m4_warehouse.sql", "LIVE_M4_RESULT")),
                    ("m5_live.sql", from_collecting("m5_reporting.sql", "LIVE_M5_RESULT")),
                    ("m6_live.sql", from_collecting("m6_runner.sql", "LIVE_M6_RESULT")),
-                   ("m32_live.sql", from_collecting("m32_key_counters.sql", "LIVE_M32_RESULT"))]:
+                   ("m32_live.sql", from_collecting("m32_key_counters.sql", "LIVE_M32_RESULT")),
+                   ("m33_live.sql", from_collecting("m33_approve_zpu.sql", "LIVE_M33_RESULT"))]:
     open(os.path.join(T, "live", name), "w").write(text); print("wrote", name)
