@@ -16,4 +16,5 @@ $P -d $DB -f supabase/tests/m4_warehouse.sql
 $P -d $DB -f supabase/tests/m5_reporting.sql
 $P -d $DB -f supabase/tests/m6_runner.sql
 $P -d $DB -f supabase/tests/m31_target_month.sql
-echo "ALL MILESTONE 1 TO 6 AND MIGRATION 31 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m32_key_counters.sql
+echo "ALL MILESTONE 1 TO 6 AND MIGRATION 31 AND 32 CHECKS PASSED"

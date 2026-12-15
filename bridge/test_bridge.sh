@@ -169,6 +169,22 @@ check "the checkpoint does not move backwards" \
 check "a record that fails validation is quarantined and its batch reads partial" \
   "$(echo "$out" | grep -c '^  expenses partial$') $(q $C "select count(*) from integration.quarantine_record where entity = 'expenses'")" "1 1"
 
+# ---------------------------------------------------------------- reload after a central fault: quarantined lines load
+$P -d $C >/dev/null <<'SQL'
+delete from core.fact_sales_line where org_key = (select org_key from org.organization where org_code = 'PSG') and source_order_line_id::int % 3 = 0;
+SQL
+missing_before=$(( $(q $WH "select count(*) from omnispace_wh.order_line where org_code = 'PSG' and not is_deleted") - \
+                   $(q $C "select count(*) from core.fact_sales_line where org_key = (select org_key from org.organization where org_code = 'PSG')") ))
+out=$(OMNISPACE_BRIDGE_RELOAD="PSG:order_lines" bash bridge/central_sync.sh); code=$?
+check "a reload run exits 0" "$code" 0
+check "a reload reads only the named organization and entity again" \
+  "$(echo "$out" | grep -c 'reading again from the start') $([ "$missing_before" -gt 0 ] && echo some-missing)" "1 some-missing"
+check "after the reload every PSG sale line is in the central warehouse again" "$(q $C 'select count(*) from core.fact_sales_line')" "$(lines)"
+out=$(OMNISPACE_BRIDGE_RELOAD="PSG:orders;drop" bash bridge/central_sync.sh); code=$?
+check "a malformed reload request is refused before any query" "$code $(echo "$out" | grep -c 'is not ORG:entity')" "1 1"
+out=$(OMNISPACE_BRIDGE_RELOAD="PSG:customers" bash bridge/central_sync.sh); code=$?
+check "a reload of an unknown entity is refused" "$code $(echo "$out" | grep -c 'is not ORG:entity')" "1 1"
+
 # ---------------------------------------------------------------- failures say what is wrong without leaking
 out=$(OMNISPACE_CENTRAL_DSN="host=/nonexistent dbname=x" bash bridge/central_sync.sh); code=$?
 check "an unreachable central database fails the run" "$code" 1
