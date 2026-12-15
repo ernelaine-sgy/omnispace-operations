@@ -83,8 +83,9 @@ create function pg_temp.keep(n text, v jsonb) returns jsonb language sql as $$
   insert into s values (n, v) on conflict (name) do update set val = excluded.val returning val $$;
 
 -- ============ 1. Structure ============
-select pg_temp.chk((select count(*) = 1827 and min(full_date) = '2024-01-01' and max(full_date) = '2028-12-31' from core.dim_date),
-                   'dim_date covers 2024-01-01 to 2028-12-31 (1827 days)');
+select pg_temp.chk((select count(*) = max(full_date) - min(full_date) + 1 and min(full_date) in ('2024-01-01', '2023-01-01')
+                           and max(full_date) = '2028-12-31' from core.dim_date),
+                   'dim_date covers every day from 2024-01-01 (2023-01-01 from migration 33) to 2028-12-31');
 select pg_temp.chk((select is_weekend and day_of_week = 6 and year_quarter = '2026-Q4' and iso_week = 50 from core.dim_date where date_key = 20261212),
                    'dim_date attributes are right (2026-12-12 is a Saturday, ISO week 50, 2026-Q4)');
 select pg_temp.chk((select array_agg(status_name order by status_key) = array['Pending','Processing','Completed','Cancelled'] from core.dim_order_status),
@@ -148,7 +149,7 @@ select pg_temp.keep('r_ol', pg_temp.load(pg_temp.bol(), pg_temp.page('order_line
   pg_temp.ol('L5', 'O3', 2, '{"discount_amount":"1000.01"}'),
   pg_temp.ol('L6', 'O3', 3, '{"unit_price":"5.5"}'),
   pg_temp.ol('L7', 'O3', 4, '{"organization_code":"KPOP"}'),
-  pg_temp.ol('L8', 'O4', 1, '{"order_ts":"2023-06-01T00:00:00.000Z","source_updated_at":"2023-06-01T00:00:00.000Z"}'),
+  pg_temp.ol('L8', 'O4', 1, '{"order_ts":"2022-06-01T00:00:00.000Z","source_updated_at":"2022-06-01T00:00:00.000Z"}'),
   pg_temp.ol('L9', 'O4', 2, '{"order_ts":"2027-12-01T00:00:00.000Z"}'),
   pg_temp.ol('L10','O5', 1, '{"currency_code":"USD"}'),
   pg_temp.ol('L11','O1', 1),

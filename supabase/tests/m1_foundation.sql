@@ -75,15 +75,18 @@ select pg_temp.rejects($$insert into app.system_settings(setting_key,setting_val
 select pg_temp.rejects($$insert into app.system_settings(setting_key,setting_value) values ('export_row_limit','0')$$, 'system_settings_valid', 'table rejects an out-of-range value');
 
 \echo == 5. Organization registry
-select pg_temp.ok((select array_agg(org_code || ':' || registry_status order by org_code) = array['KPOP:approved','PSG:provisional','ZPU_PENDING:pending'] from org.organization), 'registry holds KPOP (approved), PSG (provisional) and ZPU (pending placeholder)');
-select pg_temp.ok((select not is_active and industry is null and hq_city is null from org.organization where org_code = 'ZPU_PENDING'), 'ZPU is inactive with no invented industry or city');
+select pg_temp.ok((select array_agg(org_code || ':' || registry_status order by org_code) = array['KPOP:approved','PSG:provisional','ZPU:provisional'] from org.organization), 'registry holds KPOP (approved), PSG and ZPU (provisional; ZPU approved by migration 33)');
+select pg_temp.ok((select is_active and industry is null and hq_city is null from org.organization where org_code = 'ZPU'), 'ZPU is active with no invented industry or city');
 select pg_temp.ok((select count(*) = 0 from org.org_connection c join org.organization o using (org_key) where o.registry_status = 'pending')
               and (select count(*) = 0 from org.org_capability c join org.organization o using (org_key) where o.registry_status = 'pending')
-              and (select count(*) = 0 from org.source_system c join org.organization o using (org_key) where o.registry_status = 'pending'), 'ZPU has no connection, capabilities or source system');
-select pg_temp.rejects($$insert into org.org_connection (org_key) select org_key from org.organization where org_code = 'ZPU_PENDING'$$, 'ORG_PENDING', 'a connection cannot be created for a pending organization');
-select pg_temp.rejects($$insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports) select org_key,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true,"expenses":true,"targets":true,"inventory_history":true,"channel":true}' from org.organization where org_code = 'ZPU_PENDING'$$, 'ORG_PENDING', 'capabilities cannot be invented for a pending organization');
-select pg_temp.rejects($$update org.organization set is_active = true where org_code = 'ZPU_PENDING'$$, 'organization_pending_is_inactive', 'a pending organization cannot be activated');
-select pg_temp.ok((select count(*) = 2 and bool_and(not is_enabled) and bool_and(transport = 'undecided') from org.org_connection), 'both connections exist, disabled, transport undecided');
+              and (select count(*) = 0 from org.source_system c join org.organization o using (org_key) where o.registry_status = 'pending'), 'no pending organization has a connection, capabilities or source system');
+-- The pending guard, on a throwaway pending organization. Each statement ends in an error, so nothing persists.
+select pg_temp.rejects($$insert into org.organization (org_code, org_name, is_active, registry_status) values ('TESTPEND', 'Test pending', false, 'pending');
+  insert into org.org_connection (org_key) select org_key from org.organization where org_code = 'TESTPEND'; select 1/0$$, 'ORG_PENDING', 'a connection cannot be created for a pending organization');
+select pg_temp.rejects($$insert into org.organization (org_code, org_name, is_active, registry_status) values ('TESTPEND', 'Test pending', false, 'pending');
+  insert into org.org_capability(org_key,contract_version,timezone,currency_code,order_time_precision,tax_basis,supports) select org_key,'1.3','Asia/Manila','PHP','date','exclusive','{"returns":true,"expenses":true,"targets":true,"inventory_history":true,"channel":true}' from org.organization where org_code = 'TESTPEND'; select 1/0$$, 'ORG_PENDING', 'capabilities cannot be invented for a pending organization');
+select pg_temp.rejects($$insert into org.organization (org_code, org_name, is_active, registry_status) values ('TESTPEND', 'Test pending', true, 'pending'); select 1/0$$, 'organization_pending_is_inactive', 'a pending organization cannot be activated');
+select pg_temp.ok((select count(*) = 3 and bool_and(not is_enabled) and bool_and(transport = 'undecided') from org.org_connection), 'all three connections (KPOP, PSG, ZPU) exist, disabled, transport undecided');
 select pg_temp.rejects($$insert into org.organization(org_code, org_name) values ('bad code','x')$$, 'organization_org_code_check', 'organization code format is enforced');
 select pg_temp.rejects($$update org.org_connection set is_enabled = true where org_key = 1$$, 'org_connection_enable_requires_config', 'a connection cannot be enabled before it is configured');
 select pg_temp.rejects($$update org.org_connection set schedule_minutes = 4 where org_key = 1$$, 'schedule_minutes_check', 'schedule_minutes below 5 is rejected');

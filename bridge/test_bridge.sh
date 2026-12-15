@@ -98,7 +98,7 @@ check "first run exits 0" "$code" 0
 check "the log shows only organizations, entities and statuses (no counts, data or hosts)" \
   "$(echo "$out" | grep -cvE '^(KPOP|PSG)$|^  [a-z_]+ (succeeded|partial|nothing_new)$|^  (KPOP|PSG): ok$')" 0
 check "every sale line of KPOP and PSG is in core.fact_sales_line" "$(q $C 'select count(*) from core.fact_sales_line')" "$(lines)"
-check "ZPU (not registered centrally) is not copied" \
+check "ZPU is not copied unless it is listed in OMNISPACE_BRIDGE_ORGS" \
   "$(q $C "select count(*) from core.fact_sales_line f join org.organization o using (org_key) where o.org_code like 'ZPU%'")" 0
 check "KPOP's 1,100 lines went in three pages under one batch" \
   "$(q $C "select count(*) from integration.sync_batch b join org.organization o using (org_key) where o.org_code = 'KPOP' and entity = 'order_lines'")" 1
@@ -113,7 +113,7 @@ check "products, expenses and inventory load" \
   "$(q $C "select (select count(*) from core.dim_product) || ' ' || (select count(*) from core.fact_expenses) || ' ' || (select count(*) from core.fact_inventory_snapshot)")" "6 2 18"
 check "a return of a sale the warehouse does not have is quarantined; the other loads" \
   "$(q $C "select (select count(*) from core.fact_returns) || ' ' || (select count(*) from integration.quarantine_record where entity = 'returns')")" "1 1"
-check "both connections show a successful sync" "$(q $C "select string_agg(status, ',' order by org_key) from org.org_connection")" "ok,ok"
+check "KPOP and PSG connections show a successful sync" "$(q $C "select string_agg(c.status, ',' order by c.org_key) from org.org_connection c join org.organization o using (org_key) where o.org_code in ('KPOP','PSG')")" "ok,ok"
 check "every batch is closed and logged as a bridge run" \
   "$(q $C "select count(*) filter (where status in ('succeeded','partial')) = count(*) and count(*) = (select count(*) from integration.sync_log where details ->> 'source' = 'warehouse_bridge') from integration.sync_batch")" t
 check "the website's daily KPI view has rows" "$(q $C "select count(*) > 0 from api.v_daily_kpis")" t
@@ -185,12 +185,33 @@ check "a malformed reload request is refused before any query" "$code $(echo "$o
 out=$(OMNISPACE_BRIDGE_RELOAD="PSG:customers" bash bridge/central_sync.sh); code=$?
 check "a reload of an unknown entity is refused" "$code $(echo "$out" | grep -c 'is not ORG:entity')" "1 1"
 
+# ---------------------------------------------------------------- ZPU (approved by migration 33): labels kept, 2023 dates load
+$P -d $WH >/dev/null <<'SQL'
+update omnispace_wh.order_line set loaded_at = now(),
+  record = record || jsonb_build_object('data_label', case when source_order_line_id::int <= 1015 then 'sample' else 'real' end)
+ where org_code = 'ZPU';
+update omnispace_wh.order_line set order_ts = '2023-12-15T02:50:11.378Z',
+  record = record || '{"order_ts":"2023-12-15T02:50:11.378Z"}'
+ where org_code = 'ZPU' and source_order_line_id = '1001';
+SQL
+out=$(OMNISPACE_BRIDGE_ORGS="ZPU" bash bridge/central_sync.sh); code=$?
+check "a ZPU run exits 0" "$code" 0
+zpu() { q $C "select $1 from core.fact_sales_line f join org.organization o using (org_key) where o.org_code = 'ZPU'"; }
+check "every ZPU sale line is copied" "$(zpu 'count(*)')" "$(q $WH "select count(*) from omnispace_wh.order_line where org_code = 'ZPU'")"
+check "each line keeps its warehouse label (15 sample, 5 real)" \
+  "$(zpu "count(*) filter (where data_label = 'sample') || ' ' || count(*) filter (where data_label = 'real')")" "15 5"
+check "a sample order from 2023-12-15 loads on that day" "$(zpu "count(*) filter (where date_key = 20231215)")" 1
+check "KPOP and PSG lines, which carry no label, keep none" \
+  "$(q $C "select count(*) from core.fact_sales_line f join org.organization o using (org_key) where o.org_code <> 'ZPU' and data_label is not null")" 0
+check "ZPU's connection shows a successful sync" \
+  "$(q $C "select c.status from org.org_connection c join org.organization o using (org_key) where o.org_code = 'ZPU'")" ok
+
 # ---------------------------------------------------------------- failures say what is wrong without leaking
 out=$(OMNISPACE_CENTRAL_DSN="host=/nonexistent dbname=x" bash bridge/central_sync.sh); code=$?
 check "an unreachable central database fails the run" "$code" 1
 check "the failure names the secret to check, not the address" "$(echo "$out" | grep -c 'Check the OMNISPACE_CENTRAL_DSN secret')" 2
-out=$(OMNISPACE_BRIDGE_ORGS="ZPU" bash bridge/central_sync.sh); code=$?
-check "an organization the central registry does not approve is skipped and fails the run" \
+out=$(OMNISPACE_BRIDGE_ORGS="NEWCO" bash bridge/central_sync.sh); code=$?
+check "an organization the central registry does not have is skipped and fails the run" \
   "$code $(echo "$out" | grep -c 'not registered')" "1 1"
 out=$(OMNISPACE_BRIDGE_ORGS="kpop;drop" bash bridge/central_sync.sh); code=$?
 check "an invalid organization code is refused before any query" "$code $(echo "$out" | grep -c 'not an organization code')" "1 1"
