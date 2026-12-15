@@ -1,0 +1,14 @@
+Migration 34 (OLAP Explorer: report catalog and run history, CSV export audit entry, stock coverage), local run 2026-12-16
+Branch feature/olap-explorer-34, on top of main 0be20c0. PostgreSQL 16, disposable databases only. Not applied live.
+
+The owner chose this branch's export log over migration 30's on 2026-12-16. Migration 34 first removes migration 30's
+api.log_export(text,text,integer,text,jsonb), api.log_report_run, api.v_report_runs and integration.report_run
+(no callers), then adds this branch's versions. The rest of migration 30 is unchanged.
+
+scripts/run_local_tests.sh            M2 74, M3 84, M4 49, M5 51, M6 49, M31 8, M32 8, M33 14, M34 68: all passed
+scripts/test_rollback.sh m34          every fingerprint equals the pre-34 install (migration 30's export log restored); passed
+scripts/test_rollback.sh m31|m32|m33  passed
+scripts/mutation_check_m34.sh         19 of 19 deliberate breaks caught
+node scripts/test_olap_explorer.mjs --pg   144 passed, 0 failed
+bridge/test_bridge.sh                 39 passed, 0 failed
+scripts/prove_failfast.sh             passed

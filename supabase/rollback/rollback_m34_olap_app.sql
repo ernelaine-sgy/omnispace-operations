@@ -7,7 +7,7 @@ begin;
 
 do $$ begin
   if to_regprocedure('api.log_export(text,int,jsonb,text)') is null then
-    raise exception 'Migration 34 is not installed here; nothing to roll back.';
+    raise exception 'M34 is not installed here; nothing to roll back.';
   end if;
 end $$;
 
