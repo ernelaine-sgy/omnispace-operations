@@ -35,8 +35,18 @@ PSQL=(psql -X -q -At -v ON_ERROR_STOP=1)
 # Print only a fixed sentence or a short error code, never the database's own message (it can name hosts).
 explain() {
   local where="$1"
-  if grep -qiE "could not connect|connection to server|could not translate host|password authentication|Tenant or user" "$ERR"; then
-    echo "  $where: could not connect. Check the ${2} secret (use Supabase's Session pooler string)."
+  local why=""
+  if grep -qi "password authentication failed" "$ERR"; then why="the database refused the password in the string"
+  elif grep -qiE "Tenant or user not found|role \".*\" does not exist" "$ERR"; then why="the pooler does not know the user name; it must be postgres.<project ref>"
+  elif grep -qi "could not translate host" "$ERR"; then why="the host name in the string was not found"
+  elif grep -qiE "Network is unreachable|Cannot assign requested address" "$ERR"; then why="the host is reachable only over IPv6, which GitHub runners lack (the Direct connection string); use the Session pooler string"
+  elif grep -qiE "timed out|timeout expired" "$ERR"; then why="the connection timed out"
+  elif grep -qi "Connection refused" "$ERR"; then why="the server refused the connection (check the port: 5432 for the Session pooler)"
+  elif grep -qiE "invalid (URI|connection option|integer value|port)|missing \"=\"|unterminated quoted" "$ERR"; then why="the string is not a valid connection string (no quotes, no [YOUR-PASSWORD] placeholder)"
+  elif grep -qiE "could not connect|connection to server" "$ERR"; then why="the server could not be reached"
+  fi
+  if [[ -n "$why" ]]; then
+    echo "  $where: could not connect: $why. Check the ${2} secret (use Supabase's Session pooler string)."
   else
     local code; code="$(grep -oE 'ERROR: +[A-Z][A-Z0-9_]{2,47}' "$ERR" | head -1 | awk '{print $2}')"
     echo "  $where: failed${code:+ ($code)}"
