@@ -8,7 +8,7 @@
 #                                      every warehouse call runs as omnispace_worker after SET LOCAL ROLE
 #              OMNISPACE_WAREHOUSE_DSN already set for warehouse-sync; only read here
 #   Variables: OMNISPACE_CENTRAL_SYNC_ENABLED (true to copy after every load), OMNISPACE_BRIDGE_ORGS (default "KPOP PSG")
-# Needs central migrations 26 to 29 and 31 (reporting layer, sync runner support, contract target month).
+# Needs central migrations 26 to 29, 31 and 32 (reporting layer, sync runner support, contract target month).
 name: central-sync
 
 on:
@@ -16,6 +16,11 @@ on:
     workflows: [warehouse-sync]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      reload:
+        description: 'Read these again from the start, as ORG:entity pairs (e.g. "PSG:order_lines PSG:returns"); empty for a normal run'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -40,6 +45,7 @@ jobs:
           OMNISPACE_WAREHOUSE_DSN: ${{ secrets.OMNISPACE_WAREHOUSE_DSN }}
           OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
           OMNISPACE_BRIDGE_ORGS: ${{ vars.OMNISPACE_BRIDGE_ORGS || 'KPOP PSG' }}
+          OMNISPACE_BRIDGE_RELOAD: ${{ github.event.inputs.reload || '' }}
         run: |
           missing=""
           [ -n "$OMNISPACE_WAREHOUSE_DSN" ] || missing="$missing OMNISPACE_WAREHOUSE_DSN"
