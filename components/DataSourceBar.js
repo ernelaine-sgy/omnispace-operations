@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { FlaskConical, ShieldAlert } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { DEMO_ENABLED } from "../lib/config";
 
 export function DataSourceBar({
   source,
@@ -15,10 +16,12 @@ export function DataSourceBar({
 
   useEffect(() => {
     if (isDemoAuth && source !== "demo") setSource("demo");
+    else if (!DEMO_ENABLED && source !== "warehouse") setSource("warehouse");
   }, [isDemoAuth, source, setSource]);
 
   return (
     <div className="olap-source">
+      {DEMO_ENABLED ? (
       <div className="olap-seg" role="radiogroup" aria-label="Data source">
         <button
           type="button"
@@ -41,6 +44,7 @@ export function DataSourceBar({
           Demo data
         </button>
       </div>
+      ) : null}
       {setCurrency ? (
         <div className="olap-seg" role="radiogroup" aria-label="Display currency">
           <button
@@ -65,13 +69,14 @@ export function DataSourceBar({
       ) : null}
       <span className="muted small">
         {note}
-        {currency === "USD" ? " · USD preview at 58.50 PHP/USD (live FX table pending D11)" : ""}
+        {currency === "USD" ? " · USD at 58.50 PHP per USD" : ""}
       </span>
     </div>
   );
 }
 
 export function DemoBanner({ actionNote = "nothing is saved to Supabase" }) {
+  if (!DEMO_ENABLED) return null;
   return (
     <div className="olap-demo" role="note">
       <FlaskConical size={18} aria-hidden="true" />
@@ -138,9 +143,9 @@ export function MissingSourceNotice({ message, onUseDemo }) {
   return (
     <section className="card notice" role="status">
       <div>
-        <h2>Live warehouse data is not available yet</h2>
+        <h2>This data could not be loaded</h2>
         <p className="muted">{message}</p>
-        {onUseDemo ? (
+        {onUseDemo && DEMO_ENABLED ? (
           <button type="button" onClick={onUseDemo}>
             Switch to Demo data
           </button>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, ArrowUp, Download, FlaskConical, Plus, X } from "lucide-react";
 import PageHeader from "../PageHeader";
+import { DEMO_ENABLED } from "../../lib/config";
 import { getSupabase } from "../../lib/supabase";
 import {
   DIMENSIONS,
@@ -86,6 +87,7 @@ function useOlapRunner(source, today) {
 function SourceBar({ source, setSource }) {
   return (
     <div className="olap-source">
+      {DEMO_ENABLED ? (
       <div className="olap-seg" role="radiogroup" aria-label="Data source">
         <button type="button" role="radio" aria-checked={source === "warehouse"} className={source === "warehouse" ? "on" : ""} onClick={() => setSource("warehouse")}>
           Warehouse
@@ -94,12 +96,14 @@ function SourceBar({ source, setSource }) {
           Demo data
         </button>
       </div>
+      ) : null}
       <span className="muted small">Amounts in PHP · dates in Asia/Manila · Completed sales only</span>
     </div>
   );
 }
 
 function DemoBanner() {
+  if (!DEMO_ENABLED) return null;
   return (
     <div className="olap-demo" role="note">
       <FlaskConical size={18} aria-hidden="true" />
@@ -228,7 +232,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
       {source === "demo" ? <DemoBanner /> : null}
 
       {tab === "reports" ? (
-        <ReadyReports run={run} today={today} source={source} onOpen={openReport} onUseDemo={() => setSource("demo")} />
+        <ReadyReports run={run} today={today} source={source} onOpen={openReport} onUseDemo={DEMO_ENABLED ? () => setSource("demo") : null} />
       ) : (
         <>
           <section className="card olap-builder" aria-label="Query">
@@ -424,7 +428,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
             ) : res.status === "error" ? (
               <div className="olap-empty">
                 <p className={res.error.kind === "missing" ? undefined : "error"}>{res.error.text}</p>
-                {res.error.kind === "missing" && source !== "demo" ? (
+                {res.error.kind === "missing" && source !== "demo" && DEMO_ENABLED ? (
                   <p>
                     Until it is applied you can explore the demo data, which runs the same rules.{" "}
                     <button type="button" className="olap-small-btn" onClick={() => setSource("demo")}>Explore demo data</button>
