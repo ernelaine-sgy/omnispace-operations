@@ -127,3 +127,37 @@ def apply_sql_file(conn, path) -> None:
     with conn.cursor() as cur:
         cur.execute(open(path).read())
     conn.commit()
+
+
+WITHHELD_HEADER = ["control_date", "withheld_lines", "withheld_net_sales"]
+
+
+def parse_withheld_csv(text: str) -> list[tuple[date, int, Decimal]]:
+    """Read a store's per-date withheld export (see README, 'Withheld lines'). Rejects the whole file on any
+    problem, naming the line, so a half-loaded export never changes a reconciliation."""
+    import csv
+    import io
+    import re
+
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    rows = [r for r in rows if any(c.strip() for c in r)]
+    if not rows or [c.strip().lower() for c in rows[0]] != WITHHELD_HEADER:
+        raise ValueError("the first line must be exactly: " + ",".join(WITHHELD_HEADER))
+    out, seen = [], set()
+    for i, r in enumerate(rows[1:], start=2):
+        if len(r) != 3:
+            raise ValueError(f"line {i}: expected 3 values")
+        d, n, net = (c.strip() for c in r)
+        try:
+            d = date.fromisoformat(d)
+        except ValueError:
+            raise ValueError(f"line {i}: control_date must look like 2026-12-01") from None
+        if not re.fullmatch(r"\d{1,9}", n):
+            raise ValueError(f"line {i}: withheld_lines must be a whole number, 0 or more")
+        if not re.fullmatch(r"\d{1,12}(\.\d{1,2})?", net):
+            raise ValueError(f"line {i}: withheld_net_sales must be an amount like 200.00, 0 or more")
+        if d in seen:
+            raise ValueError(f"line {i}: {d} appears twice")
+        seen.add(d)
+        out.append((d, int(n), Decimal(net).quantize(Decimal("0.01"))))
+    return out

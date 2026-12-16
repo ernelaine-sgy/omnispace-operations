@@ -13,7 +13,7 @@ from . import __version__
 from .contract import (ENTITIES, MANILA, entity_supported, envelope_errors, fmt_ts, manila_date, meta_errors,
                        parse_ts, record_errors, record_key)
 from .gateway import (AccessDenied, AuthError, ContractRequestError, Gateway, GatewayError, NotImplementedEntity,
-                      UnsafeKey)
+                      UnsafeKey, WindowExpired)
 from .warehouse import quarantine, upsert_records
 
 log = logging.getLogger("omnispace_loader")
@@ -33,6 +33,7 @@ class BatchResult:
     tombstones: int = 0
     quarantined: int = 0
     error: str | None = None
+    expired_batch_id: int | None = None  # set when an expired window was discarded and this fresh one replaced it
 
 
 @dataclass
@@ -111,7 +112,8 @@ class OrgLoader:
 
     # ---------------------------------------------------------------- one entity
     def sync_entity(self, run_id: int, entity: str, meta: dict, *, since_override: str | None = None,
-                    until_override: str | None = None, track_state: bool = True) -> BatchResult:
+                    until_override: str | None = None, track_state: bool = True,
+                    _after_expiry: int | None = None) -> BatchResult:
         supported = entity_supported(meta, entity)
         resume, watermark = None, None
         if track_state:
@@ -127,7 +129,8 @@ class OrgLoader:
             log.info("%s %s: resuming batch %s", self.org, entity, batch_id)
         else:
             after = None
-            until = until_override or self.run_until
+            # a fresh window after WINDOW_EXPIRED leaves updated_until empty, so the store picks a current end
+            until = until_override or (None if _after_expiry else self.run_until)
             if since_override:
                 since = since_override
             elif watermark is None:
@@ -143,7 +146,7 @@ class OrgLoader:
             self.db.commit()
             if track_state:
                 self._set_open(entity, batch_id, since, after, until)
-        res = BatchResult(entity, "running", batch_id)
+        res = BatchResult(entity, "running", batch_id, expired_batch_id=_after_expiry)
         seen: set[str] = set()
         page_no = self._one("select pages from omnispace_wh.sync_batch where batch_id = %s", (batch_id,))[0]
         while True:
@@ -151,6 +154,9 @@ class OrgLoader:
                        limit=1 if not supported else self.s.page_limit)
             try:
                 env = self.gw.get_page(entity, since, after, until, req["limit"])
+            except WindowExpired as e:
+                return self._window_expired(res, e, run_id, entity, meta, since_override, until_override,
+                                            track_state)
             except NotImplementedEntity as e:
                 self._exec("update omnispace_wh.entity_support set implemented = false, updated_at = now() "
                            "where org_code = %s and entity = %s", (self.org, entity))
@@ -217,6 +223,23 @@ class OrgLoader:
                                    watermark_to=until)
             since, after = nxt["updated_at"], nxt["key"]
 
+    def _window_expired(self, res, e, run_id, entity, meta, since_override, until_override, track_state):
+        """RECOVERY.md section 3: never keep the expired window's updated_until as a checkpoint, drop its cursor,
+        and read a fresh window from the last fully applied checkpoint (same updated_since, no after_key, no
+        updated_until). Rows already applied stay: the fresh window brings each changed key at its current value.
+        One fresh window per entity per run; if that one expires too, the next run starts fresh again."""
+        error = f"{e.code}: window discarded, its updated_until was not kept as a checkpoint"
+        if not track_state or until_override or res.expired_batch_id is not None:
+            # a replay window, a fixed window or a second expiry in this run: stop, but never resume this window
+            return self._close(res, "failed", error + "; the next sync starts a fresh window", entity, track_state,
+                               watermark_to=None)
+        self._close(res, "failed", error + "; restarted from the last checkpoint", entity, track_state,
+                    watermark_to=None)
+        log.warning("%s %s: the window expired at the store; starting a fresh one from the last checkpoint",
+                    self.org, entity)
+        return self.sync_entity(run_id, entity, meta, since_override=since_override, track_state=track_state,
+                                _after_expiry=res.batch_id)
+
     def _set_open(self, entity, batch_id, since, after, until):
         self._exec("update omnispace_wh.sync_state set open_batch_id = %s, open_since = %s, open_after_key = %s, "
                    "open_until = %s, updated_at = now() where org_code = %s and entity = %s",
@@ -239,16 +262,46 @@ class OrgLoader:
         return res
 
     # ---------------------------------------------------------------- reconciliation
+    def _has(self, cur, table: str, column: str | None = None) -> bool:
+        """Whether an optional warehouse object from sql/002_withheld_lines.sql is in place. The loader works
+        without it, so a warehouse that has not had 002 applied keeps syncing exactly as before."""
+        if column is None:
+            cur.execute("select to_regclass(%s) is not null", (f"omnispace_wh.{table}",))
+        else:
+            cur.execute("select exists (select 1 from information_schema.columns where table_schema = 'omnispace_wh' "
+                        "and table_name = %s and column_name = %s)", (table, column))
+        return cur.fetchone()[0]
+
     def reconcile(self, run_id: int | None) -> list[dict]:
+        """Compare, per Manila date, what the warehouse holds with the store's control totals.
+
+        A store's control totals may count lines that its adapter withholds (KpopHAVEN 3.2+: control totals on the
+        source basis). For each date the rule is then
+            control order_lines = warehouse Completed lines + withheld lines counted in control
+            control net_sales   = warehouse net sales      + withheld lines' control_net_amount
+        Withheld figures come from the control-total record itself (optional fields withheld_lines and
+        withheld_net_sales), or else from the store's per-date export loaded with `import-withheld`."""
         tol = Decimal(self.s.tolerance)
+        zero = Decimal("0.00")
         with self.db.cursor() as cur:
             cur.execute("select sales_date, count(*), coalesce(sum(quantity * unit_price - discount_amount), 0) "
                         "from omnispace_wh.order_line where org_code = %s and not is_deleted "
                         "and order_status = 'Completed' group by sales_date", (self.org,))
             wh = {d: (n, net) for d, n, net in cur.fetchall()}
-            cur.execute("select control_date, order_lines, net_sales from omnispace_wh.control_total "
+            cur.execute("select control_date, order_lines, net_sales, record->'withheld_lines', "
+                        "record->'withheld_net_sales' from omnispace_wh.control_total "
                         "where org_code = %s and not is_deleted", (self.org,))
-            ct = {d: (n, net) for d, n, net in cur.fetchall()}
+            ct, wf = {}, {}
+            for d, n, net, wl, wn in cur.fetchall():
+                ct[d] = (n, net)
+                if wl is not None or wn is not None:  # validated on load (contract.record_errors)
+                    wf[d] = (int(wl or 0), Decimal(str(wn or "0")).quantize(zero))
+            wi = {}
+            if self._has(cur, "withheld_total"):
+                cur.execute("select control_date, withheld_lines, withheld_net_sales from omnispace_wh.withheld_total "
+                            "where org_code = %s", (self.org,))
+                wi = {d: (n, net) for d, n, net in cur.fetchall()}
+            store_cols = self._has(cur, "reconciliation", "withheld_lines")
             cur.execute("select record->>'order_ts' from omnispace_wh.quarantine "
                         "where org_code = %s and entity = 'order_lines' and not resolved", (self.org,))
             qd: dict[date, int] = {}
@@ -260,43 +313,57 @@ class OrgLoader:
                 qd[d] = qd.get(d, 0) + 1
             # History keeps one row per change of a date's result, so repeated runs that find the same
             # result add nothing (a row per date per run would grow by about 0.1 MB a run per shop).
+            extra = ", withheld_lines, withheld_net_sales" if store_cols else ""
             cur.execute("select control_date, status, source_lines, source_net_sales, wh_lines, wh_net_sales, "
-                        "net_diff, quarantined_lines from omnispace_wh.reconciliation where org_code = %s",
+                        f"net_diff, quarantined_lines{extra} from omnispace_wh.reconciliation where org_code = %s",
                         (self.org,))
             prev = {r[0]: tuple(r[1:]) for r in cur.fetchall()}
+            cols = ("org_code, control_date, status, source_lines, source_net_sales, wh_lines, wh_net_sales, "
+                    "net_diff, quarantined_lines" + extra + ", run_id, checked_at")
+            ph = ", ".join(["%s"] * (10 + (2 if store_cols else 0))) + ", now()"
+            upd = ", ".join(f"{c} = excluded.{c}" for c in cols.split(", ")[2:-1] if c != "checked_at")
             out = []
             for d in sorted(set(wh) | set(ct)):
-                wn, wnet = wh.get(d, (0, Decimal("0.00")))
+                wn, wnet = wh.get(d, (0, zero))
+                hn, hnet = wf.get(d) or wi.get(d) or (0, zero)
                 if d in ct:
                     sn, snet = ct[d]
-                    diff = wnet - snet
-                    status = "ok" if abs(diff) <= tol and wn == sn else "mismatch"
+                    diff = wnet + hnet - snet
+                    status = "ok" if abs(diff) <= tol and wn + hn == sn else "mismatch"
                 else:
                     sn = snet = diff = None
                     status = "no_control_total"
                 row = dict(control_date=d, status=status, source_lines=sn, source_net_sales=snet, wh_lines=wn,
-                           wh_net_sales=wnet, net_diff=diff, quarantined_lines=qd.get(d, 0))
+                           wh_net_sales=wnet, net_diff=diff, quarantined_lines=qd.get(d, 0), withheld_lines=hn,
+                           withheld_net_sales=hnet)
                 out.append(row)
-                vals = (self.org, d, status, sn, snet, wn, wnet, diff, row["quarantined_lines"], run_id)
-                cur.execute("insert into omnispace_wh.reconciliation (org_code, control_date, status, source_lines, "
-                            "source_net_sales, wh_lines, wh_net_sales, net_diff, quarantined_lines, run_id, checked_at) "
-                            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now()) "
-                            "on conflict (org_code, control_date) do update set status = excluded.status, "
-                            "source_lines = excluded.source_lines, source_net_sales = excluded.source_net_sales, "
-                            "wh_lines = excluded.wh_lines, wh_net_sales = excluded.wh_net_sales, "
-                            "net_diff = excluded.net_diff, quarantined_lines = excluded.quarantined_lines, "
-                            "run_id = excluded.run_id, checked_at = now()", vals)
-                if prev.get(d) != vals[2:9]:
-                    cur.execute("insert into omnispace_wh.reconciliation_history (org_code, control_date, status, "
-                                "source_lines, source_net_sales, wh_lines, wh_net_sales, net_diff, quarantined_lines, "
-                                "run_id, checked_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())", vals)
+                result = (status, sn, snet, wn, wnet, diff, row["quarantined_lines"]) + ((hn, hnet) if store_cols else ())
+                vals = (self.org, d) + result + (run_id,)
+                cur.execute(f"insert into omnispace_wh.reconciliation ({cols}) values ({ph}) "
+                            f"on conflict (org_code, control_date) do update set {upd}, checked_at = now()", vals)
+                if prev.get(d) != result:
+                    cur.execute(f"insert into omnispace_wh.reconciliation_history ({cols}) values ({ph})", vals)
         self.db.commit()
         for r in out:
             if r["status"] != "ok":
-                log.warning("%s %s: %s (warehouse %s lines / %s, store %s lines / %s, %s quarantined lines)",
-                            self.org, r["control_date"], r["status"], r["wh_lines"], r["wh_net_sales"],
-                            r["source_lines"], r["source_net_sales"], r["quarantined_lines"])
+                log.warning("%s %s: %s (warehouse %s lines / %s, store %s lines / %s, %s withheld lines / %s, "
+                            "%s quarantined lines)", self.org, r["control_date"], r["status"], r["wh_lines"],
+                            r["wh_net_sales"], r["source_lines"], r["source_net_sales"], r["withheld_lines"],
+                            r["withheld_net_sales"], r["quarantined_lines"])
         return out
+
+    def import_withheld(self, rows: list[tuple[date, int, Decimal]], source_sha256: str) -> int:
+        """Replace this org's per-date withheld totals with the store's latest export (one snapshot)."""
+        with self.db.cursor() as cur:
+            if not self._has(cur, "withheld_total"):
+                raise GatewayError("omnispace_wh.withheld_total is missing: apply sql/002_withheld_lines.sql first.")
+            cur.execute("delete from omnispace_wh.withheld_total where org_code = %s", (self.org,))
+            for d, n, net in rows:
+                cur.execute("insert into omnispace_wh.withheld_total (org_code, control_date, withheld_lines, "
+                            "withheld_net_sales, source_sha256) values (%s, %s, %s, %s, %s)",
+                            (self.org, d, n, net, source_sha256))
+        self.db.commit()
+        return len(rows)
 
     # ---------------------------------------------------------------- runs
     def run(self, entities=None, *, kind="sync", since_override=None, until_override=None) -> RunResult:

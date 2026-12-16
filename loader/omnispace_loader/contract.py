@@ -97,6 +97,7 @@ def entity_supported(meta: dict, entity: str) -> bool:
 
 
 # ---------------------------------------------------------------- records
+MONEY = re.compile(r"\d{1,12}\.\d{2}")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PH_MOBILE = re.compile(r"(?<!\d)(?:\+?63|0)\s?9\d{2}[\s-]?\d{3}[\s-]?\d{4}(?!\d)")
 FREE_TEXT = ("product_name", "category", "subcategory", "brand", "description", "reason", "platform",
@@ -142,6 +143,16 @@ def record_errors(entity: str, rec, org: str, calendar: tuple[date, date]) -> li
             continue  # already a schema error
         if not (lo <= d <= hi):
             errs.append(f"DATE_OUTSIDE_CALENDAR:{f}")
+    # Optional loader extension on control totals: how many of the counted lines the adapter withholds, and the
+    # net sales the control total counts for them. Both or neither; checked like any other contract field.
+    if entity == "control_totals" and ("withheld_lines" in rec or "withheld_net_sales" in rec):
+        wl, wn = rec.get("withheld_lines"), rec.get("withheld_net_sales")
+        if not (isinstance(wl, int) and not isinstance(wl, bool) and wl >= 0):
+            errs.append("WITHHELD_LINES_INVALID")
+        elif isinstance(rec.get("order_lines"), int) and wl > rec["order_lines"]:
+            errs.append("WITHHELD_LINES_EXCEED_ORDER_LINES")
+        if not (isinstance(wn, str) and MONEY.fullmatch(wn)):
+            errs.append("WITHHELD_NET_SALES_INVALID")
     if record_key(entity, rec) is None:
         errs.append("KEY_MISSING")
     return sorted(set(errs))

@@ -1,6 +1,6 @@
 """Command line: python3 -m omnispace_loader <command> [options]
 
-  init-warehouse                 create the omnispace_wh tables (safe to re-run)
+  init-warehouse                 create the omnispace_wh tables, 001 then 002 (safe to re-run)
   check   --org KPOP             read-only gateway smoke test: sign in, meta, one page per entity
   sync    [--org KPOP] [--entity order_lines ...]
                                  incremental sync of each configured org, then reconciliation
@@ -9,6 +9,9 @@
   replay-raw --org KPOP [--entity ...] [--from-page N]
                                  re-apply stored pages without calling the store
   reconcile --org KPOP           recompute reconciliation from what is loaded
+  import-withheld --org KPOP --file withheld.csv
+                                 replace the org's per-date withheld totals with the store's export, then
+                                 reconcile (needs sql/002_withheld_lines.sql)
   report  [--org KPOP]           last run, open quarantine and reconciliation differences
 
 Exit codes: 0 ok, 2 loaded with quarantined records or reconciliation differences, 1 failed.
@@ -16,6 +19,7 @@ Exit codes: 0 ok, 2 loaded with quarantined records or reconciliation difference
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import sys
@@ -27,8 +31,10 @@ from .config import ConfigError, load_org, load_settings
 from .contract import ENTITIES
 from .gateway import Gateway, GatewayError
 from .loader import OrgLoader
+from .warehouse import parse_withheld_csv
 
-SQL = Path(__file__).resolve().parent.parent / "sql" / "001_warehouse.sql"
+SQL_DIR = Path(__file__).resolve().parent.parent / "sql"
+SQL = [SQL_DIR / "001_warehouse.sql", SQL_DIR / "002_withheld_lines.sql"]
 
 
 def make_loader(s, org, conn):
@@ -42,12 +48,13 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="omnispace_loader", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["init-warehouse", "check", "sync", "replay-window", "replay-raw",
-                                        "reconcile", "report"])
+                                        "reconcile", "report", "import-withheld"])
     ap.add_argument("--org", action="append")
     ap.add_argument("--entity", action="append", choices=ENTITIES)
     ap.add_argument("--since")
     ap.add_argument("--until")
     ap.add_argument("--from-page", type=int, default=0)
+    ap.add_argument("--file", help="import-withheld: the store's per-date withheld export (CSV)")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO if a.verbose else logging.WARNING,
@@ -61,12 +68,15 @@ def main(argv=None) -> int:
     with psycopg.connect(s.warehouse_dsn) as conn:
         if a.command == "init-warehouse":
             with conn.cursor() as cur:
-                cur.execute(SQL.read_text())
+                for f in SQL:
+                    cur.execute(f.read_text())
             conn.commit()
             print("Warehouse tables are in place (schema omnispace_wh).")
             return 0
         if a.command == "report":
             return report(conn, orgs)
+        if a.command == "import-withheld":
+            return import_withheld(s, conn, orgs, a.file)
         worst = 0
         for org in orgs:
             try:
@@ -108,15 +118,43 @@ def main(argv=None) -> int:
     return worst
 
 
+def import_withheld(s, conn, orgs, path) -> int:
+    if len(orgs) != 1 or not path:
+        print("import-withheld needs exactly one --org and --file", file=sys.stderr)
+        return 1
+    org = orgs[0]
+    raw = Path(path).read_bytes()
+    try:
+        rows = parse_withheld_csv(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as e:
+        print(f"{org}: the withheld export was not loaded: {e}", file=sys.stderr)
+        return 1
+    ld = OrgLoader(s, org, conn, None)
+    try:
+        n = ld.import_withheld(rows, hashlib.sha256(raw).hexdigest())
+    except GatewayError as e:
+        print(f"{org}: {e}", file=sys.stderr)
+        return 1
+    rec = ld.reconcile(None)
+    diff = [r for r in rec if r["status"] != "ok"]
+    print(f"{org}: withheld totals for {n} dates loaded; {len(rec)} dates reconciled, {len(diff)} with differences")
+    return 2 if diff else 0
+
+
 def summary(res) -> str:
     lines = [f"{res.org}: run {res.run_id} {res.status}" + (f" ({res.error})" if res.error else "")]
     for b in res.batches:
+        if b.expired_batch_id is not None:  # fixed sentence: safe for the public Actions log
+            lines.append(f"{res.org}: WINDOW_EXPIRED: {b.entity} window discarded; a fresh one was read from "
+                         "the last checkpoint")
         lines.append(f"  {b.entity:20} {b.status:15} received {b.received}, new {b.inserted}, changed {b.updated}, "
                      f"unchanged {b.unchanged}, stale {b.stale}, tombstones {b.tombstones}, "
                      f"quarantined {b.quarantined}" + (f"  [{b.error}]" if b.error else ""))
     for r in res.mismatches:
         lines.append(f"  {r['control_date']} {r['status']}: warehouse {r['wh_lines']} lines / {r['wh_net_sales']}, "
                      f"store {r['source_lines']} lines / {r['source_net_sales']}"
+                     + (f", withheld {r['withheld_lines']} lines / {r['withheld_net_sales']}"
+                        if r.get("withheld_lines") else "")
                      + (f", {r['quarantined_lines']} lines in quarantine" if r["quarantined_lines"] else ""))
     return "\n".join(lines)
 
