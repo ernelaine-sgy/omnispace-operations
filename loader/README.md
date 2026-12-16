@@ -21,7 +21,12 @@ with the store's own daily control totals and reports any date that does not mat
   newer. Deletions arrive as tombstones and are kept with `is_deleted = true`.
 - **Keeps every raw page** in `omnispace_wh.raw_page`, so the warehouse can be rebuilt without calling the store.
 - **Reconciles** completed, non-deleted lines by Manila date against `control_totals` (tolerance PHP 1.00, line
-  counts must match) and writes the result to `omnispace_wh.reconciliation`, with history.
+  counts must match) and writes the result to `omnispace_wh.reconciliation`, with history. Lines a store
+  counts in its control totals but does not send (withheld lines) are added back, see "Withheld lines".
+- **Discards an expired window**: when a store answers `WINDOW_EXPIRED` (HTTP 410, KpopHAVEN's adapter 3.3 after
+  its seven-day retention), the loader closes that batch as failed, never keeps the window's end as a checkpoint,
+  and reads one fresh window from the last checkpoint in the same run. If that one expires too, the run fails
+  and the next run starts fresh again; it never retries the expired window.
 - One loader at a time per organization (a second one is refused).
 
 ## Setup
@@ -42,6 +47,12 @@ On Supabase, use `sql/001_warehouse_supabase.sql` instead: the same tables with 
 `anon` or `authenticated`. It is already applied on omnispace-demo-orgs (migration
 `omnispace_wh_warehouse_tables`). Connect the loader there with a database role that owns or is granted these
 tables, never through the Data API. Undo: `drop schema omnispace_wh cascade;`.
+
+`sql/002_withheld_lines.sql` (loader 0.2.0) adds the table for withheld-line totals and two columns to the
+reconciliation tables. `init-warehouse` applies it; on an existing warehouse, apply it once by hand (safe to run
+again, RLS on, no access for `anon` or `authenticated`; undo is at the top of the file). Until it is applied the
+loader works as before: it still uses withheld figures carried on control-total records, but cannot
+import an export or show withheld figures in the reconciliation tables.
 
 Each store must have installed its `010`, `020` and `030` scripts and created its sync user in the allow-list.
 
@@ -77,11 +88,37 @@ python3 -m omnispace_loader report                # last run, open differences, 
 python3 -m omnispace_loader reconcile --org KPOP  # recompute reconciliation from the warehouse only
 python3 -m omnispace_loader replay-window --org KPOP --entity order_lines --since 2026-12-01T00:00:00.000Z
 python3 -m omnispace_loader replay-raw --org KPOP --entity order_lines   # rebuild from stored pages, no network
+
+python3 -m omnispace_loader import-withheld --org KPOP --file kpop_withheld.csv   # see "Withheld lines"
 ```
 
 Exit codes: `0` all good, `2` loaded but something needs a look (a reconciliation difference or quarantined
 records), `1` a run failed. Schedule `sync` hourly; run a `replay-window` over the last few days now and then
 to pick up changes a store could not timestamp (see the test report).
+
+## Withheld lines
+
+KpopHAVEN's adapter (3.2 and later) withholds some lines from `order_lines`, for example a line whose discount
+cannot be split, but still counts them in its daily `control_totals`. Without them every such date would show a
+difference. The loader adds them back per date, from either source (the first one wins):
+
+1. Optional fields on the control-total record itself: `withheld_lines` (whole number, not more than
+   `order_lines`) and `withheld_net_sales` (money, two decimals). A record with malformed values is quarantined.
+2. A per-date export from the store, loaded with `import-withheld`. Each import replaces that organization's
+   earlier one and reconciles again; a malformed file is refused whole and changes nothing.
+
+The export is a CSV with the header `control_date,withheld_lines,withheld_net_sales`. On KpopHAVEN's side the
+store owner runs, right after `publish_all()` with nothing queued, in one repeatable-read transaction:
+
+```
+begin isolation level repeatable read;
+\copy (select control_date, count(*) as withheld_lines, sum(control_net_amount) as withheld_net_sales from omnispace_api.v_withheld where counted_in_control group by control_date order by control_date) to 'kpop_withheld.csv' with (format csv, header)
+commit;
+```
+
+The file holds daily figures only. Keep it out of this public repository and delete it after the import. The
+reconciliation table shows `withheld_lines` and `withheld_net_sales` for each date, so a match is store =
+warehouse + withheld.
 
 ## Running on GitHub Actions (no computer needed)
 

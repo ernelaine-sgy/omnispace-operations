@@ -3,7 +3,7 @@
 It speaks the same HTTP the loader uses against a real project:
   POST /auth/v1/token?grant_type=password   (header apikey)          -> access_token
   POST /rest/v1/rpc/meta | /rest/v1/rpc/get_page  (Content-Profile: omnispace_sync, Bearer token)
-Errors follow PostgREST's mapping: SQLSTATE PT400 -> HTTP 400, PT501 -> 501, 42501 -> 403, expired token -> 401.
+Errors follow PostgREST's mapping: SQLSTATE PT400 -> HTTP 400, PT410 -> 410, PT501 -> 501, 42501 -> 403, expired token -> 401.
 
 Two backends:
   PgBackend   calls the store's real 030 gateway in a local PostgreSQL, as role authenticated with the
@@ -69,6 +69,7 @@ class RefBackend:
     def __init__(self, TC, meta, rows_by_entity):
         self.TC, self.meta_doc, self.rows = TC, meta, rows_by_entity
         self.not_implemented: set[str] = set()
+        self.expire_when = None     # fn(entity, body) -> True to answer 410 WINDOW_EXPIRED (PT410), as 020 v3.3 does
         self.mutate = None          # fn(entity, env) -> env, applied to every page
         self.lock = threading.Lock()
 
@@ -79,6 +80,8 @@ class RefBackend:
             e = body.get("entity")
             if e in self.not_implemented:
                 raise RpcError(501, "PT501", "ENTITY_NOT_IMPLEMENTED")
+            if self.expire_when and self.expire_when(e, body):
+                raise RpcError(410, "PT410", "WINDOW_EXPIRED")
             if e not in self.TC.KEY:
                 raise RpcError(400, "PT400", "UNKNOWN_ENTITY")
             limit = body.get("limit", 500)

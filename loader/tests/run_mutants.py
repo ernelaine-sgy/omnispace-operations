@@ -40,6 +40,17 @@ MUTANTS = [
      'if meta.get("organization_code") != expected_org:', "if False:"),
     ("stored-version lookup not scoped to the organization", "omnispace_loader/warehouse.py",
      'f"where org_code = %s and ({', 'f"where (org_code = %s or true) and ({'),
+    ("withheld lines ignored by reconciliation", "omnispace_loader/loader.py",
+     "hn, hnet = wf.get(d) or wi.get(d) or (0, zero)", "hn, hnet = (0, zero)"),
+    ("withheld figures on the control-total record ignored (export only)", "omnispace_loader/loader.py",
+     "hn, hnet = wf.get(d) or wi.get(d) or (0, zero)", "hn, hnet = wi.get(d) or (0, zero)"),
+    ("HTTP 410 WINDOW_EXPIRED treated as a generic gateway error", "omnispace_loader/gateway.py",
+     "if status == 410:", "if False:"),
+    ("no fresh window after an expired one", "omnispace_loader/loader.py",
+     "if not track_state or until_override or res.expired_batch_id is not None:", "if True:"),
+    ("an expired window is kept open to resume", "omnispace_loader/loader.py",
+     "fresh window\", entity, track_state,\n                               watermark_to=None)",
+     "fresh window\", entity, track_state,\n                               keep_open=True)"),
 ]
 
 
@@ -52,6 +63,7 @@ def main():
         tmp = Path(tempfile.mkdtemp(prefix="mut_"))
         shutil.copytree(ROOT / "omnispace_loader", tmp / "omnispace_loader")
         shutil.copytree(ROOT / "sql", tmp / "sql")
+        shutil.copy2(ROOT / "actions_sync.py", tmp / "actions_sync.py")   # the tests check its public-log summary
         f = tmp / rel
         src = f.read_text()
         for o, n in pairs:

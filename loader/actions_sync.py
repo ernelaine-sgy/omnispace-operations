@@ -43,6 +43,7 @@ HINTS = {
     "SIGN_IN_FAILED": "The sync user could not sign in: check the org's URL, PUBLISHABLE_KEY, SYNC_EMAIL and "
                       "SYNC_PASSWORD secrets.",
     "ACCESS_DENIED": "The store refused the sync user: it is not in the store's OmniSpace allow-list.",
+    "WINDOW_EXPIRED": "A read window was older than the store keeps; it was discarded and not used as a checkpoint.",
 }
 
 

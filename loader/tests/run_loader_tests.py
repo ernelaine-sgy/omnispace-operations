@@ -25,6 +25,8 @@ ap = argparse.ArgumentParser()
 for a in ("loader-dir", "kpop-schema", "stubs", "kpop-010", "kpop-020", "kpop-030", "zpu-schema", "zpu-010", "zpu-020",
           "zpu-030", "contract-dir", "host", "port"):
     ap.add_argument("--" + a, required=True)
+for a in ("kpop33-011", "kpop33-020", "kpop33-030"):   # KpopHAVEN adapter 3.3 package (optional section)
+    ap.add_argument("--" + a)
 ap.add_argument("--fast", action="store_true", help="skip the 61-second default-window test (used by mutants)")
 ap.add_argument("--quiet", action="store_true")
 ap.add_argument("--db-prefix", default="ldt")
@@ -81,6 +83,7 @@ def fresh_db(db):
 
 
 SQL_WH = Path(A.loader_dir) / "sql" / "001_warehouse.sql"
+SQL_WH2 = Path(A.loader_dir) / "sql" / "002_withheld_lines.sql"
 KEY_KPOP = "sb_publishable_test_kpop_0000"
 KEY_PSG = "sb_publishable_test_psg_0000"
 SYNC_EMAIL, SYNC_PW = "omnispace-sync@example.test", "test-only-not-a-real-password-24chars"
@@ -101,10 +104,13 @@ def loader(db, org, project, key, s=None, pw=SYNC_PW, conn=None):
     return OrgLoader(s, org, conn, gw)
 
 
-def init_wh(db):
+def init_wh(db, with_002=False):
+    """001 only is the shape of the live warehouse today; with_002 adds sql/002_withheld_lines.sql."""
     fresh_db(db)
     with psycopg.connect(DSN(db)) as c:
         c.execute(SQL_WH.read_text())
+        if with_002:
+            c.execute(SQL_WH2.read_text())
 
 
 # ====================================================================== store setup (KPOP)
@@ -751,6 +757,403 @@ def t_cli(proj, wh):
           r.stdout[-300:])
     check("no secret appears in any command output", all(SYNC_PW not in x for x in (r1.stdout, r.stdout, r.stderr)))
 
+# ====================================================================== withheld lines and expired windows
+def recon2(db, org):
+    return {str(r[0]): dict(status=r[1], sl=r[2], snet=r[3], wl=r[4], wnet=r[5], diff=r[6], hl=r[7], hnet=r[8])
+            for r in wq(db, "select control_date, status, source_lines, source_net_sales, wh_lines, wh_net_sales, "
+                            "net_diff, withheld_lines, withheld_net_sales from omnispace_wh.reconciliation "
+                            "where org_code = %s", (org,))}
+
+
+def csv_of(rows):
+    return "control_date,withheld_lines,withheld_net_sales\n" + "".join(f"{d},{n},{net}\n" for d, n, net in rows)
+
+
+def run_cli(args, extra_env):
+    """The command line in-process, with its settings from environment variables only."""
+    from omnispace_loader import __main__ as M
+    keep = dict(os.environ)
+    os.environ.update(extra_env)
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        so, se = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = out, err
+        try:
+            rc = M.main(args)
+        finally:
+            sys.stdout, sys.stderr = so, se
+    finally:
+        os.environ.clear(); os.environ.update(keep)
+    return rc, out.getvalue(), err.getvalue()
+
+
+def t_withheld_ref(wh_old, wh):
+    print("\n-- withheld lines (reference store): control totals on the source basis")
+    base = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=10)
+    rows = psg_store(base)
+    T40 = fmt_ts(base + timedelta(seconds=40))
+    rows["control_totals"] = control_from_lines(rows["order_lines"], T40)   # counts every Completed line
+    held = next(r for r in rows["order_lines"] if r["order_status"] == "Completed" and r["discount_amount"] != "0.00"
+                and r["order_ts"].startswith("2026-12-10"))
+    rows["order_lines"] = [r for r in rows["order_lines"] if r is not held]  # the adapter withholds this line
+    hd = "2026-12-10"
+    hnet = Decimal(held["unit_price"]) * held["quantity"] - Decimal(held["discount_amount"])
+    ref = RefBackend(TC, json.loads(json.dumps(PSG_META)), rows)
+    proj = FakeProject(ref, KEY_PSG, {SYNC_EMAIL: (SYNC_PW, "psg-sync")})
+    now = lambda: fmt_ts(datetime.now(timezone.utc))
+    for db in (wh_old, wh):
+        init_wh(db, with_002=(db == wh))
+    with psycopg.connect(DSN(wh)) as c:
+        c.execute(SQL_WH2.read_text())   # second run of 002: idempotent
+    check("002_withheld_lines.sql runs twice without error", True)
+
+    # 1. a warehouse without 002 (today's live shape) keeps working, and import-withheld says what is missing
+    lg_old = loader(wh_old, "PSG", proj, KEY_PSG, s=settings(wh_old, tolerance="0.00"))
+    res = lg_old.run(until_override=now())
+    rc = recon(wh_old, "PSG")
+    check("without 002: sync and reconciliation work as before; the date with a withheld line is a mismatch",
+          all(b.status == "ok" for b in res.batches) and rc[hd]["status"] == "mismatch"
+          and rc[hd]["sl"] - rc[hd]["wl"] == 1 and all(r["status"] == "ok" for d, r in rc.items() if d != hd),
+          {d: r for d, r in rc.items() if r["status"] != "ok"})
+    try:
+        lg_old.import_withheld([(datetime.strptime(hd, "%Y-%m-%d").date(), 1, hnet)], "x"); ok = False
+    except GatewayError as e:
+        ok = "002_withheld_lines.sql" in str(e)
+    check("without 002: import-withheld is refused with the file to apply, and nothing changes", ok)
+    lg_old.db.close()
+
+    # 2. with 002: the store's per-date export makes the date reconcile exactly (tolerance 0.00)
+    lg = loader(wh, "PSG", proj, KEY_PSG, s=settings(wh, tolerance="0.00"))
+    res = lg.run(until_override=now())
+    check("with 002: before any export the date with a withheld line is a mismatch (attention)",
+          res.status == "attention" and recon2(wh, "PSG")[hd]["status"] == "mismatch", res.status)
+    env = {"OMNISPACE_WAREHOUSE_DSN": DSN(wh), "OMNISPACE_ORGS": "PSG", "OMNISPACE_RECON_TOLERANCE": "0.00"}
+    f = Path(tempfile.mkdtemp()) / "psg_withheld.csv"
+    f.write_text(csv_of([(hd, 1, f"{hnet:.2f}")]))
+    code, out, err = run_cli(["import-withheld", "--org", "PSG", "--file", str(f)], env)
+    rc = recon2(wh, "PSG")
+    check("import-withheld loads the export and reconciles: every date ok at tolerance 0.00 (exit 0)",
+          code == 0 and all(r["status"] == "ok" for r in rc.values()), (code, out, err))
+    r = rc[hd]
+    check("the reconciled date shows its withheld line: store = warehouse + withheld, exactly, net_diff 0.00",
+          r["hl"] == 1 and r["hnet"] == hnet and r["sl"] == r["wl"] + r["hl"] and r["snet"] == r["wnet"] + r["hnet"]
+          and r["diff"] == Decimal("0.00"), r)
+    check("dates with no withheld lines carry 0 withheld", all(x["hl"] == 0 and x["hnet"] == 0
+                                                                for d, x in rc.items() if d != hd))
+    check("import-withheld prints only counts (no dates or amounts)", hd not in out and f"{hnet:.2f}" not in out
+          and "withheld totals for 1 dates loaded" in out, out)
+    h0 = wq(wh, "select count(*) from omnispace_wh.reconciliation_history where org_code='PSG'")[0][0]
+    lg.reconcile(None); lg.reconcile(None)
+    check("reconciliation history: running again with the same result adds no rows",
+          wq(wh, "select count(*) from omnispace_wh.reconciliation_history where org_code='PSG'")[0][0] == h0)
+    hist = wq(wh, "select status, withheld_lines from omnispace_wh.reconciliation_history where org_code='PSG' "
+                  "and control_date = %s order by hist_id", (hd,))
+    check("reconciliation history keeps the change from mismatch to ok with the withheld line",
+          [tuple(x) for x in hist[-2:]] == [("mismatch", 0), ("ok", 1)], hist)
+
+    # 3. a wrong export shows as a mismatch; a bad file changes nothing
+    f.write_text(csv_of([(hd, 1, f"{hnet + 5:.2f}")]))
+    code, out, err = run_cli(["import-withheld", "--org", "PSG", "--file", str(f)], env)
+    check("an export whose amount does not match makes that date a mismatch (exit 2)",
+          code == 2 and recon2(wh, "PSG")[hd]["status"] == "mismatch", (code, out, err))
+    snap = wq(wh, "select control_date, withheld_lines, withheld_net_sales, source_sha256 from omnispace_wh.withheld_total")
+    bad = {"wrong header": "date,lines,net\n2026-12-10,1,1.00\n",
+           "negative lines": csv_of([(hd, -1, "1.00")]),
+           "three decimals": csv_of([(hd, 1, "1.005")]),
+           "bad date": csv_of([("2026-13-01", 1, "1.00")]),
+           "date twice": csv_of([(hd, 1, "1.00"), (hd, 1, "1.00")]),
+           "missing value": "control_date,withheld_lines,withheld_net_sales\n2026-12-10,1\n"}
+    res_bad = {}
+    for name, text in bad.items():
+        f.write_text(text)
+        res_bad[name] = run_cli(["import-withheld", "--org", "PSG", "--file", str(f)], env)[0]
+    check("a malformed export is refused whole (exit 1) and the loaded withheld totals stay as they were",
+          all(v == 1 for v in res_bad.values()) and wq(wh, "select control_date, withheld_lines, withheld_net_sales, "
+                                                           "source_sha256 from omnispace_wh.withheld_total") == snap,
+          res_bad)
+    f.write_text(csv_of([(hd, 1, f"{hnet:.2f}")]))
+    run_cli(["import-withheld", "--org", "PSG", "--file", str(f)], env)
+    check("a corrected export reconciles the date again", recon2(wh, "PSG")[hd]["status"] == "ok")
+    f.write_text(csv_of([]))
+    code, out, _ = run_cli(["import-withheld", "--org", "PSG", "--file", str(f)], env)
+    check("an export with no rows (nothing withheld) replaces the earlier one: the date is a mismatch again",
+          code == 2 and wq(wh, "select count(*) from omnispace_wh.withheld_total where org_code='PSG'")[0][0] == 0
+          and recon2(wh, "PSG")[hd]["status"] == "mismatch", (code, out))
+
+    # 4. withheld figures carried on the control-total record itself (optional fields) take precedence
+    T70 = fmt_ts(base + timedelta(seconds=70))
+    for ct in rows["control_totals"]:
+        if ct["control_date"] == hd:
+            ct.update(withheld_lines=1, withheld_net_sales=f"{hnet:.2f}", source_updated_at=T70)
+    f.write_text(csv_of([(hd, 3, "9.99")]))  # a stale export that disagrees: the record's own figures win
+    run_cli(["import-withheld", "--org", "PSG", "--file", str(f)], env)
+    res = lg.run(until_override=now())
+    r = recon2(wh, "PSG")[hd]
+    check("withheld_lines / withheld_net_sales on the control-total record reconcile the date, ahead of an export",
+          res.status == "ok" and r["status"] == "ok" and r["hl"] == 1 and r["hnet"] == hnet, (res.status, r))
+    other = next(ct for ct in rows["control_totals"] if ct["control_date"] != hd)
+    other.update(withheld_lines=other["order_lines"] + 1, withheld_net_sales="1.5", source_updated_at=T70)
+    res = lg.run(until_override=now())
+    why = wq(wh, "select reasons from omnispace_wh.quarantine where org_code='PSG' and entity='control_totals' "
+                 "and record_key = %s", (other["control_date"],))
+    check("malformed withheld fields quarantine that control total with a named reason",
+          why and {"WITHHELD_LINES_EXCEED_ORDER_LINES", "WITHHELD_NET_SALES_INVALID"} <= set(why[0][0]), why)
+    lg.db.close()
+    proj.close()
+
+
+def t_expiry_ref(wh):
+    print("\n-- expired windows (reference store answering HTTP 410 WINDOW_EXPIRED like adapter 3.3)")
+    from actions_sync import summarize
+    from omnispace_loader.__main__ import summary
+    init_wh(wh)
+    base = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=10)
+    rows = psg_store(base)
+    rows["control_totals"] = control_from_lines(rows["order_lines"], fmt_ts(base + timedelta(seconds=40)))
+    ref = RefBackend(TC, json.loads(json.dumps(PSG_META)), rows)
+    proj = FakeProject(ref, KEY_PSG, {SYNC_EMAIL: (SYNC_PW, "psg-sync")})
+    s = settings(wh, page_limit=3)
+    lg = loader(wh, "PSG", proj, KEY_PSG, s=s)
+    res = lg.run()
+    check("first sync ok (store's own default window)", res.status == "ok", (res.status, res.error))
+    st = lambda e: wq(wh, "select watermark, open_batch_id, open_since, open_after_key, open_until "
+                          "from omnispace_wh.sync_state where org_code='PSG' and entity=%s", (e,))[0]
+    w0 = st("order_lines")[0]
+    # a change, then a crash after page 2 of order lines leaves a window open with its cursor
+    time.sleep(0.01)
+    line = rows["order_lines"][4]
+    line.update(quantity=line["quantity"] + 1, source_updated_at=fmt_ts(datetime.now(timezone.utc) - timedelta(seconds=120)))
+    for r in rows["order_lines"][5:9]:
+        r.update(source_updated_at=fmt_ts(datetime.now(timezone.utc) - timedelta(seconds=110)))
+    rows["control_totals"] = control_from_lines(rows["order_lines"], fmt_ts(datetime.now(timezone.utc) - timedelta(seconds=100)))
+
+    def crash(entity, page):
+        if entity == "order_lines" and page == 2:
+            raise RuntimeError("simulated crash")
+    lg.page_hook = crash
+    try:
+        lg.run()
+    except RuntimeError:
+        pass
+    lg.db.close()
+    old = st("order_lines")
+    if not check("a crash leaves the order-lines window open with its cursor and its own updated_until",
+                 old[1] is not None and old[3] is not None and old[4] is not None and old[0] == w0, old):
+        proj.close()
+        return
+    # the store now says that window is expired: every page that carries its updated_until gets HTTP 410
+    ref.expire_when = lambda e, body: e == "order_lines" and body.get("updated_until") == old[4]
+    lg = loader(wh, "PSG", proj, KEY_PSG, s=s)
+    calls0 = len(proj.calls)
+    res = lg.run()
+    b = {x.entity: x for x in res.batches}
+    ol_calls = [c for fn, c in proj.calls[calls0:] if fn == "get_page" and c.get("entity") == "order_lines"]
+    check("an expired window is not retried: one refused page, then a fresh window",
+          sum(1 for c in ol_calls if c.get("updated_until") == old[4]) == 1, len(ol_calls))
+    fresh = ol_calls[1] if len(ol_calls) > 1 else {}
+    check("the fresh window starts at the last fully applied checkpoint with no after_key and no updated_until",
+          fresh.get("after_key") is None and fresh.get("updated_until") is None
+          and w0 is not None and fresh.get("updated_since") == fmt_ts(parse_ts(w0) - timedelta(minutes=15)), fresh)
+    check("the run finishes ok and order lines report which expired batch they replaced",
+          res.status == "ok" and b["order_lines"].status == "ok" and b["order_lines"].expired_batch_id == old[1],
+          (res.status, res.error, b["order_lines"]))
+    eb = wq(wh, "select status, error from omnispace_wh.sync_batch where batch_id = %s", (old[1],))[0]
+    check("the expired batch is closed as failed with WINDOW_EXPIRED, never as ok",
+          eb[0] == "failed" and eb[1].startswith("WINDOW_EXPIRED"), eb)
+    new = st("order_lines")
+    fb = wq(wh, "select updated_until from omnispace_wh.sync_batch where batch_id = %s", (b["order_lines"].batch_id,))[0][0]
+    check("the checkpoint is the fresh window's updated_until, never the expired one's; no cursor left open",
+          new[0] == fb and new[0] != old[4] and new[1:] == (None, None, None, None), (new, fb, old[4]))
+    want = {TC.KEY["order_lines"](r): r for r in rows["order_lines"]}
+    check("after recovery the warehouse order lines equal the store exactly (the change arrived)",
+          wh_records(wh, "PSG", "order_lines") == want)
+    text = summary(res)
+    safe = summarize(text, "sync")
+    check("the summary says the window expired in a fixed sentence, and the public Actions log shows only the code",
+          "WINDOW_EXPIRED: order_lines window discarded" in text
+          and any(x.startswith("PSG: WINDOW_EXPIRED.") for x in safe) and not any(re.search(r"\d{4}-\d{2}-\d{2}", x) for x in safe),
+          (text, safe))
+    lg.db.close()
+    # a store that refuses every window: the run fails once, nothing loops, and the next run starts fresh
+    ref.expire_when = lambda e, body: e == "returns"
+    lg = loader(wh, "PSG", proj, KEY_PSG, s=s)
+    wr = st("returns")[0]
+    calls0 = len(proj.calls)
+    res = lg.run()
+    n = sum(1 for fn, c in proj.calls[calls0:] if fn == "get_page" and c.get("entity") == "returns")
+    b = {x.entity: x for x in res.batches}
+    check("when the fresh window expires too, the run fails with WINDOW_EXPIRED after two calls (no loop)",
+          res.status == "failed" and n == 2 and "WINDOW_EXPIRED" in (b["returns"].error or ""), (res.status, n, res.error))
+    check("...the other entities still load, the checkpoint is unchanged and no window is left to resume",
+          all(x.status == "ok" for x in res.batches if x.entity != "returns")
+          and st("returns") == (wr, None, None, None, None), st("returns"))
+    ref.expire_when = None
+    res = lg.run()
+    b = {x.entity: x for x in res.batches}
+    check("once the store serves again, the next run reads a fresh returns window and finishes ok",
+          res.status == "ok" and b["returns"].status == "ok" and b["returns"].expired_batch_id is None, res.error)
+    # replay-window (no checkpoint to keep): an expired window fails clearly, nothing else changes
+    ref.expire_when = lambda e, body: e == "products"
+    res = lg.run(["products"], kind="replay_window", since_override="2000-01-01T00:00:00.000Z",
+                 until_override=fmt_ts(datetime.now(timezone.utc)))
+    check("a replay window that expires fails with WINDOW_EXPIRED and is not restarted",
+          res.status == "failed" and res.batches[0].error.startswith("WINDOW_EXPIRED"), res.error)
+    ref.expire_when = None
+    lg.db.close()
+    proj.close()
+
+
+def t_kpop33(wh):
+    print("\n-- KpopHAVEN adapter 3.3 (011 + 020 v3.3 + 030) on the corrected schema: real withheld lines, "
+          "real WINDOW_EXPIRED")
+    db = f"{P}_store_kpop33"
+    fresh_db(db)
+    for f in (A.stubs, A.kpop_schema):
+        psql(db, Path(f).read_text())
+    psql(db, K.CATALOG_SQL + K.INV_SQL)
+    for o in K.ORDERS:
+        if not o[10].get("bulk"):
+            psql(db, K.order_sql(o))
+    psql(db, Path(A.kpop_010).read_text())
+    psql(db, "begin;\n" + "".join(K.order_sql(o) for o in K.ORDERS if o[10].get("bulk")) + "commit;")
+    for f in (A.kpop33_011, A.kpop33_020, A.kpop33_030):
+        psql(db, Path(f).read_text())
+    psql(db, f"insert into auth.users (id, email) values ('{SYNC_UID}', '{SYNC_EMAIL}');"
+             f"insert into omnispace_sync.allowed_user (user_id) values ('{SYNC_UID}');")
+    psql(db, "select omnispace_api.publish_all();")
+    proj = FakeProject(PgBackend(DSN(db)), KEY_KPOP, {SYNC_EMAIL: (SYNC_PW, SYNC_UID)})
+    snow = lambda: q(db, "select omnispace_api.iso(now())")
+
+    def owner_truth(entity, until):
+        out, since, after = {}, "2000-01-01T00:00:00.000Z", None
+        while True:
+            a = "null" if after is None else "'" + after.replace("'", "''") + "'"
+            env = json.loads(q(db, f"select omnispace_api.get_page('{entity}', '{since}', {a}, '{until}', 1000)"))
+            for r in env["data"]:
+                out[TC.KEY[entity](r)] = r
+            if env["next"] is None:
+                return out
+            since, after = env["next"]["updated_at"], env["next"]["key"]
+
+    init_wh(wh, with_002=True)
+    s = settings(wh, tolerance="0.00")
+    lg = loader(wh, "KPOP", proj, KEY_KPOP, s=s)
+    res = lg.run(until_override=snow())
+    check("3.3: first sync, every batch finished and nothing quarantined",
+          all(b.status in ("ok", "unsupported") for b in res.batches) and not any(b.quarantined for b in res.batches),
+          [(b.entity, b.status, b.error) for b in res.batches])
+    check("3.3: warehouse order lines equal the adapter's", wh_records(wh, "KPOP", "order_lines")
+          == owner_truth("order_lines", lg.run_until))
+    rc = recon2(wh, "KPOP")
+    bad = {d for d, r in rc.items() if r["status"] != "ok"}
+    wd = set(q(db, "select distinct control_date from omnispace_api.v_withheld where counted_in_control").split())
+    check("3.3: without the export, exactly the dates with withheld lines are mismatches", bad == wd and bad, (bad, wd))
+    # the export Kaye's team would send (README, 'Withheld lines'): one consistent read after publish_all()
+    psql(db, "select omnispace_api.publish_all();")
+    export = subprocess.run(
+        ["psql", "-h", A.host, "-p", A.port, "-U", "postgres", "-d", db, "-X", "-q", "-v", "ON_ERROR_STOP=1",
+         "-c", "begin isolation level repeatable read",
+         "-c", "copy (select control_date, count(*) as withheld_lines, sum(control_net_amount) as withheld_net_sales "
+               "from omnispace_api.v_withheld where counted_in_control group by control_date order by control_date) "
+               "to stdout with (format csv, header)",
+         "-c", "commit"], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"}).stdout
+    f = Path(tempfile.mkdtemp()) / "kpop_withheld.csv"
+    f.write_text(export)
+    code, out, err = run_cli(["import-withheld", "--org", "KPOP", "--file", str(f)],
+                             {"OMNISPACE_WAREHOUSE_DSN": DSN(wh), "OMNISPACE_ORGS": "KPOP",
+                              "OMNISPACE_RECON_TOLERANCE": "0.00"})
+    rc = recon2(wh, "KPOP")
+    check("3.3: after importing the v_withheld export every date reconciles exactly (tolerance 0.00)",
+          code == 0 and rc and all(r["status"] == "ok" for r in rc.values()),
+          (code, err, {d: r for d, r in rc.items() if r["status"] != "ok"}))
+    # independent of the loader: control = warehouse Completed lines + counted withheld lines (RECOVERY.md section 5)
+    whl = {str(d): (n, net) for d, n, net in wq(wh, "select sales_date, count(*), sum(quantity*unit_price-discount_amount) "
+                                                    "from omnispace_wh.order_line where org_code='KPOP' and not is_deleted "
+                                                    "and order_status='Completed' group by 1")}
+    held = {ln.split("|")[0]: (int(ln.split("|")[1]), Decimal(ln.split("|")[2])) for ln in
+            q(db, "select control_date, count(*), sum(control_net_amount) from omnispace_api.v_withheld "
+                  "where counted_in_control group by 1").splitlines()}
+    ctl = {str(d): (n, net) for d, n, net in wq(wh, "select control_date, order_lines, net_sales from "
+                                                    "omnispace_wh.control_total where org_code='KPOP'")}
+    z = (0, Decimal("0"))
+    check("3.3: on every control date, control = warehouse lines + withheld lines, counted outside the loader",
+          all(ctl[d][0] == whl.get(d, z)[0] + held.get(d, z)[0] and ctl[d][1] == whl.get(d, z)[1] + held.get(d, z)[1]
+              for d in ctl), [d for d in ctl if ctl[d][0] != whl.get(d, z)[0] + held.get(d, z)[0]])
+
+    # real WINDOW_EXPIRED: open a window, let the store's clean-up remove a version it needs, then sync
+    def crash(entity, page):
+        if entity == "order_lines" and page == 2:
+            raise RuntimeError("simulated crash")
+    lg.page_hook = crash
+    lg.s = settings(wh, tolerance="0.00", page_limit=7)
+    try:
+        lg.run(until_override=snow())
+    except RuntimeError:
+        pass
+    lg.db.close()
+    old = wq(wh, "select watermark, open_batch_id, open_until from omnispace_wh.sync_state "
+                 "where org_code='KPOP' and entity='order_lines'")[0]
+    before = wh_records(wh, "KPOP", "order_lines")
+
+    def bump(o):   # one more card on order o, with its subtotal, as KpopHAVEN's own 3.3 tests change an order
+        return (f"update public.order_items set quantity = quantity + 1 where order_id = '{K.U(o)}' "
+                f"and variant_id = '{K.U('v_card')}';"
+                f"update public.orders set subtotal_centavos = subtotal_centavos + 5000 where id = '{K.U(o)}';"
+                "select omnispace_api.publish_all();")
+    psql(db, bump("o1"))      # the open window needs the version this replaces
+    psql(db, "update omnispace_api.config set value = '0' where key = 'window_retention_hours';")
+    psql(db, bump("o5"))      # a real batch: its clean-up removes that kept version and moves the expiry mark
+    psql(db, "update omnispace_api.config set value = '168' where key = 'window_retention_hours';")
+    rc_, _, er = psql(db, f"select omnispace_api.get_page('order_lines', '2000-01-01T00:00:00.000Z', null, "
+                          f"'{old[2]}', 7)", ok_fail=True)
+    check("3.3: the open window is now refused by the adapter itself (PT410 WINDOW_EXPIRED)",
+          rc_ != 0 and "WINDOW_EXPIRED" in er, er[:200])
+    floor = q(db, "select omnispace_api.iso(expired_through) from omnispace_api.window_floor where entity='order_lines'")
+    wait = (parse_ts(floor) - parse_ts(snow())).total_seconds() + 62
+    if wait > 0:
+        print(f"(waiting {wait:.0f} s so the adapter's default window, now minus 60 s, is past the expiry mark)", flush=True)
+        time.sleep(wait)
+    lg = loader(wh, "KPOP", proj, KEY_KPOP, s=settings(wh, tolerance="0.00", page_limit=7))
+    res = lg.run()
+    b = {x.entity: x for x in res.batches}
+    fb = wq(wh, "select updated_until from omnispace_wh.sync_batch where batch_id = %s", (b["order_lines"].batch_id,))[0][0]
+    check("3.3: the next sync discards the expired window and reads a fresh one; the run is ok",
+          res.status == "ok" and b["order_lines"].status == "ok" and b["order_lines"].expired_batch_id == old[1],
+          (res.status, res.error, b["order_lines"]))
+    got = wh_records(wh, "KPOP", "order_lines")
+    changed = {k for k in got if got[k] != before.get(k)}
+    check("3.3: after recovery the warehouse order lines equal a full fresh snapshot, both changes included",
+          got == owner_truth("order_lines", fb)
+          and {got[k]["source_order_id"] for k in changed} >= {K.U("o1"), K.U("o5")}, len(changed))
+    st = wq(wh, "select watermark, open_batch_id from omnispace_wh.sync_state where org_code='KPOP' and entity='order_lines'")[0]
+    check("3.3: the checkpoint moved to the fresh window's end and nothing is left open",
+          st == (fb, None) and fb != old[2], (st, fb, old[2]))
+    check("3.3: daily totals still reconcile exactly after recovery (with the export)",
+          all(r["status"] == "ok" for r in recon2(wh, "KPOP").values()))
+    lg.db.close()
+    proj.close()
+    psql("postgres", f"drop database if exists {db} with (force);")
+
+
+def t_zpu_002(wh):
+    print("\n-- ZPU on a warehouse with 002 applied (what the hourly sync will see after the upgrade)")
+    init_wh(wh, with_002=True)
+    proj = FakeProject(PgBackend(DSN(ZSTORE)), KEY_ZPU, {SYNC_EMAIL: (SYNC_PW, Z.SYNC)})
+    lg = OrgLoader(settings(wh, page_limit=50), "ZPU", psycopg.connect(DSN(wh)),
+                   Gateway("ZPU", proj.url, KEY_ZPU, SYNC_EMAIL, SYNC_PW, allow_insecure_localhost=True,
+                           retries=2, backoff=0.01))
+    res = lg.run(until_override=q(ZSTORE, "select omnispace_api.iso(now())"))
+    rc = recon2(wh, "ZPU")
+    check("ZPU with 002: run ok, every date ok, nothing withheld", res.status == "ok" and rc
+          and all(r["status"] == "ok" and r["hl"] == 0 and r["hnet"] == 0 for r in rc.values()), res.status)
+    h = wq(wh, "select count(*) from omnispace_wh.reconciliation_history where org_code='ZPU'")[0][0]
+    lg.run(until_override=q(ZSTORE, "select omnispace_api.iso(now())"))
+    check("ZPU with 002: a second run adds no reconciliation history rows (same result)",
+          wq(wh, "select count(*) from omnispace_wh.reconciliation_history where org_code='ZPU'")[0][0] == h)
+    lg.db.close()
+    proj.close()
+
+
 
 def main():
     t0 = time.time()
@@ -775,12 +1178,20 @@ def main():
     print("\nbuilding the ZPU store (final schema + 010 + 020 + 030, fictional data) ...", flush=True)
     build_zpu()
     t_zpu(wh)
+    t_zpu_002(f"{P}_wh_zpu002")
     t_wrong_org(proj, wh)
+    t_withheld_ref(f"{P}_wh_old", f"{P}_wh_withheld")
+    t_expiry_ref(f"{P}_wh_expiry")
+    if A.kpop33_011 and A.kpop33_020 and A.kpop33_030 and not A.fast:
+        t_kpop33(f"{P}_wh_kpop33")
+    else:
+        print("\n(KpopHAVEN 3.3 section skipped: pass --kpop33-011, --kpop33-020 and --kpop33-030, without --fast)")
     t_kpop_auth_and_resume(proj, f"{P}_wh_resume")
     if not A.fast:
         t_cli(proj, f"{P}_wh_cli")
     proj.close()
-    for db in (f"{P}_wh_resume", f"{P}_wh_cli"):
+    for db in (f"{P}_wh_resume", f"{P}_wh_cli", f"{P}_wh_zpu002", f"{P}_wh_old", f"{P}_wh_withheld",
+               f"{P}_wh_expiry", f"{P}_wh_kpop33"):
         psql("postgres", f"drop database if exists {db} with (force);")
     print(f"\n{len(PASS)} passed, {len(FAIL)} failed  ({time.time() - t0:.0f} s)")
     if FAIL:

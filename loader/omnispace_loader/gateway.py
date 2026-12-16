@@ -41,6 +41,12 @@ class UnsafeKey(GatewayError):
     code = "UNSAFE_KEY"
 
 
+class WindowExpired(GatewayError):
+    """HTTP 410 WINDOW_EXPIRED: the store no longer keeps every version this window needs (RECOVERY.md section 3).
+    The window must be discarded and a fresh one started from the last fully applied checkpoint."""
+    code = "WINDOW_EXPIRED"
+
+
 def check_publishable_key(key: str) -> None:
     """Refuse anything that is not a publishable / anon key (contract section 2)."""
     if not key:
@@ -134,6 +140,8 @@ class Gateway:
                 raise AccessDenied(f"{self.org}: {message or 'access denied'} (HTTP {status}).")
             if status == 400:
                 raise ContractRequestError(f"{self.org}: {message or 'bad request'}")
+            if status == 410:
+                raise WindowExpired(f"{self.org}: {message or 'WINDOW_EXPIRED'}")
             if status == 501:
                 raise NotImplementedEntity(f"{self.org}: {message or 'ENTITY_NOT_IMPLEMENTED'}")
             raise GatewayError(f"{self.org}: HTTP {status} {message or ''}".strip())
