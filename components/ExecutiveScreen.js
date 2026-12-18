@@ -43,7 +43,7 @@ function Tile({ label, value, note, tone, hint }) {
 const STATE_ICON = { healthy: CircleCheck, attention: CircleAlert, not_live: CircleDashed };
 const STATE_PILL = { healthy: "succeeded", attention: "partial", not_live: "" };
 
-function StoreRow({ s, isAdmin, now }) {
+function StoreRow({ s, isAdmin, now, currency }) {
   const Icon = STATE_ICON[s.state];
   const d = s.details;
   return (
@@ -59,6 +59,16 @@ function StoreRow({ s, isAdmin, now }) {
             ? s.reasons[0]
             : `Data through ${s.lastDataDay ? dayLabel(s.lastDataDay) : "–"} · synced ${agoLabel(s.lastSuccessAt, now)}`}
         </span>
+        <span className="exec-store-sales small">
+          {s.sales ? (
+            <>
+              <strong>{displayMoney(s.sales.net_sales_php, { currency })}</strong>
+              <span className="muted">{s.sales.share == null ? "" : `${Math.round(s.sales.share * 100)}% of sales`}</span>
+            </>
+          ) : (
+            <span className="muted">No sales in period</span>
+          )}
+        </span>
         <StatusBadge value={STATE_PILL[s.state]} label={s.label} />
       </summary>
       <div className="exec-store-body">
@@ -72,6 +82,14 @@ function StoreRow({ s, isAdmin, now }) {
           <p className="small">Everything checks out: recent sync, no held records and daily totals match the store.</p>
         ) : null}
         <div className="meta-strip small">
+          {s.sales ? (
+            <span>
+              <span className="muted">Orders </span>
+              {countFmt(s.sales.orders)}
+              <span className="muted"> · gross margin </span>
+              {pctValue(s.sales.gross_margin_pct)}
+            </span>
+          ) : null}
           <span>
             <span className="muted">Last good sync </span>
             {s.lastSuccessAt ? dateTimeLabel(s.lastSuccessAt) : "never"}
@@ -334,11 +352,11 @@ export default function ExecutiveScreen() {
               value={displayMoney(k.net_sales_php, { currency })}
               note={net.text}
               tone={net.tone}
-              hint="Sales after discounts, before tax and shipping."
+              hint="Sales after discounts, before tax and shipping. Returns are shown separately, not taken off."
             />
-            <Tile label="Orders" value={countFmt(k.orders)} note={ord.text} tone={ord.tone} hint="Number of separate orders." />
+            <Tile label="Transactions" value={countFmt(k.orders)} note={ord.text} tone={ord.tone} hint="Completed orders." />
             <Tile
-              label="Average order"
+              label="Average basket"
               value={k.avg_order_value_php == null ? "–" : displayMoney(k.avg_order_value_php, { currency })}
               note={aov.text}
               tone={aov.tone}
@@ -350,7 +368,7 @@ export default function ExecutiveScreen() {
               note={
                 k.gross_margin_pct == null
                   ? "These stores don't send product costs yet"
-                  : `Based on the ${pctValue(k.cost_coverage_pct, 0)} of sales that have a cost`
+                  : `${displayMoney(k.gross_profit_php, { currency })} gross profit, on the ${pctValue(k.cost_coverage_pct, 0)} of sales that have a cost`
               }
               hint="Profit after product cost, as a share of the sales that have a cost."
             />
@@ -365,11 +383,11 @@ export default function ExecutiveScreen() {
           <section className="card">
             <div className="section-head">
               <h2>Stores</h2>
-              <span className="muted small">Tap a store for details</span>
+              <span className="muted small">Sales for the period · tap a store for details</span>
             </div>
             <div className="exec-stores">
               {view.health.map((s) => (
-                <StoreRow key={s.org_code} s={s} isAdmin={isAdmin} now={state.at || new Date()} />
+                <StoreRow key={s.org_code} s={s} isAdmin={isAdmin} now={state.at || new Date()} currency={currency} />
               ))}
             </div>
           </section>

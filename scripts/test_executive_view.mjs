@@ -16,8 +16,10 @@ import {
   mismatchesByOrg,
   periodKpis,
   storeHealth,
+  storeSales,
   warehouseFreshness,
 } from "../lib/executive.js";
+import { HOME_PATH, NAV, navFor } from "../lib/config.js";
 import { addDays } from "../lib/olap.js";
 
 let pass = 0;
@@ -260,6 +262,32 @@ console.log("== D: whole page with a live-like situation");
   check(eq(view.kpis.compared, ["KPOP", "PSG", "ZPU"]) && view.kpis.notCompared.length === 0, "change compares the stores with sales in both periods", JSON.stringify(view.kpis.compared));
   check(view.kpis.change.net_sales_php < -0.5, "sales stopping on 1 Dec shows as a big drop, not hidden", String(view.kpis.change.net_sales_php));
   check(view.series.length === 30 && view.series.some((p) => p.net_sales_php === null), "30 daily points with gaps where nothing arrived");
+}
+
+// ======================================================== E: store sales and navigation
+console.log("== E: store sales, landing page and sidebar groups");
+{
+  const b = execBounds("7d", TODAY);
+  const rows = [
+    day("A", TODAY, 600, 6, { costed: 600, gp: 120, cogs: 480 }),
+    day("A", addDays(TODAY, -1), 400, 4, { costed: 0 }),
+    day("B", TODAY, 1000, 10, { costed: 1000, gp: 500, cogs: 500 }),
+    day("B", b.prevTo, 99999, 9),
+  ];
+  const ss = storeSales(rows, b);
+  check(ss.A.net_sales_php === 1000 && ss.B.net_sales_php === 1000, "store sales count only the period");
+  check(near(ss.A.share, 0.5) && near(ss.B.share, 0.5), "shares add up to the whole");
+  check(near(ss.A.gross_margin_pct, 20), "store margin uses only its sales that have a cost (A1)", String(ss.A.gross_margin_pct));
+  check(storeSales([], b).A === undefined, "a store with no sales has no row, not zero");
+
+  check(HOME_PATH === "/executive", "people land on the Executive View after signing in");
+  check(NAV[0].href === HOME_PATH, "Executive View is first in the sidebar");
+  check(NAV.every((n) => typeof n.group === "string" && n.group), "every sidebar item has a group");
+  const execGroups = [...new Set(navFor("executive").map((n) => n.group))];
+  check(eq(execGroups, ["Overview", "Business analytics", "Advanced analytics"]), "executives see only business groups", JSON.stringify(execGroups));
+  const seen = [];
+  for (const n of NAV) if (seen[seen.length - 1] !== n.group) seen.push(n.group);
+  check(seen.length === new Set(seen).size, "each group's items sit together, so each label shows once", JSON.stringify(seen));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

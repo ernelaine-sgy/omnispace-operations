@@ -286,6 +286,18 @@ th {
   font-weight: 500;
   font-size: 0.95rem;
 }
+.side-group {
+  display: block;
+  margin: 12px 14px 2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--side-muted);
+}
+.side-group:first-child {
+  margin-top: 0;
+}
 .side-nav a:hover {
   background: var(--side-hover);
   color: var(--side-text-strong);
@@ -409,6 +421,9 @@ code {
     overflow-x: auto;
     scroll-padding-inline: 12px;
     scrollbar-width: thin;
+  }
+  .side-group {
+    display: none;
   }
   .side-nav a {
     flex: none;
@@ -931,7 +946,7 @@ input[type="number"] {
 }
 .exec-store summary {
   display: grid;
-  grid-template-columns: auto minmax(140px, 1fr) minmax(0, 2fr) auto;
+  grid-template-columns: auto minmax(140px, 1fr) minmax(0, 2fr) auto auto;
   align-items: center;
   gap: 10px 14px;
   padding: 10px 14px;
@@ -994,10 +1009,19 @@ input[type="number"] {
   .exec-store summary {
     grid-template-columns: auto 1fr auto;
   }
+  .exec-store-sales {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
   .exec-store-meta {
     grid-column: 2 / -1;
   }
   .exec-asof {
     margin-left: 0;
   }
+}
+.exec-store-sales {
+  display: grid;
+  text-align: right;
+  white-space: nowrap;
 }

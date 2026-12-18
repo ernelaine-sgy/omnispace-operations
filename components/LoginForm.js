@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { getSupabase } from "../lib/supabase";
-import { APP_NAME, DEMO_ENABLED } from "../lib/config";
+import { APP_NAME, DEMO_ENABLED, HOME_PATH } from "../lib/config";
 
 export default function LoginForm() {
   const { session, loading, signInDemo } = useAuth();
@@ -15,7 +15,7 @@ export default function LoginForm() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!loading && session) router.replace("/dashboard");
+    if (!loading && session) router.replace(HOME_PATH);
   }, [loading, session, router]);
 
   async function onSubmit(e) {
