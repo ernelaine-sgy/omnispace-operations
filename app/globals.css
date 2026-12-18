@@ -887,3 +887,117 @@ input[type="number"] {
 .setting-control select {
   min-width: 170px;
 }
+
+/* ---- Executive View: one calm overview (components/ExecutiveScreen.js) ---- */
+.exec-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+}
+.exec-toolbar .olap-source {
+  margin: 0;
+}
+.exec-asof {
+  margin-left: auto;
+}
+.exec-headline {
+  border-left: 4px solid var(--line);
+  margin-bottom: 16px;
+}
+.exec-headline.good {
+  border-left-color: var(--good);
+}
+.exec-headline.warn {
+  border-left-color: #d97706;
+}
+.exec-headline-text {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.exec-fair {
+  margin: -6px 0 16px;
+}
+.exec-stores {
+  display: grid;
+  gap: 8px;
+}
+.exec-store {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.exec-store summary {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.exec-store summary::-webkit-details-marker {
+  display: none;
+}
+.exec-store summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.exec-store-name {
+  display: grid;
+}
+.exec-store-icon {
+  color: var(--muted);
+}
+.exec-store.healthy .exec-store-icon {
+  color: var(--good);
+}
+.exec-store.attention .exec-store-icon {
+  color: #d97706;
+}
+.exec-store-body {
+  padding: 0 14px 12px 46px;
+  display: grid;
+  gap: 10px;
+}
+.exec-reasons {
+  margin: 0;
+  padding-left: 18px;
+}
+.exec-store-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.exec-two {
+  margin-top: 16px;
+}
+.exec-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.exec-links li {
+  display: grid;
+  gap: 2px;
+}
+.chart .exec-gap {
+  fill: var(--muted);
+  opacity: 0.6;
+}
+@media (max-width: 640px) {
+  .exec-store summary {
+    grid-template-columns: auto 1fr auto;
+  }
+  .exec-store-meta {
+    grid-column: 2 / -1;
+  }
+  .exec-asof {
+    margin-left: 0;
+  }
+}
