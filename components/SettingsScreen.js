@@ -184,7 +184,7 @@ export default function SettingsScreen() {
 
       <section className="card">
         <div className="section-head">
-          <h2>Platform Settings (Super Admin, MFA aal2)</h2>
+          <h2>Platform Settings (Super Admin)</h2>
         </div>
         <div className="settings-list">
           {SYSTEM_SETTING_SPECS.map((spec) => (
