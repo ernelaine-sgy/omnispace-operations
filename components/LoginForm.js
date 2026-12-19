@@ -13,6 +13,7 @@ export default function LoginForm() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [show, setShow] = useState(false);
 
   useEffect(() => {
     if (!loading && session) router.replace(homeFor(role));
@@ -31,54 +32,74 @@ export default function LoginForm() {
     setBusy(false);
   }
 
+  // Laid out like the portal design's sign-in: brand panel on the left, the form on the right (form only on phones).
   return (
-    <main className="login">
-      <form className="card" onSubmit={onSubmit}>
-        <h1>{APP_NAME}</h1>
-        <p className="muted">Sign in with your organization account.</p>
-        <label>
-          Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        {error ? <p className="error">{error}</p> : null}
-        <button type="submit" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
-
-        {DEMO_ENABLED ? (
-        <div className="login-demo">
-          <p className="muted small">
-            <strong>Local Demo Preview</strong> (browser-only; does not connect to Supabase):
-          </p>
-          <div className="olap-row">
-            <button
-              type="button"
-              className="ghost olap-small-btn"
-              onClick={() => signInDemo("super_admin")}
-            >
-              Demo Super Admin
-            </button>
-            <button
-              type="button"
-              className="ghost olap-small-btn"
-              onClick={() => signInDemo("executive")}
-            >
-              Demo Executive
-            </button>
-          </div>
+    <div className="login-page">
+      <div className="login-brand">
+        <div className="brand" aria-hidden="true">
+          <img className="brand-light" src="/omnispace-official-light.svg" alt="" />
+          <img className="brand-dark" src="/omnispace-official.svg" alt="" />
         </div>
-        ) : null}
-      </form>
-    </main>
+        <div className="login-copy">
+          <span className="badge badge-info">
+            <span className="badge-dot" />
+            Centralized operations
+          </span>
+          <h1>One view across every store.</h1>
+          <p>Sales, data health and reports from every connected store, in one place.</p>
+        </div>
+      </div>
+      <main className="login-panel">
+        <div className="login-card">
+          <div className="mobile-login-logo brand" aria-hidden="true">
+            <img className="brand-light" src="/omnispace-official-light.svg" alt="" />
+          <img className="brand-dark" src="/omnispace-official.svg" alt="" />
+          </div>
+          <p className="eyebrow">Welcome back</p>
+          <h2>Sign in to {APP_NAME}</h2>
+          <p>Use your organization account.</p>
+          <form onSubmit={onSubmit}>
+            <label className="field">
+              <span>Email address</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <span className="password-input">
+                <input
+                  type={show ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+                <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"}>
+                  {show ? "Hide" : "Show"}
+                </button>
+              </span>
+            </label>
+            {error ? <div className="form-error">{error}</div> : null}
+            <button type="submit" className="btn btn-primary full" disabled={busy}>
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+
+          {DEMO_ENABLED ? (
+            <div className="login-demo">
+              <strong>Local demo preview</strong>
+              <span className="muted small">Browser only; does not connect to Supabase.</span>
+              <div className="olap-row">
+                <button type="button" className="btn btn-secondary" onClick={() => signInDemo("super_admin")}>
+                  Demo Super Admin
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={() => signInDemo("executive")}>
+                  Demo Executive
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </main>
+    </div>
   );
 }

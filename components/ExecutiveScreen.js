@@ -1,17 +1,18 @@
 "use client";
 
-// Executive View: one calm page that answers "how is the business doing, and can I trust these numbers?"
-// Numbers and health rules come from lib/executive.js; this file only loads rows and draws them.
+// Executive Dashboard: how the business did, and whether the numbers can be trusted. Laid out like the owner's
+// portal design (KPI cards, a trend panel with a side column, then a store scorecard). Numbers and health rules come
+// from lib/executive.js; this file only loads rows and draws them.
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ChartLine, CircleAlert, CircleCheck, CircleDashed, Clock, Database, FileText, LayoutGrid, Percent, Table2, Undo2 } from "lucide-react";
-import PageHeader from "./PageHeader";
-import { DataSourceBar, DemoBanner, MissingSourceNotice, StatusBadge } from "./DataSourceBar";
+import { ChartLine, CircleAlert, CircleCheck, CircleDashed, Database, FileText, LayoutGrid, Percent, TrendingUp } from "lucide-react";
+import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
 import { apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
-import { EXEC_RANGES, agoLabel, buildExecutiveView, execBounds } from "../lib/executive.js";
-import { StoreTrendChart } from "./ExecCharts";
+import { EXEC_RANGES, agoLabel, buildExecutiveView, execBounds, shortDay } from "../lib/executive.js";
+import { StoreMultiples } from "./ExecCharts";
+import { Badge, CardHead, Donut, Kpi, PageTitle, PeriodPicker, PeriodStrip, seriesClass } from "./ui";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
 import { countFmt, dateTimeLabel, dayLabel, displayMoney, pctValue } from "../lib/format";
@@ -32,125 +33,11 @@ function greeting(name) {
   return `Good ${part}${first ? `, ${first}` : ""}. Here's how the business did, up to yesterday.`;
 }
 
-function changeNote(value, days) {
-  if (value == null) return { text: "No earlier period to compare", tone: "" };
-  const pct = `${value >= 0 ? "+" : ""}${(value * 100).toFixed(1)}%`;
-  return { text: `${pct} vs the ${days} days before`, tone: value >= 0 ? "good" : "bad" };
-}
-
-function Tile({ label, value, note, tone, hint, icon: Icon, iconTone = "", action }) {
-  return (
-    <div className="kpi" title={hint}>
-      <div className="kpi-label">
-        <span>{label}</span>
-        {Icon ? (
-          <span className={`kpi-icon ${iconTone}`} aria-hidden="true">
-            <Icon size={18} strokeWidth={1.8} />
-          </span>
-        ) : null}
-      </div>
-      <div className="kpi-value">{value}</div>
-      {note ? <div className={`kpi-note ${tone || ""}`}>{note}</div> : null}
-      {action ? (
-        <Link className="kpi-action" href={action.href}>
-          {action.label}
-        </Link>
-      ) : null}
-    </div>
-  );
-}
-
+const signed = (v) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
 const STATE_ICON = { healthy: CircleCheck, attention: CircleAlert, not_live: CircleDashed };
-const STATE_PILL = { healthy: "succeeded", attention: "partial", not_live: "" };
-
-function StoreRow({ s, isAdmin, now, currency }) {
-  const Icon = STATE_ICON[s.state];
-  const d = s.details;
-  return (
-    <details className={`exec-store ${s.state}`}>
-      <summary>
-        <Icon size={18} aria-hidden="true" className="exec-store-icon" />
-        <span className="exec-store-name">
-          <strong>{s.org_name}</strong>
-          <span className="muted small">{s.org_code}</span>
-        </span>
-        <span className="exec-store-meta muted small">
-          {s.state === "not_live"
-            ? s.reasons[0]
-            : `Data through ${s.lastDataDay ? dayLabel(s.lastDataDay) : "–"} · synced ${agoLabel(s.lastSuccessAt, now)}`}
-        </span>
-        <span className="exec-store-sales small">
-          {s.sales ? (
-            <>
-              <strong>{displayMoney(s.sales.net_sales_php, { currency })}</strong>
-              <span className="muted">{s.sales.share == null ? "" : `${Math.round(s.sales.share * 100)}% of sales`}</span>
-            </>
-          ) : (
-            <span className="muted">No sales in period</span>
-          )}
-        </span>
-        <StatusBadge value={STATE_PILL[s.state]} label={s.label} />
-      </summary>
-      <div className="exec-store-body">
-        {s.state === "attention" ? (
-          <ul className="exec-reasons">
-            {s.reasons.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        ) : s.state === "healthy" ? (
-          <p className="small">Everything checks out: recent sync, no held records and daily totals match the store.</p>
-        ) : null}
-        <div className="meta-strip small">
-          {s.sales ? (
-            <span>
-              <span className="muted">Orders </span>
-              {countFmt(s.sales.orders)}
-              <span className="muted"> · gross margin </span>
-              {s.sales.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}
-            </span>
-          ) : null}
-          <span>
-            <span className="muted">Last good sync </span>
-            {s.lastSuccessAt ? dateTimeLabel(s.lastSuccessAt) : "never"}
-          </span>
-          {d.connection ? (
-            <span>
-              <span className="muted">Connection </span>
-              {d.connection.is_enabled ? d.connection.last_check_result || d.connection.status || "–" : "switched off"}
-            </span>
-          ) : null}
-          <span>
-            <span className="muted">Held for review </span>
-            {d.openHeld == null ? "visible to admins" : countFmt(d.openHeld)}
-          </span>
-          <span>
-            <span className="muted">Days not matching the store </span>
-            {d.mismatches == null ? "visible to admins" : countFmt(d.mismatches.count)}
-          </span>
-        </div>
-        <div className="exec-store-links">
-          <Link className="btn-link" href={`/organizations?org=${encodeURIComponent(s.org_code)}`}>
-            Open {s.org_code} in Organizations <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-          {isAdmin ? (
-            <Link className="btn-link" href="/data-integration">
-              Syncs and held records <ArrowRight size={14} aria-hidden="true" />
-            </Link>
-          ) : null}
-        </div>
-      </div>
-    </details>
-  );
-}
-
-const DEEPER = [
-  { href: "/dashboard", label: "Dashboard", text: "Full company numbers, targets and channels", roles: "all" },
-  { href: "/organizations", label: "Organizations", text: "One store in depth", roles: "all" },
-  { href: "/bi-analytics", label: "BI Analytics", text: "Trends and comparisons", roles: "all" },
-  { href: "/olap-explorer", label: "OLAP Explorer", text: "Ask your own questions and export", roles: "all" },
-  { href: "/admin/dashboard", label: "System Dashboard", text: "Sync runs, freshness and open issues", roles: "admin" },
-];
+const STATE_CLASS = { healthy: "health-ok", attention: "health-warn", not_live: "health-off" };
+const STATE_TONE = { healthy: "success", attention: "warning", not_live: "neutral" };
+const FRESH_TONE = { fresh: "success", aging: "warning", stale: "danger", unknown: "neutral" };
 
 async function loadLive(bounds, isAdmin) {
   const [organizations, connections, checkpoints, dailyKpis] = await Promise.all([
@@ -178,15 +65,22 @@ async function loadLive(bounds, isAdmin) {
         filters: [{ op: "eq", col: "status", val: "mismatch" }],
       }),
     ),
+    // Each store's newest and oldest day WITH SALES (a returns-only or empty day does not count): the newest says
+    // where its data stops, both decide whether it can be compared with the previous period.
     Promise.all(
-      codes.map((code) =>
-        optional(
-          apiSelect("v_daily_kpis", {
-            order: "full_date",
-            ascending: false,
-            limit: 1,
-            filters: [{ op: "eq", col: "org_code", val: code }],
-          }),
+      codes.flatMap((code) =>
+        [false, true].map((ascending) =>
+          optional(
+            apiSelect("v_daily_kpis", {
+              order: "full_date",
+              ascending,
+              limit: 1,
+              filters: [
+                { op: "eq", col: "org_code", val: code },
+                { op: "gt", col: "orders", val: 0 },
+              ],
+            }),
+          ),
         ),
       ),
     ),
@@ -205,15 +99,18 @@ async function loadLive(bounds, isAdmin) {
       : null,
   ]);
   const lastDataDay = {};
+  const firstDataDay = {};
   codes.forEach((code, i) => {
-    const row = newest[i]?.[0];
-    if (row) lastDataDay[code] = row.full_date;
+    const last = newest[2 * i]?.[0];
+    const first = newest[2 * i + 1]?.[0];
+    if (last) lastDataDay[code] = last.full_date;
+    if (first) firstDataDay[code] = first.full_date;
   });
   let heldByOrg = null;
   if (held && held.every((n) => n != null)) {
     heldByOrg = Object.fromEntries(codes.map((code, i) => [code, held[i]]));
   }
-  return { organizations, connections, checkpoints, dailyKpis, batches, reconciliation, lastDataDay, heldByOrg };
+  return { organizations, connections, checkpoints, dailyKpis, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg };
 }
 
 function loadDemo(today, isAdmin) {
@@ -236,8 +133,8 @@ export default function ExecutiveScreen() {
   const isAdmin = role === "super_admin";
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
-  const [currency, setCurrency] = useState("PHP");
   const [rangeKey, setRangeKey] = useState("30d");
+  const [sort, setSort] = useState("sales");
   const [state, setState] = useState({ status: "loading", data: null, error: null, at: null });
   const bounds = useMemo(() => execBounds(rangeKey, today), [rangeKey, today]);
 
@@ -249,7 +146,7 @@ export default function ExecutiveScreen() {
         const data = source === "demo" ? loadDemo(today, isAdmin) : await loadLive(bounds, isAdmin);
         if (!cancelled) setState({ status: "ready", data, error: null, at: new Date() });
       } catch (err) {
-        if (!cancelled) setState({ status: "error", data: null, error: explainApiError(err, "The Executive View"), at: null });
+        if (!cancelled) setState({ status: "error", data: null, error: explainApiError(err, "The Executive Dashboard"), at: null });
       }
     }
     load();
@@ -258,187 +155,286 @@ export default function ExecutiveScreen() {
     };
   }, [source, today, bounds, isAdmin]);
 
+  const now = state.at || new Date();
   const view = useMemo(
     () => (state.data ? buildExecutiveView(state.data, { bounds, today, now: state.at || new Date() }) : null),
     [state.data, state.at, bounds, today],
   );
 
+  const orgNames = useMemo(() => {
+    const out = {};
+    for (const o of (state.data?.organizations || []).slice().sort((x, y) => (x.org_key ?? 0) - (y.org_key ?? 0))) {
+      out[o.org_code] = o.org_name || o.org_code;
+    }
+    return out;
+  }, [state.data]);
+  const colour = (code) => seriesClass(Math.max(0, Object.keys(orgNames).indexOf(code)));
+
   const k = view?.kpis.current;
   const ch = view?.kpis.change;
-  const net = changeNote(ch?.net_sales_php, bounds.days);
-  const ord = changeNote(ch?.orders, bounds.days);
-  const aov = changeNote(ch?.avg_order_value_php, bounds.days);
-  const deeper = DEEPER.filter((l) => l.roles === "all" || isAdmin);
+  const days = bounds.days;
+  const live = view ? view.health.filter((s) => s.sales) : [];
+  const total = live.reduce((a, s) => a + (s.sales?.net_sales_php || 0), 0);
+  const scorecard = [...(view?.health || [])].sort((a, b) =>
+    sort === "name"
+      ? String(a.org_name).localeCompare(String(b.org_name))
+      : (b.sales?.net_sales_php || 0) - (a.sales?.net_sales_php || 0),
+  );
+  const why = view?.kpis.why || {};
+  const whyText = (code) => {
+    const w = why[code];
+    if (!w) return null;
+    if (w.reason === "behind") return `data stops on ${shortDay(w.day)}`;
+    if (w.reason === "new") return `data starts on ${shortDay(w.day)}`;
+    if (w.reason === "no_previous") return "no sales in the previous period";
+    return "no sales in this period";
+  };
+  const changeOf = (code) => {
+    if (!view || !view.kpis.compared.includes(code)) return null;
+    const rows = (state.data?.dailyKpis || []).filter((r) => r.org_code === code);
+    const sum = (from, to) => rows.filter((r) => r.full_date >= from && r.full_date <= to).reduce((a, r) => a + Number(r.net_sales_php || 0), 0);
+    const cur = sum(bounds.from, bounds.to);
+    const prev = sum(bounds.prevFrom, bounds.prevTo);
+    return prev > 0 ? (cur - prev) / prev : null;
+  };
+  const noCost = !k || k.gross_profit_php == null || !k.cost_coverage_pct;
+  const comparedNote =
+    view && view.kpis.compared.length
+      ? `vs the previous ${days} days${view.kpis.notCompared.length ? `, ${view.kpis.compared.map((c) => orgNames[c] || c).join(" and ")} only` : ""}`
+      : "No store can be compared with the previous period";
 
   return (
-    <div className="exec">
-      <div className="page-title">
-        <PageHeader title="Executive View" subtitle={greeting(displayName)} />
-        <div className="page-actions">
-          <Link className="btn btn-secondary" href="/dashboard">
-            <LayoutGrid size={16} aria-hidden="true" /> Dashboard
-          </Link>
-          <Link className="btn btn-primary" href="/olap-explorer">
-            <Table2 size={16} aria-hidden="true" /> Explore OLAP
-          </Link>
-        </div>
-      </div>
+    <>
+      <PageTitle
+        title="Executive Dashboard"
+        subtitle={greeting(displayName)}
+        actions={
+          <>
+            <Link className="btn btn-secondary" href="/olap-explorer?tab=reports">
+              <FileText size={16} aria-hidden="true" /> Report Center
+            </Link>
+            <Link className="btn btn-primary" href="/olap-explorer">
+              <LayoutGrid size={16} aria-hidden="true" /> Explore OLAP
+            </Link>
+          </>
+        }
+      />
+
+      <PeriodStrip
+        title={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)}`}
+        note={`Asia/Manila · complete days, today excluded${state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}`}
+        status={
+          <>
+            {view ? (
+              <Badge tone={FRESH_TONE[view.freshness.state]} title="Syncs run about every 2 hours">
+                Warehouse {view.freshness.label.toLowerCase()}
+                {view.freshness.at ? ` · synced ${agoLabel(view.freshness.at, now)}` : ""}
+              </Badge>
+            ) : null}
+            <DataSourceBar source={source} setSource={setSource} note="" />
+          </>
+        }
+      >
+        <PeriodPicker ranges={EXEC_RANGES} value={rangeKey} onChange={setRangeKey} />
+      </PeriodStrip>
       {source === "demo" ? <DemoBanner /> : null}
 
-      <div className="period-strip">
-        <div className="period-context">
-          <span className="period-icon" aria-hidden="true">
-            <Clock size={18} />
-          </span>
-          <div>
-            <strong>
-              {dayLabel(bounds.from)} – {dayLabel(bounds.to)}
-            </strong>
-            <p className="small">
-              Asia/Manila · complete days, today excluded
-              {state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}
-            </p>
-          </div>
-        </div>
-        <div className="period-controls">
-          <div className="olap-seg" role="radiogroup" aria-label="Period">
-            {EXEC_RANGES.map((r) => (
-              <button
-                key={r.key}
-                type="button"
-                role="radio"
-                aria-checked={rangeKey === r.key}
-                className={rangeKey === r.key ? "on" : ""}
-                onClick={() => setRangeKey(r.key)}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-          <DataSourceBar source={source} setSource={setSource} currency={currency} setCurrency={setCurrency} note="" />
-        </div>
-      </div>
-
       {state.status === "error" ? (
-        <MissingSourceNotice
-          message={state.error?.text}
-          onUseDemo={DEMO_ENABLED ? () => setSource("demo") : undefined}
-        />
+        <MissingSourceNotice message={state.error?.text} onUseDemo={DEMO_ENABLED ? () => setSource("demo") : undefined} />
       ) : null}
 
       {view ? (
         <>
-          <section className={`card exec-headline ${view.headline.tone}`} aria-live="polite">
-            <p className="exec-headline-text">{view.headline.text}</p>
-            <p className="muted small">
-              Warehouse: <strong>{view.freshness.label}</strong>
-              {view.freshness.at ? ` · newest sync ${agoLabel(view.freshness.at, state.at || new Date())}` : ""}
-              {" · syncs run about every 2 hours"}
-            </p>
-          </section>
-
-          <div className="exec-kpis">
-            <Tile
-              label={`Net sales, ${bounds.days} days`}
-              value={displayMoney(k.net_sales_php, { currency })}
-              note={net.text}
-              tone={net.tone}
-              hint="Sales after discounts, before tax and shipping. Returns are shown separately, not taken off."
+          <div className="kpi-grid">
+            <Kpi
+              label="Net sales"
+              value={displayMoney(k.net_sales_php)}
+              note="Completed sales after discounts"
+              hint="Before tax and shipping. Refunds are shown separately, not taken off."
               icon={ChartLine}
               action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
-            <Tile
-              label="Transactions"
+            <Kpi
+              label="Sales growth"
+              value={ch.net_sales_php == null ? "N/A" : signed(ch.net_sales_php)}
+              note={comparedNote}
+              noteTone={ch.net_sales_php == null ? undefined : ch.net_sales_php >= 0 ? "up" : "down"}
+              hint="Only stores whose data covers both periods in full are compared."
+              icon={TrendingUp}
+              action={{ href: "/bi-analytics", label: "Explore sales" }}
+            />
+            <Kpi
+              label="Completed orders"
               value={countFmt(k.orders)}
-              note={ord.text}
-              tone={ord.tone}
-              hint="Completed orders, each counted once."
+              note={ch.orders == null ? "Orders in the period" : `${signed(ch.orders)} ${comparedNote}`}
               icon={FileText}
               action={{ href: "/olap-explorer", label: "Explore orders" }}
             />
-            <Tile
+            <Kpi
               label="Average order value"
-              value={k.avg_order_value_php == null ? "N/A" : displayMoney(k.avg_order_value_php, { currency })}
-              note={aov.text}
-              tone={aov.tone}
-              hint="Net sales divided by completed orders."
+              value={k.avg_order_value_php == null ? "N/A" : displayMoney(k.avg_order_value_php)}
+              note="Net sales per completed order"
               icon={Database}
-              iconTone="purple"
+              tone="purple"
               action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
-            <Tile
+            <Kpi
               label="Gross profit"
-              value={k.gross_profit_php == null || !k.cost_coverage_pct ? "N/A" : displayMoney(k.gross_profit_php, { currency })}
-              note={k.gross_profit_php == null || !k.cost_coverage_pct ? "No store sends product costs yet" : `Costed sales only: ${pctValue(k.cost_coverage_pct, 0)} of net sales`}
+              value={noCost ? "N/A" : displayMoney(k.gross_profit_php)}
+              note={noCost ? "No store sends product costs yet" : `For the ${pctValue(k.cost_coverage_pct, 0)} of sales that have a cost`}
               hint="Net sales minus the recorded cost of what was sold, for sales that have a cost."
               icon={ChartLine}
-              iconTone="teal"
+              tone="teal"
               action={{ href: "/bi-analytics", label: "Explore finance" }}
             />
-            <Tile
+            <Kpi
               label="Gross margin"
               value={k.gross_margin_pct == null ? "N/A" : pctValue(k.gross_margin_pct)}
-              note={k.gross_margin_pct == null ? "Needs product costs" : "Gross profit ÷ costed sales"}
+              note="Gross profit ÷ net sales that have a cost"
               hint="Worked out from totals, never by averaging the stores' margins."
               icon={Percent}
-              iconTone="purple"
+              tone="purple"
               action={{ href: "/bi-analytics", label: "Explore finance" }}
             />
-            <Tile
-              label="Returns"
-              value={displayMoney(k.refund_php, { currency })}
-              note={`${countFmt(k.returned_units)} units returned`}
-              hint="Refunds in the period. Not taken off net sales until you decide the definition."
-              icon={Undo2}
-              iconTone="amber"
-            />
           </div>
-          {view.kpis.notCompared.length && view.kpis.compared.length ? (
-            <p className="muted small exec-fair">
-              Changes compare {view.kpis.compared.join(" and ")} only. {view.kpis.notCompared.join(" and ")}{" "}
-              {view.kpis.notCompared.length === 1 ? "has" : "have"} sales in only one of the two periods.
+          {view.kpis.notCompared.length ? (
+            <p className="fine-print">
+              Net sales include every store. Growth leaves out{" "}
+              {view.kpis.notCompared.map((c) => `${orgNames[c] || c} (${whyText(c)})`).join(" and ")}, so a gap in
+              the data never reads as a fall or a rise.
             </p>
           ) : null}
 
-          <section className="card">
-            <div className="section-head">
-              <h2>Stores</h2>
-              <span className="muted small">Sales for the period · tap a store for details</span>
+          <div className="dashboard-grid">
+            <section className="card trend-panel">
+              <CardHead title="Net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · PHP · each store on its own scale`} />
+              <StoreMultiples byOrg={view.byOrg} names={orgNames} />
+            </section>
+            <div className="dashboard-side">
+              <section className="card">
+                <CardHead title="Sales contribution" subtitle="Share of net sales and gross margin by store" />
+                {total > 0 ? (
+                  <Donut
+                    label={`Net sales ${displayMoney(total)} by store`}
+                    center={displayMoney(total)}
+                    parts={live.map((s) => ({ key: s.org_code, value: s.sales.net_sales_php, tone: colour(s.org_code) }))}
+                  />
+                ) : null}
+                <ul className="contribution">
+                  {[...live]
+                    .sort((a, b) => b.sales.net_sales_php - a.sales.net_sales_php)
+                    .map((s) => (
+                      <li key={s.org_code} className={colour(s.org_code)}>
+                        <Link className="contribution-name" href={`/organizations?org=${encodeURIComponent(s.org_code)}`}>
+                          <i aria-hidden="true" />
+                          {s.org_name}
+                        </Link>
+                        <p>
+                          {displayMoney(s.sales.net_sales_php)} · {s.sales.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`}
+                        </p>
+                        <p className="muted">Gross margin: {s.sales.gross_margin_pct == null ? "N/A (no costs)" : pctValue(s.sales.gross_margin_pct)}</p>
+                      </li>
+                    ))}
+                </ul>
+                {!live.length ? <p className="muted small">No store has sales in this period.</p> : null}
+              </section>
+              <section className="card">
+                <CardHead title="Data health" subtitle={view.headline.text} />
+                <ul className="health-list">
+                  {view.health.map((s) => {
+                    const Icon = STATE_ICON[s.state];
+                    return (
+                      <li key={s.org_code}>
+                        <Icon size={18} className={STATE_CLASS[s.state]} aria-hidden="true" />
+                        <strong>
+                          {s.org_name} · {s.label}
+                        </strong>
+                        <p>
+                          {s.state === "healthy"
+                            ? `Synced ${agoLabel(s.lastSuccessAt, now)}; daily totals match the store.`
+                            : s.reasons.join(" ")}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             </div>
-            <div className="exec-stores">
-              {view.health.map((s) => (
-                <StoreRow key={s.org_code} s={s} isAdmin={isAdmin} now={state.at || new Date()} currency={currency} />
-              ))}
+          </div>
+
+          <section className="card">
+            <CardHead
+              title="Store scorecard"
+              subtitle="Sales for the period, change against the previous period, and how complete each store's data is."
+              action={
+                <label className="field scorecard-sort">
+                  <span>Sort by</span>
+                  <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                    <option value="sales">Net sales</option>
+                    <option value="name">Store</option>
+                  </select>
+                </label>
+              }
+            />
+            <div className="table-wrap" role="region" aria-label="Store scorecard" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Store</th>
+                    <th scope="col" className="r">Net sales</th>
+                    <th scope="col" className="r">Share</th>
+                    <th scope="col" className="r">Growth</th>
+                    <th scope="col" className="r">Gross margin</th>
+                    <th scope="col" className="r">Sales with a cost</th>
+                    <th scope="col">Data through</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scorecard.map((s) => {
+                    const g = changeOf(s.org_code);
+                    return (
+                      <tr key={s.org_code}>
+                        <th scope="row">
+                          <Link className="table-link" href={`/organizations?org=${encodeURIComponent(s.org_code)}`}>
+                            {s.org_name}
+                          </Link>
+                          <small>{s.org_code}</small>
+                        </th>
+                        <td className="r">{s.sales ? displayMoney(s.sales.net_sales_php) : "–"}</td>
+                        <td className="r">{s.sales?.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`}</td>
+                        <td className="r" title={whyText(s.org_code) || undefined}>
+                          {g == null ? <span className="muted">{whyText(s.org_code) ? "Not compared" : "–"}</span> : signed(g)}
+                        </td>
+                        <td className="r">{s.sales?.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}</td>
+                        <td className="r">{s.sales ? pctValue(costShare(state.data.dailyKpis, s.org_code, bounds), 0) : "–"}</td>
+                        <td>{s.lastDataDay ? shortDay(s.lastDataDay) : "No data yet"}</td>
+                        <td>
+                          <Badge tone={STATE_TONE[s.state]}>{s.label}</Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
-
-          <div className="two exec-two">
-            <section className="card">
-              <div className="section-head">
-                <h2>Daily net sales by store</h2>
-              </div>
-              <StoreTrendChart byOrg={view.byOrg} currency={currency} />
-            </section>
-            <section className="card">
-              <div className="section-head">
-                <h2>Go deeper</h2>
-              </div>
-              <ul className="exec-links">
-                {deeper.map((l) => (
-                  <li key={l.href}>
-                    <Link className="btn-link" href={l.href}>
-                      {l.label} <ArrowRight size={14} aria-hidden="true" />
-                    </Link>
-                    <span className="muted small">{l.text}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
         </>
       ) : state.status === "loading" ? (
         <p className="muted">Loading…</p>
       ) : null}
-    </div>
+    </>
   );
+}
+
+// Share of a store's net sales in the period that has a recorded cost (A1 cost coverage), in percent.
+function costShare(rows, code, bounds) {
+  let net = 0;
+  let costed = 0;
+  for (const r of rows || []) {
+    if (r.org_code !== code || r.full_date < bounds.from || r.full_date > bounds.to) continue;
+    net += Number(r.net_sales_php || 0);
+    costed += Number(r.net_sales_costed_php || 0);
+  }
+  return net > 0 ? (costed * 100) / net : null;
 }
