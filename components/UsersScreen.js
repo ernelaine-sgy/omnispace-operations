@@ -10,6 +10,7 @@ import {
   StatusBadge,
 } from "./DataSourceBar";
 import { useAuth } from "../lib/auth";
+import { getSupabase } from "../lib/supabase";
 import { ROLE_LABELS, ROLES } from "../lib/config";
 import { apiRpc, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
@@ -26,6 +27,8 @@ export default function UsersScreen() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [busyId, setBusyId] = useState("");
   const [feedback, setFeedback] = useState({ tone: "", text: "" });
+  const [newUser, setNewUser] = useState({ email: "", full_name: "", password: "", role: ROLES.EXECUTIVE, org_code: "PSG", is_active: true });
+  const [creating, setCreating] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setState((prev) => ({ ...prev, status: "loading", error: null }));
@@ -102,6 +105,53 @@ export default function UsersScreen() {
     }
   }
 
+  async function handleCreateUser(e) {
+    e.preventDefault();
+    setCreating(true);
+    setFeedback({ tone: "", text: "" });
+    try {
+      if (source === "demo") {
+        setDemoStore((prev) => ({
+          ...prev,
+          users: [
+            ...prev.users,
+            {
+              id: `demo-${Date.now()}`,
+              email: newUser.email,
+              full_name: newUser.full_name,
+              role: newUser.role,
+              org_code: newUser.role === ROLES.STORE_USER ? newUser.org_code : null,
+              is_active: newUser.is_active,
+              created_at: new Date().toISOString(),
+            },
+          ],
+        }));
+        setNewUser({ email: "", full_name: "", password: "", role: ROLES.EXECUTIVE, org_code: "PSG", is_active: true });
+        setFeedback({ tone: "good", text: "User added (demo)." });
+      } else {
+        const { data: sess } = await getSupabase().auth.getSession();
+        const token = sess?.session?.access_token;
+        const res = await fetch("/api/admin/users", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(newUser),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error || "Could not create user.");
+        setNewUser({ email: "", full_name: "", password: "", role: ROLES.EXECUTIVE, org_code: "PSG", is_active: true });
+        setFeedback({ tone: "good", text: `User ${json.email} created and ready.` });
+        await loadUsers();
+      }
+    } catch (err) {
+      setFeedback({ tone: "bad", text: err?.message || "Could not create user." });
+    } finally {
+      setCreating(false);
+    }
+  }
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return state.users.filter((u) => {
@@ -136,6 +186,58 @@ export default function UsersScreen() {
           {feedback.text}
         </div>
       ) : null}
+
+      <section className="card mb-4">
+        <div className="section-head">
+          <h2>Add User</h2>
+          <span className="muted small">Create an Executive, Super Admin, or Store Account</span>
+        </div>
+        <form onSubmit={handleCreateUser} className="olap-row" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <input
+            type="email"
+            placeholder="Email address"
+            value={newUser.email}
+            onChange={(e) => setNewUser((s) => ({ ...s, email: e.target.value }))}
+            required
+            style={{ minWidth: "200px" }}
+          />
+          <input
+            type="text"
+            placeholder="Full name (optional)"
+            value={newUser.full_name}
+            onChange={(e) => setNewUser((s) => ({ ...s, full_name: e.target.value }))}
+            style={{ minWidth: "160px" }}
+          />
+          <input
+            type="password"
+            placeholder="Password (8+ chars)"
+            value={newUser.password}
+            onChange={(e) => setNewUser((s) => ({ ...s, password: e.target.value }))}
+            required
+            minLength={8}
+            style={{ minWidth: "150px" }}
+          />
+          <select value={newUser.role} onChange={(e) => setNewUser((s) => ({ ...s, role: e.target.value }))} aria-label="New user role">
+            <option value={ROLES.EXECUTIVE}>Executive</option>
+            <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+            <option value={ROLES.STORE_USER}>Store Account</option>
+          </select>
+          {newUser.role === ROLES.STORE_USER ? (
+            <select value={newUser.org_code} onChange={(e) => setNewUser((s) => ({ ...s, org_code: e.target.value }))} aria-label="New user store">
+              <option value="PSG">PSG</option>
+              <option value="KPOP">KPOP</option>
+              <option value="ZPU">ZPU</option>
+            </select>
+          ) : null}
+          <label className="olap-inline small">
+            <input type="checkbox" checked={newUser.is_active} onChange={(e) => setNewUser((s) => ({ ...s, is_active: e.target.checked }))} />
+            Active immediately
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={creating}>
+            {creating ? "Creating…" : "Add User"}
+          </button>
+        </form>
+      </section>
 
       <div className="olap-toolbar">
         <input

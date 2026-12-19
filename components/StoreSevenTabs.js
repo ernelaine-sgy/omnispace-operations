@@ -36,11 +36,6 @@ function MissingContractCard({ title, missingFields, reason }) {
           </span>
         ))}
       </div>
-      <div className="mt-3">
-        <Link href="/collaboration" className="btn btn-secondary">
-          Request data in Collaboration
-        </Link>
-      </div>
     </section>
   );
 }
