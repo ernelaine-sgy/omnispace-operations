@@ -83,6 +83,8 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   const [olapState, setOlapState] = useState({ status: "idle", data: null, error: null });
   const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [forecastBusy, setForecastBusy] = useState(false);
+  const [forecastReload, setForecastReload] = useState(0);
   const cfg = STORE_CONFIG[orgCode] || STORE_CONFIG.PSG;
   const money = (v) => displayMoney(v, "PHP");
 
@@ -185,7 +187,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     return () => {
       cancelled = true;
     };
-  }, [activeTab, orgCode, source, bounds.from, bounds.to, today]);
+  }, [activeTab, orgCode, source, bounds.from, bounds.to, today, forecastReload]);
 
   if (activeTab === "sales") {
     const rows = (olapState.data || []).slice().sort((a, b) => Number(b.net_sales || 0) - Number(a.net_sales || 0));
@@ -356,6 +358,18 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   }
 
   // forecasts tab
+  async function handleGenerateForecast() {
+    setForecastBusy(true);
+    try {
+      await apiRpc("generate_baseline_forecast", { p_org_code: orgCode, p_horizon_days: 14 });
+      setForecastReload((n) => n + 1);
+    } catch {
+      // ignore
+    } finally {
+      setForecastBusy(false);
+    }
+  }
+
   async function reviewReorder(recId, nextStatus) {
     setReviewBusy(true);
     try {
@@ -427,6 +441,13 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             fRun
               ? `Model: ${fRun.model_name} · MAE ${money(fRun.mae)} · WAPE ${fRun.wape_pct}% · 80% coverage ${fRun.interval_coverage_pct}%`
               : "14-day sales outlook & human-approved reorder recommendations"
+          }
+          action={
+            source !== "demo" ? (
+              <button type="button" className="btn btn-primary" disabled={forecastBusy} onClick={handleGenerateForecast}>
+                {forecastBusy ? "Generating…" : fRun ? "Refresh Forecast" : "Generate Forecast"}
+              </button>
+            ) : null
           }
         />
         {forecastOption ? (
