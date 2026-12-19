@@ -27,6 +27,10 @@ on:
         type: choice
         options: [sync, check]
         default: sync
+      settle_s:
+        description: "Seconds to wait before reading (0 to 300). /api/sync-hook sets 90 when a store pings, because each store's gateway only hands out changes older than 60 seconds."
+        required: false
+        default: "0"
 
 permissions:
   contents: read
@@ -68,6 +72,16 @@ jobs:
             [ "$WANT_FULL" = "true" ] && echo "::notice::Full logs stay off while the repository is public."
           fi
           true
+
+      - name: Let the store's latest change settle
+        if: github.event_name == 'workflow_dispatch' && inputs.settle_s != '' && inputs.settle_s != '0'
+        env:
+          SETTLE_S: ${{ inputs.settle_s }}
+        run: |
+          case "$SETTLE_S" in (*[!0-9]*|'') echo "::error::settle_s must be a whole number of seconds"; exit 1;; esac
+          if [ "$SETTLE_S" -gt 300 ]; then echo "::error::settle_s must be 300 or less"; exit 1; fi
+          echo "Waiting ${SETTLE_S}s so the change that started this run is old enough for the store's gateway."
+          sleep "$SETTLE_S"
 
       - name: Run the loader
         env:
