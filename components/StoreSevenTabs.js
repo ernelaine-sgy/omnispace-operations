@@ -23,23 +23,24 @@ export const STORE_TABS = [
 
 function MissingContractCard({ title, missingFields, reason }) {
   return (
-    <section className="card" style={{ borderLeft: "4px solid var(--amber, #d97706)" }}>
-      <CardHead title={title} subtitle="Contract v1.4 data prerequisite" />
+    <section className="card" style={{ borderLeft: "4px solid var(--warning, #d97706)" }}>
+      <CardHead title={title} subtitle="Awaiting Contract v1.4 data from store" />
       <p className="small">
         <Info size={15} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "6px" }} />
         {reason}
       </p>
       <div className="olap-row mt-2" style={{ flexWrap: "wrap", gap: "6px" }}>
         {missingFields.map((f) => (
-          <code key={f} className="small" style={{ padding: "2px 8px", borderRadius: "6px", background: "rgba(217,119,6,0.12)" }}>
+          <span key={f} className="badge badge-warning">
             {f}
-          </code>
+          </span>
         ))}
       </div>
-      <p className="muted small mt-3">
-        No numbers are invented here. Request these fields via{" "}
-        <Link href="/collaboration">Collaboration → Data Requests</Link> when ready to upgrade the store contract.
-      </p>
+      <div className="mt-3">
+        <Link href="/collaboration" className="btn btn-secondary">
+          Request data in Collaboration
+        </Link>
+      </div>
     </section>
   );
 }
@@ -52,9 +53,9 @@ const STORE_CONFIG = {
     profitSub: "Identify high-volume, low-margin SKUs and cost coverage",
     invTitle: "Slow & Obsolete Stock (ZPU)",
     invSub: "Products with 0 units sold in 30d or >180 days of stock on hand",
-    salesMissing: ["component_generation", "compatibility_matrix"],
+    salesMissing: ["Component Generation", "Compatibility Matrix"],
     salesMissingReason: "Component generation and hardware compatibility analytics require Contract v1.4 attributes.",
-    invMissing: ["stock_receipt_date"],
+    invMissing: ["Stock Receipt Dates"],
     invMissingReason: "Exact receipt-date aging buckets require stock receipt dates in Contract v1.4.",
   },
   PSG: {
@@ -64,9 +65,9 @@ const STORE_CONFIG = {
     profitSub: "Gross margin % vs discount erosion per category",
     invTitle: "Inventory & Sell-Through Exceptions (ProSportsGear)",
     invSub: "Out-of-stock, low-stock, and high-cover items",
-    salesMissing: ["sport_tag", "season", "promotion_id", "weekly_promo_baseline"],
+    salesMissing: ["Sport Tag", "Season", "Promotion ID", "Promo Baseline"],
     salesMissingReason: "Weekly sales heatmaps by season and promotion lift require season and promotion identifiers in Contract v1.4.",
-    invMissing: ["size", "color", "opening_units", "receipts"],
+    invMissing: ["Size", "Color", "Opening Units", "Stock Receipts"],
     invMissingReason: "Size/color availability matrices and exact sell-through % require variant attributes and receipts in Contract v1.4.",
   },
   KPOP: {
@@ -76,9 +77,9 @@ const STORE_CONFIG = {
     profitSub: "Gross margin % and costed sales coverage",
     invTitle: "Available Stock & Allocation Risk (KpopHAVEN)",
     invSub: "Out-of-stock and low-cover releases/merchandise",
-    salesMissing: ["artist_group", "album_version", "release_date"],
+    salesMissing: ["Artist / Group", "Album Version", "Release Date"],
     salesMissingReason: "Release-aligned sales curves and margin by artist/album version require artist and release date fields in Contract v1.4.",
-    invMissing: ["preorder_committed_units", "inbound_shipment_units", "cancellation_count"],
+    invMissing: ["Pre-order Commitments", "Inbound Shipments", "Cancellations"],
     invMissingReason: "Pre-order allocation vs available/inbound stock requires pre-order commitment feeds in Contract v1.4.",
   },
 };
@@ -342,7 +343,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
         </section>
         <MissingContractCard
           title="Repeat Cohorts & Basket Affinity"
-          missingFields={["customer_cohort_view", "basket_co_occurrence"]}
+          missingFields={["Repeat Customer Cohorts", "Basket Co-occurrence"]}
           reason="Repeat-purchase cohorts and basket affinity require customer-grain OLAP aggregation (planned alongside Contract v1.4)."
         />
       </div>
@@ -353,7 +354,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     return (
       <MissingContractCard
         title={`Suppliers & Inbound Fulfillment (${orgName})`}
-        missingFields={["supplier_id", "supplier_name", "promised_receipt_date", "actual_receipt_date", "defect_return_flag"]}
+        missingFields={["Supplier Directory", "Lead Time Days", "Promised Receipt Date", "Actual Receipt Date", "Defect / Return Rate"]}
         reason="Supplier lead times, on-time delivery %, fill rate, and defect/return rates require supplier and inbound receipt entities in Contract v1.4."
       />
     );
@@ -430,15 +431,15 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           subtitle={
             fRun
               ? `Model: ${fRun.model_name} · MAE ${money(fRun.mae)} · WAPE ${fRun.wape_pct}% · 80% coverage ${fRun.interval_coverage_pct}%`
-              : "Run loader/forecast_job.py (or GitHub Actions forecast-job) to generate forecasts"
+              : "14-day sales outlook & human-approved reorder recommendations"
           }
         />
         {forecastOption ? (
           <EChartBox option={forecastOption} height={260} ariaLabel={`${orgName} sales forecast chart`} />
         ) : (
           <p className="muted small">
-            No forecast run recorded for {orgCode} yet. Once <code>loader/forecast_job.py</code> runs, historical actuals,
-            14-day forecasts, and 80% prediction intervals appear here.
+            No forecast run recorded for {orgCode} yet. Run the scheduled forecast workflow in GitHub Actions to generate
+            14-day demand projections and 80% prediction intervals.
           </p>
         )}
 
@@ -457,8 +458,8 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
                   <td>
                     {r.status === "pending" ? (
                       <div className="olap-row" style={{ gap: "4px" }}>
-                        <button type="button" className="olap-small-btn" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "approved")}>Approve</button>
-                        <button type="button" className="ghost olap-small-btn" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "rejected")}>Reject</button>
+                        <button type="button" className="btn btn-primary" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "approved")}>Approve</button>
+                        <button type="button" className="btn btn-secondary" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "rejected")}>Reject</button>
                       </div>
                     ) : "–"}
                   </td>

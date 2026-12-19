@@ -109,7 +109,7 @@ export default function CsvImportPanel({ onImported }) {
           <option value="inventory_snapshots">inventory_snapshots</option>
         </select>
         <input type="file" accept=".csv,text/csv" onChange={onFileChange} aria-label="Select CSV file" />
-        <button type="submit" className="olap-small-btn" disabled={busy || !rows.length}>
+        <button type="submit" className="btn btn-primary" disabled={busy || !rows.length}>
           {busy ? "Importing…" : `Import ${rows.length || ""} rows`}
         </button>
       </form>

@@ -1388,3 +1388,13 @@ b.mtd-target { position: absolute; top: -.25rem; bottom: -.25rem; width: 3px; ma
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
+
+/* Prevent short labels like "Business" or "Data quality" from splitting mid-word in narrow table columns */
+table th,
+table td {
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.badge {
+  white-space: nowrap;
+}
