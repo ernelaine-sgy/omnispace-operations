@@ -33,6 +33,8 @@ jobs:
         run: bash scripts/test_rollback.sh m32
       - name: Migration 33 rollback restores the exact earlier database
         run: bash scripts/test_rollback.sh m33
+      - name: Migration 35 rollback restores the exact earlier database
+        run: bash scripts/test_rollback.sh m35
       - name: Warehouse bridge copies the loader's records into the central warehouse
         run: bash bridge/test_bridge.sh
       - name: Live test files are up to date with the local tests
@@ -51,3 +53,5 @@ jobs:
         run: node scripts/test_executive_view.mjs
       - name: OLAP Explorer screen logic (part A)
         run: node scripts/test_olap_explorer.mjs
+      - name: Live page refresh
+        run: node scripts/test_live_refresh.mjs
