@@ -40,7 +40,6 @@ export async function POST(req) {
     const password = String(body.password || "");
     const fullName = String(body.full_name || "").trim();
     const role = String(body.role || "executive");
-    const orgCode = role === "store_user" ? String(body.org_code || "PSG").trim().toUpperCase() : null;
     const activate = body.is_active !== false;
 
     if (!email || !email.includes("@")) {
@@ -49,7 +48,7 @@ export async function POST(req) {
     if (password.length < 8) {
       return Response.json({ error: "Password must be at least 8 characters." }, { status: 400 });
     }
-    if (!["executive", "super_admin", "store_user"].includes(role)) {
+    if (!["executive", "super_admin"].includes(role)) {
       return Response.json({ error: "Invalid role." }, { status: 400 });
     }
 
@@ -70,7 +69,7 @@ export async function POST(req) {
       const { error: roleErr } = await callerClient.schema("api").rpc("admin_set_user_role", {
         p_user: newUserId,
         p_role: role,
-        p_org_code: orgCode,
+        p_org_code: null,
       });
       if (roleErr) return Response.json({ error: roleErr.message }, { status: 400 });
 
