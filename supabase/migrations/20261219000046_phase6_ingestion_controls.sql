@@ -18,9 +18,9 @@ language sql immutable set search_path = '' as $$
 $$;
 
 create or replace view api.v_quarantine_masked with (security_invoker = true) as
-  select q.quarantine_id, q.batch_id, q.org_key, o.org_code, q.entity, q.source_id,
+  select q.quarantine_id, q.batch_id, q.org_key, o.org_code, q.entity, q.source_record_key,
          integration.mask_sensitive_json(q.payload) as payload,
-         q.reasons, q.review_status, q.review_note, q.reviewed_by, q.reviewed_at, q.created_at
+         q.reasons, q.status, q.received_at, q.reviewed_by, q.reviewed_at, q.review_note, q.replayed_in_batch
     from integration.quarantine_record q
     join org.organization o on o.org_key = q.org_key;
 
