@@ -12,6 +12,7 @@ import { ChevronRight, Hourglass, LogOut, Menu, Moon, PanelLeft, Search, Setting
 import { useAuth } from "../lib/auth";
 import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, homeFor, navFor, navGroupsFor, navItemForPath } from "../lib/config";
 import NavIcon from "./NavIcon";
+import NotificationBell from "./NotificationBell";
 
 const initials = (name) =>
   (name || "?")
@@ -317,6 +318,7 @@ export default function AppShell({ children }) {
             >
               {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
             </button>
+            {isActive ? <NotificationBell /> : null}
             <div ref={profileRef} className="profile-area">
               <button type="button" className="profile-btn" aria-label="Profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)}>
                 <span className="avatar">{initials(name)}</span>
