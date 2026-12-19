@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { FlaskConical, ShieldAlert } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
+import MfaPanel from "./MfaPanel";
 
 // Data source switch (local demo builds only) and an optional note. Amounts are always shown in PHP: the earlier
 // USD option used a fixed 58.50 rate, which would have shown wrong figures, so it was removed.
@@ -60,17 +61,24 @@ export function DemoBanner({ actionNote = "nothing is saved to Supabase" }) {
 }
 
 export function MfaNotice({ aal, source }) {
+  const [open, setOpen] = useState(false);
   if (source !== "warehouse" || aal === "aal2") return null;
   return (
     <div className="olap-warn card" role="status">
-      <div className="olap-row">
-        <ShieldAlert size={18} aria-hidden="true" />
-        <span>
-          <strong>MFA session required for live changes.</strong> Your current session is{" "}
-          <code>{aal || "aal1"}</code>; live Super Admin write actions require <code>aal2</code> (TOTP MFA) while{" "}
-          <code>require_admin_mfa</code> is enabled.
-        </span>
+      <div className="olap-row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+        <div className="olap-row">
+          <ShieldAlert size={18} aria-hidden="true" />
+          <span>
+            <strong>MFA session required for live changes.</strong> Your current session is{" "}
+            <code>{aal || "aal1"}</code>; live Super Admin write actions require <code>aal2</code> (TOTP MFA) while{" "}
+            <code>require_admin_mfa</code> is enabled.
+          </span>
+        </div>
+        <button type="button" className="olap-small-btn" onClick={() => setOpen((v) => !v)}>
+          {open ? "Hide MFA" : "Verify / Set up MFA"}
+        </button>
       </div>
+      {open ? <MfaPanel onVerified={() => setOpen(false)} /> : null}
     </div>
   );
 }
