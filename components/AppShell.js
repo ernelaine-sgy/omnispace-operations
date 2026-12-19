@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { Hourglass, LogOut, ShieldAlert } from "lucide-react";
+import { ChevronRight, Hourglass, LogOut, ShieldAlert } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, homeFor, navFor, navItemForPath } from "../lib/config";
 import NavIcon from "./NavIcon";
@@ -20,15 +20,9 @@ const initials = (name) =>
 function Brand({ href = HOME_PATH }) {
   return (
     <Link href={href} className="brand" aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
-      {/* Placeholder mark. To use the real logo, add public/logo.png and replace this span with
-          <img src="/logo.png" alt="" width={42} height={42} className="brand-mark" /> */}
-      <span className="brand-mark" aria-hidden="true">
-        <NavIcon name="dashboard" size={20} />
-      </span>
-      <span className="brand-text">
-        <span className="brand-name">{APP_NAME}</span>
-        <span className="brand-tag">{APP_TAGLINE}</span>
-      </span>
+      {/* The official OmniSpace logo from the owner's portal design: dark lettering for light mode, light for dark. */}
+      <img src="/omnispace-official.svg" alt="" className="brand-logo brand-logo-light" width={144} height={128} />
+      <img src="/omnispace-official-light.svg" alt="" className="brand-logo brand-logo-dark" width={144} height={128} />
     </Link>
   );
 }
@@ -144,7 +138,30 @@ export default function AppShell({ children }) {
           </button>
         </div>
       </aside>
-      <main className="page">{content}</main>
+      <div className="workspace">
+        <header className="topbar">
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            <span>{current?.group || "Workspace"}</span>
+            <ChevronRight size={14} aria-hidden="true" />
+            <strong aria-current="page">{current?.label || APP_NAME}</strong>
+          </nav>
+          <div className="topbar-profile">
+            <span className="avatar" aria-hidden="true">
+              {initials(displayName || user?.email)}
+            </span>
+            <span className="topbar-user">
+              <strong className="truncate" title={user?.email || ""}>
+                {displayName}
+              </strong>
+              <small>
+                {role ? ROLE_LABELS[role] || role : "No access yet"}
+                {isDemoAuth ? " (Demo)" : ""}
+              </small>
+            </span>
+          </div>
+        </header>
+        <main className="page">{content}</main>
+      </div>
     </div>
   );
 }
