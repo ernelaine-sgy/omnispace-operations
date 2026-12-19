@@ -6,6 +6,7 @@ import { Building2, ChartLine, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import { StoreMultiples } from "./ExecCharts";
 import ProfitBridgePanel from "./ProfitBridgePanel";
+import StoreSevenTabs, { STORE_TABS } from "./StoreSevenTabs";
 import { daysBetween, recognizedRows } from "../lib/decision.js";
 import { dailySeriesByOrg, shortDay } from "../lib/executive.js";
 import { targetStatus } from "../lib/kpiMath.js";
@@ -33,6 +34,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
   const currency = "PHP";
   const [rangeKey, setRangeKey] = useState("30d");
   const [selectedOrg, setSelectedOrg] = useState(initialOrg || "PSG");
+  const [storeTab, setStoreTab] = useState("overview");
   const [state, setState] = useState({ status: "loading", data: null, error: null });
 
   const bounds = useMemo(() => dateBounds(rangeKey, today), [rangeKey, today]);
@@ -218,6 +220,33 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
               </section>
             ) : (
               <>
+                <div className="olap-tabs mb-4" role="tablist" aria-label="Store intelligence tabs">
+                  {STORE_TABS.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={storeTab === t.key}
+                      className={storeTab === t.key ? "on" : ""}
+                      onClick={() => setStoreTab(t.key)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                {storeTab !== "overview" ? (
+                  <StoreSevenTabs
+                    activeTab={storeTab}
+                    orgCode={activeOrg.org_code}
+                    orgName={activeOrg.org_name}
+                    source={source}
+                    bounds={bounds}
+                    orgDetails={orgDetails}
+                    today={today}
+                  />
+                ) : (
+                  <>
                 <div className="kpi-grid four">
                   <Kpi
                     label="Net sales"
@@ -370,6 +399,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                     ) : null}
                   </section>
                 </div>
+                  </>
+                )}
               </>
             )
           ) : null}
