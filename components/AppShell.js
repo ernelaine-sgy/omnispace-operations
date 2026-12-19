@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Hourglass, LogOut, ShieldAlert } from "lucide-react";
 import { useAuth } from "../lib/auth";
-import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, navFor, navItemForPath } from "../lib/config";
+import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, homeFor, navFor, navItemForPath } from "../lib/config";
 import NavIcon from "./NavIcon";
 
 const initials = (name) =>
@@ -17,9 +17,9 @@ const initials = (name) =>
     .map((w) => w[0].toUpperCase())
     .join("") || "?";
 
-function Brand() {
+function Brand({ href = HOME_PATH }) {
   return (
-    <Link href={HOME_PATH} className="brand" aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
+    <Link href={href} className="brand" aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
       {/* Placeholder mark. To use the real logo, add public/logo.png and replace this span with
           <img src="/logo.png" alt="" width={42} height={42} className="brand-mark" /> */}
       <span className="brand-mark" aria-hidden="true">
@@ -57,6 +57,13 @@ export default function AppShell({ children }) {
     if (!loading && !session) router.replace("/login");
   }, [loading, session, router]);
 
+  // Someone sent to the other role's landing page (the root redirect, an old link) goes to their own instead.
+  useEffect(() => {
+    if (loading || !role) return;
+    const item = navItemForPath(pathname);
+    if (item && !item.roles.includes(role) && item.href === HOME_PATH) router.replace(homeFor(role));
+  }, [loading, role, pathname, router]);
+
   // On narrow screens the menu scrolls sideways; keep the current page's item in view.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -85,7 +92,9 @@ export default function AppShell({ children }) {
   } else if (!allowed) {
     content = (
       <Notice icon={ShieldAlert} title="You don't have access to this page">
-        <p>This page is available to Super Admins only.</p>
+        <p>
+          This page is available to {current?.roles.includes("super_admin") ? "Super Admins" : "Executives"} only.
+        </p>
       </Notice>
     );
   }
@@ -93,7 +102,7 @@ export default function AppShell({ children }) {
   return (
     <div className="shell">
       <aside className="side" aria-label="Main navigation">
-        <Brand />
+        <Brand href={homeFor(role)} />
         <nav className="side-nav">
           {items.map((item, i) => {
             const active = current?.href === item.href;
