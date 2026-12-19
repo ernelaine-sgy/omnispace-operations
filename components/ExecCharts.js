@@ -9,9 +9,13 @@
 //   instead of falling to zero.
 // - Every axis is labelled in pesos or runs, with gridlines, and the exact numbers are one click away.
 
+import { useMemo, useState } from "react";
 import { compact, dayLabel, displayMoney } from "../lib/format";
 import { movingAverage, shortDay } from "../lib/executive.js";
 import { seriesClass } from "./ui";
+import EChartBox from "./EChartBox";
+
+const ECHART_PALETTE = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899"];
 
 // Round a maximum up to a readable axis top (1, 2, 2.5, 5 × 10^n) and give evenly spaced ticks.
 export function niceAxis(max, steps = 4) {
@@ -141,20 +145,77 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
   );
 }
 
-// Daily net sales, one panel per store (each on its own scale), plus the exact values in a table.
-// names: { org_code: display name } in registry order (sets each store's colour).
+// Daily net sales: defaults to a shared Apache ECharts comparison when multiple stores are shown,
+// with toggles for % of peak trend comparison or separate per-store panels.
 export function StoreMultiples({ byOrg, names = {}, wide = false, average = false }) {
   const { dates, series } = byOrg;
-  if (!series.length) return <p className="muted small">No sales data in this period.</p>;
+  const [chartMode, setChartMode] = useState("shared"); // shared | indexed | separate
   const order = Object.keys(names);
   const idx = (code) => (order.indexOf(code) >= 0 ? order.indexOf(code) : order.length);
+
+  const echartOption = useMemo(() => {
+    if (!series.length || (series.length > 1 && chartMode === "separate")) return null;
+    const isIndexed = series.length > 1 && chartMode === "indexed";
+    return {
+      color: ECHART_PALETTE,
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (val) =>
+          val == null ? "No data" : isIndexed ? `${Number(val).toFixed(1)}%` : displayMoney(val, { exact: true }),
+      },
+      legend: { top: 0, type: "scroll" },
+      grid: { left: 56, right: 18, top: 36, bottom: 28 },
+      xAxis: {
+        type: "category",
+        boundaryGap: false,
+        data: dates.map((d) => shortDay(d)),
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: {
+          formatter: (v) => (isIndexed ? `${v}%` : `₱${compact(v)}`),
+        },
+      },
+      series: series.map((s) => {
+        const peak = s.max > 0 ? s.max : 1;
+        return {
+          name: names[s.org_code] || s.org_code,
+          type: "line",
+          smooth: 0.25,
+          showSymbol: false,
+          connectNulls: false,
+          data: s.points.map((v) => (v == null ? null : isIndexed ? Number(((v / peak) * 100).toFixed(1)) : v)),
+        };
+      }),
+    };
+  }, [series, dates, names, chartMode]);
+
+  if (!series.length) return <p className="muted small">No sales data in this period.</p>;
   return (
     <>
-      <div className="multiples">
-        {series.map((s) => (
-          <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} average={average} />
-        ))}
-      </div>
+      {series.length > 1 ? (
+        <div className="olap-row mb-3" style={{ gap: "6px", flexWrap: "wrap" }} role="group" aria-label="Chart comparison mode">
+          <button type="button" className={chartMode === "shared" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("shared")}>
+            Compare together (₱)
+          </button>
+          <button type="button" className={chartMode === "indexed" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("indexed")}>
+            Compare trends (% of peak)
+          </button>
+          <button type="button" className={chartMode === "separate" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("separate")}>
+            Separate panels
+          </button>
+        </div>
+      ) : null}
+
+      {series.length > 1 && chartMode !== "separate" && echartOption ? (
+        <EChartBox option={echartOption} height={300} ariaLabel="Daily net sales comparison chart" />
+      ) : (
+        <div className="multiples">
+          {series.map((s) => (
+            <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} average={average} />
+          ))}
+        </div>
+      )}
       <details className="chart-values">
         <summary>View exact daily values</summary>
         <div className="table-wrap" role="region" aria-label="Daily net sales by store" tabIndex={0}>

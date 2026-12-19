@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, ArrowUp, Download, FlaskConical, Plus, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUp, Bookmark, Download, FlaskConical, Plus, Trash2, X } from "lucide-react";
 import PageHeader from "../PageHeader";
 import { DEMO_ENABLED } from "../../lib/config";
 import { getSupabase } from "../../lib/supabase";
+import { apiRpc, apiSelect } from "../../lib/platform";
 import {
   DIMENSIONS,
   LIMITS,
@@ -127,6 +128,58 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
   const [pivotCol, setPivotCol] = useState(null);
   const [pivotMeasure, setPivotMeasure] = useState(null);
   const [picker, setPicker] = useState(null); // null | { dim }
+  const [savedQueries, setSavedQueries] = useState([]);
+  const [saveTitle, setSaveTitle] = useState("");
+
+  useEffect(() => {
+    if (source === "demo") return;
+    apiSelect("v_saved_olap_queries", { order: "updated_at", ascending: false, limit: 30 })
+      .then((rows) => setSavedQueries(rows || []))
+      .catch(() => {});
+  }, [source]);
+
+  async function handleSaveQuery(e) {
+    e.preventDefault();
+    if (!saveTitle.trim()) return;
+    const spec = { state, view, pivotCol, pivotMeasure };
+    if (source === "demo") {
+      setSavedQueries((q) => [{ query_id: Date.now(), title: saveTitle.trim(), query_spec: spec }, ...q]);
+      setSaveTitle("");
+      return;
+    }
+    try {
+      await apiRpc("save_olap_query", { p_title: saveTitle.trim(), p_query_spec: spec, p_is_shared: true });
+      setSaveTitle("");
+      const rows = await apiSelect("v_saved_olap_queries", { order: "updated_at", ascending: false, limit: 30 });
+      setSavedQueries(rows || []);
+    } catch {
+      // ignore if migration 44 not applied yet
+    }
+  }
+
+  async function handleDeleteSaved(id) {
+    if (source === "demo") {
+      setSavedQueries((q) => q.filter((x) => x.query_id !== id));
+      return;
+    }
+    try {
+      await apiRpc("delete_olap_query", { p_query_id: id });
+      setSavedQueries((q) => q.filter((x) => x.query_id !== id));
+    } catch {
+      // ignore
+    }
+  }
+
+  function applySavedQuery(q) {
+    const spec = q.query_spec || {};
+    if (spec.state) {
+      setCrumbs([]);
+      setState(spec.state);
+    }
+    if (spec.view) setView(spec.view);
+    if (spec.pivotCol) setPivotCol(spec.pivotCol);
+    if (spec.pivotMeasure) setPivotMeasure(spec.pivotMeasure);
+  }
   // res.query is the query the data answers (it can lag behind the builder while a new one runs)
   const [res, setRes] = useState({ status: "idle", data: null, error: null, query: null });
   const seq = useRef(0);
@@ -373,6 +426,22 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
                 }}
               />
             ) : null}
+
+            <div className="olap-row mt-3" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--border, #e5e7eb)", paddingTop: "10px" }}>
+              <span className="muted small"><Bookmark size={14} aria-hidden="true" style={{ verticalAlign: "text-bottom" }} /> Saved queries:</span>
+              {savedQueries.map((q) => (
+                <span key={q.query_id} className="olap-dim">
+                  <button type="button" className="olap-link" onClick={() => applySavedQuery(q)}>{q.title}</button>
+                  <button type="button" className="olap-mini" aria-label={`Delete ${q.title}`} onClick={() => handleDeleteSaved(q.query_id)}>
+                    <Trash2 size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+              <form onSubmit={handleSaveQuery} className="olap-row" style={{ gap: "6px" }}>
+                <input type="text" placeholder="Save current query as…" value={saveTitle} onChange={(e) => setSaveTitle(e.target.value)} style={{ width: "170px" }} />
+                <button type="submit" className="ghost olap-small-btn">Save</button>
+              </form>
+            </div>
           </section>
 
           {crumbs.length ? (
@@ -460,10 +529,15 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
                   </p>
                 ) : null}
                 {pivot ? (
-                  <PivotTable pivot={pivot} />
+                  <>
+                    <BarChart pivot={{ ...pivot, measure: rMeasure }} measure={rMeasure} />
+                    <PivotTable pivot={pivot} />
+                  </>
                 ) : (
                   <>
-                    {series && series.items.length > 1 ? <BarChart series={series} measure={rMeasures[0]} /> : null}
+                    {series && series.items.length > 1 ? (
+                      <BarChart series={series} measure={rMeasures[0]} data={data} dims={rDims} mode={rMode} measures={rMeasures} />
+                    ) : null}
                     <ResultTable result={data} dims={rDims} mode={rMode} measures={rMeasures} onDrill={stale ? undefined : drill} />
                     <p className="muted small">Click a value with an arrow to drill down one level. Use the breadcrumb or the up arrow on a dimension to roll back up.</p>
                   </>
