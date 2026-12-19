@@ -17,9 +17,11 @@ import {
   periodKpis,
   storeHealth,
   storeSales,
+  dailySeriesByOrg,
   warehouseFreshness,
 } from "../lib/executive.js";
-import { HOME_PATH, NAV, navFor } from "../lib/config.js";
+import { HOME_PATH, NAV, homeFor, navFor } from "../lib/config.js";
+import { buildAdminOverview, dailyRunOutcomes, manilaDay, runSummary } from "../lib/adminOverview.js";
 import { addDays } from "../lib/olap.js";
 
 let pass = 0;
@@ -55,8 +57,8 @@ function day(org_code, full_date, net, orders, extra = {}) {
 console.log("== A: periods, freshness, labels");
 {
   const b = execBounds("7d", TODAY);
-  check(b.from === "2026-12-12" && b.to === TODAY, "7-day period ends today and has 7 days", JSON.stringify(b));
-  check(b.prevTo === "2026-12-11" && b.prevFrom === "2026-12-05", "previous period is the 7 days right before");
+  check(b.from === "2026-12-11" && b.to === "2026-12-17", "7-day period ends on the latest complete day (yesterday) and has 7 days", JSON.stringify(b));
+  check(b.prevTo === "2026-12-10" && b.prevFrom === "2026-12-04", "previous period is the 7 days right before");
   check(execBounds("nope", TODAY).days === 30, "unknown period falls back to 30 days");
   check(eq(EXEC_RANGES.map((r) => r.key), ["7d", "30d", "90d"]), "three periods only (calm toolbar)");
 
@@ -209,6 +211,10 @@ console.log("== C: KPIs, fair change, gaps");
   check(s.length === 3, "one point per day");
   check(s[0].net_sales_php === 15 && s[0].stores === 2, "days add up across stores");
   check(s[1].net_sales_php === null, "a day with no data is a gap, not zero");
+
+  const bo = dailySeriesByOrg([day("A", "2026-12-16", 10, 1), day("B", "2026-12-17", 5, 1)], "2026-12-16", "2026-12-17", ["A", "B", "C"]);
+  check(eq(bo.series.map((x) => x.org_code), ["A", "B"]), "one line per store, stores with no sales left out");
+  check(eq(bo.series[0].points, [10, null]) && eq(bo.series[1].points, [null, 5]), "each store's missing day is a break in its line");
 }
 
 // ======================================================== D: whole page, live-like situation (18 Dec 2026)
@@ -269,18 +275,21 @@ console.log("== E: store sales, landing page and sidebar groups");
 {
   const b = execBounds("7d", TODAY);
   const rows = [
-    day("A", TODAY, 600, 6, { costed: 600, gp: 120, cogs: 480 }),
-    day("A", addDays(TODAY, -1), 400, 4, { costed: 0 }),
-    day("B", TODAY, 1000, 10, { costed: 1000, gp: 500, cogs: 500 }),
+    day("A", b.to, 600, 6, { costed: 600, gp: 120, cogs: 480 }),
+    day("A", addDays(b.to, -1), 400, 4, { costed: 0 }),
+    day("B", b.to, 1000, 10, { costed: 1000, gp: 500, cogs: 500 }),
+    day("B", TODAY, 77777, 7),
     day("B", b.prevTo, 99999, 9),
   ];
   const ss = storeSales(rows, b);
-  check(ss.A.net_sales_php === 1000 && ss.B.net_sales_php === 1000, "store sales count only the period");
+  check(ss.A.net_sales_php === 1000 && ss.B.net_sales_php === 1000, "store sales count only the period (not today's unfinished day)");
   check(near(ss.A.share, 0.5) && near(ss.B.share, 0.5), "shares add up to the whole");
   check(near(ss.A.gross_margin_pct, 20), "store margin uses only its sales that have a cost (A1)", String(ss.A.gross_margin_pct));
   check(storeSales([], b).A === undefined, "a store with no sales has no row, not zero");
 
-  check(HOME_PATH === "/executive", "people land on the Executive View after signing in");
+  check(HOME_PATH === "/executive" && homeFor("executive") === "/executive", "Executives land on the Executive View");
+  check(homeFor("super_admin") === "/admin/dashboard", "Super Admins land on the System Dashboard");
+  check(!navFor("executive").some((n) => n.href === "/admin/dashboard"), "Executives don't see the System Dashboard");
   check(NAV[0].href === HOME_PATH, "Executive View is first in the sidebar");
   check(NAV.every((n) => typeof n.group === "string" && n.group), "every sidebar item has a group");
   const execGroups = [...new Set(navFor("executive").map((n) => n.group))];
@@ -288,6 +297,65 @@ console.log("== E: store sales, landing page and sidebar groups");
   const seen = [];
   for (const n of NAV) if (seen[seen.length - 1] !== n.group) seen.push(n.group);
   check(seen.length === new Set(seen).size, "each group's items sit together, so each label shows once", JSON.stringify(seen));
+}
+
+// ======================================================== F: Super Admin System Dashboard (metadata only)
+console.log("== F: System Dashboard");
+{
+  const at = (h) => hoursAgo(h);
+  const batches = [
+    { org_code: "A", entity: "order_lines", status: "succeeded", records_rejected: 0, finished_at: at(1) },
+    { org_code: "A", entity: "order_lines", status: "partial", records_rejected: 3, finished_at: at(30) },
+    { org_code: "B", entity: "order_lines", status: "failed", records_rejected: 0, finished_at: at(2) },
+    { org_code: "B", entity: "order_lines", status: "running", records_rejected: 0, started_at: at(0.1) },
+    { org_code: "B", entity: "products", status: "cancelled", records_rejected: 0, finished_at: at(3) },
+    { org_code: "A", entity: "order_lines", status: "succeeded", records_rejected: 0, finished_at: at(24 * 20) },
+  ];
+  check(manilaDay("2026-12-18T17:00:00Z") === "2026-12-19", "run days use the Manila calendar");
+  const r = runSummary(batches, { today: TODAY, days: 7 });
+  check(r.succeeded === 1 && r.partial === 1 && r.failed === 1 && r.cancelled === 1 && r.inFlight === 1, "runs counted by outcome, running ones kept apart", JSON.stringify(r));
+  check(near(r.successRate, 1 / 3), "success rate = succeeded / (succeeded + partial + failed); cancelled and running left out", String(r.successRate));
+  check(r.rejected === 3, "rejected records summed over completed runs in the window");
+  check(runSummary([], { today: TODAY }).successRate === null, "no runs means N/A, not 0% or 100%");
+  const d = dailyRunOutcomes(batches, { today: TODAY, days: 14 });
+  check(d.length === 14 && d[13].date === TODAY, "14 daily bars ending today");
+  check(d.reduce((s, x) => s + x.total, 0) === 4, "daily bars hold completed runs only, inside the window");
+
+  const view = buildAdminOverview(
+    {
+      organizations: [
+        { org_key: 1, org_code: "A", org_name: "A store", is_active: true, registry_status: "approved" },
+        { org_key: 2, org_code: "B", org_name: "B store", is_active: true, registry_status: "approved" },
+        { org_key: 3, org_code: "P", org_name: "Pending", is_active: false, registry_status: "pending" },
+      ],
+      connections: [
+        { org_code: "A", is_enabled: true, last_success_at: at(1) },
+        { org_code: "B", is_enabled: true, last_success_at: at(8) },
+      ],
+      sourceSystems: [{ org_code: "A", is_active: true }, { org_code: "B", is_active: true }, { org_code: "P", is_active: false }],
+      checkpoints: [
+        { org_code: "A", entity: "order_lines", cursor_updated_at: at(1), last_success_at: at(1) },
+        { org_code: "B", entity: "order_lines", cursor_updated_at: at(8), last_success_at: at(8) },
+        { org_code: "B", entity: "products", cursor_updated_at: at(8), last_success_at: at(8) },
+      ],
+      batches,
+      reconciliation: [{ org_code: "A", control_date: "2026-12-01", status: "mismatch" }],
+      heldByOrg: { A: 5, B: 0, P: 0 },
+    },
+    { today: TODAY, now: NOW },
+  );
+  check(view.kpis.connected.value === 2 && view.kpis.connected.of === 3, "connected companies counted from enabled connections that have synced");
+  check(view.kpis.activeSources === 2, "active sources counted apart from companies");
+  check(view.kpis.breaches === 1, "one store past the 6-hour freshness limit");
+  const B = view.stores.find((s) => s.org_code === "B");
+  check(B.datasets.find((x) => x.entity === "order_lines").state === "failed", "a dataset whose latest run failed shows as failed");
+  check(B.datasets.find((x) => x.entity === "products").state === "stale", "a dataset with an old success shows as stale");
+  check(view.stores.find((s) => s.org_code === "P").state === "not_live", "pending store is not live, with no incidents");
+  check(view.stores.find((s) => s.org_code === "A").state === "attention", "fresh datasets but held records and a mismatch: needs attention");
+  check(view.incidents[0].severity === "high" && /B order lines: last sync failed/.test(view.incidents[0].text), "worst incident first", JSON.stringify(view.incidents));
+  check(view.incidents.some((i) => /A: 1 day doesn't match/.test(i.text)) && view.incidents.some((i) => /A: 5 records held/.test(i.text)), "mismatches and held records become incidents");
+  const hidden = buildAdminOverview({ organizations: [], connections: [], sourceSystems: null, checkpoints: [], batches: [], reconciliation: null, heldByOrg: null }, { today: TODAY, now: NOW });
+  check(hidden.kpis.activeSources === null && hidden.kpis.runSuccess === null, "unreadable or empty sources show N/A, never zero");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

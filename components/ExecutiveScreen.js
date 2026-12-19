@@ -11,9 +11,10 @@ import { DataSourceBar, DemoBanner, MissingSourceNotice, StatusBadge } from "./D
 import { apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
 import { EXEC_RANGES, agoLabel, buildExecutiveView, execBounds } from "../lib/executive.js";
+import { StoreTrendChart } from "./ExecCharts";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
-import { compact, countFmt, dateTimeLabel, dayLabel, displayMoney, pctValue } from "../lib/format";
+import { countFmt, dateTimeLabel, dayLabel, displayMoney, pctValue } from "../lib/format";
 
 // A read that the signed-in role may not be allowed to make: null means "not visible", never zero.
 async function optional(promise) {
@@ -22,6 +23,13 @@ async function optional(promise) {
   } catch {
     return null;
   }
+}
+
+function greeting(name) {
+  const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Asia/Manila" }));
+  const part = h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
+  const first = String(name || "").split(/[\s@]/)[0];
+  return `Good ${part}${first ? `, ${first}` : ""}. Here's how the business did, up to yesterday.`;
 }
 
 function changeNote(value, days) {
@@ -87,7 +95,7 @@ function StoreRow({ s, isAdmin, now, currency }) {
               <span className="muted">Orders </span>
               {countFmt(s.sales.orders)}
               <span className="muted"> · gross margin </span>
-              {pctValue(s.sales.gross_margin_pct)}
+              {s.sales.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}
             </span>
           ) : null}
           <span>
@@ -124,64 +132,12 @@ function StoreRow({ s, isAdmin, now, currency }) {
   );
 }
 
-// Daily company net sales. Days with no data from any store are gaps (a small dot on the axis), never zero bars.
-function TrendChart({ series, currency }) {
-  const days = series.filter((d) => d.net_sales_php != null);
-  if (!days.length) return <p className="muted small">No sales data in this period.</p>;
-  const W = 760;
-  const H = 180;
-  const top = 12;
-  const bottom = 24;
-  const max = Math.max(1, ...days.map((d) => d.net_sales_php));
-  const slot = W / series.length;
-  const bw = Math.max(2, Math.min(24, slot * 0.65));
-  const y = (v) => top + (H - top - bottom) * (1 - v / max);
-  const labelEvery = Math.max(1, Math.ceil(series.length / 6));
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Company daily net sales" className="chart">
-      <line x1="0" x2={W} y1={y(max)} y2={y(max)} className="grid" />
-      <text x="2" y={y(max) - 3} className="axis">
-        {compact(max)}
-      </text>
-      <line x1="0" x2={W} y1={H - bottom} y2={H - bottom} className="grid" />
-      {series.map((d, i) => {
-        const x = i * slot + (slot - bw) / 2;
-        return (
-          <g key={d.date}>
-            {d.net_sales_php == null ? (
-              <circle cx={x + bw / 2} cy={H - bottom - 3} r="1.6" className="exec-gap">
-                <title>{`${dayLabel(d.date)}: no data`}</title>
-              </circle>
-            ) : (
-              <rect
-                x={x}
-                y={y(d.net_sales_php)}
-                width={bw}
-                height={Math.max(1, H - bottom - y(d.net_sales_php))}
-                className="bar"
-                rx="2"
-              >
-                <title>{`${dayLabel(d.date)}: ${displayMoney(d.net_sales_php, { currency, exact: true })}, ${d.orders} orders, ${d.stores} store${d.stores === 1 ? "" : "s"}`}</title>
-              </rect>
-            )}
-            {i % labelEvery === 0 ? (
-              <text x={x + bw / 2} y={H - 7} textAnchor="middle" className="axis">
-                {d.date.slice(5)}
-              </text>
-            ) : null}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
 const DEEPER = [
   { href: "/dashboard", label: "Dashboard", text: "Full company numbers, targets and channels", roles: "all" },
   { href: "/organizations", label: "Organizations", text: "One store in depth", roles: "all" },
   { href: "/bi-analytics", label: "BI Analytics", text: "Trends and comparisons", roles: "all" },
   { href: "/olap-explorer", label: "OLAP Explorer", text: "Ask your own questions and export", roles: "all" },
-  { href: "/data-integration", label: "Data Integration", text: "Syncs, held records and daily checks", roles: "admin" },
+  { href: "/admin/dashboard", label: "System Dashboard", text: "Sync runs, freshness and open issues", roles: "admin" },
 ];
 
 async function loadLive(bounds, isAdmin) {
@@ -264,7 +220,7 @@ function loadDemo(today, isAdmin) {
 }
 
 export default function ExecutiveScreen() {
-  const { role } = useAuth();
+  const { role, displayName } = useAuth();
   const isAdmin = role === "super_admin";
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
@@ -304,7 +260,7 @@ export default function ExecutiveScreen() {
 
   return (
     <div className="exec">
-      <PageHeader title="Executive View" subtitle="How the business is doing, and whether the numbers can be trusted." />
+      <PageHeader title="Executive View" subtitle={greeting(displayName)} />
       {source === "demo" ? <DemoBanner /> : null}
 
       <div className="exec-toolbar">
@@ -346,31 +302,39 @@ export default function ExecutiveScreen() {
             </p>
           </section>
 
-          <div className="kpis">
+          <div className="exec-kpis">
             <Tile
-              label={`Net sales, last ${bounds.days} days`}
+              label={`Net sales, ${bounds.days} days`}
               value={displayMoney(k.net_sales_php, { currency })}
               note={net.text}
               tone={net.tone}
               hint="Sales after discounts, before tax and shipping. Returns are shown separately, not taken off."
             />
-            <Tile label="Transactions" value={countFmt(k.orders)} note={ord.text} tone={ord.tone} hint="Completed orders." />
+            <Tile label="Transactions" value={countFmt(k.orders)} note={ord.text} tone={ord.tone} hint="Completed orders, each counted once." />
             <Tile
-              label="Average basket"
-              value={k.avg_order_value_php == null ? "–" : displayMoney(k.avg_order_value_php, { currency })}
+              label="Average order value"
+              value={k.avg_order_value_php == null ? "N/A" : displayMoney(k.avg_order_value_php, { currency })}
               note={aov.text}
               tone={aov.tone}
-              hint="Net sales divided by orders."
+              hint="Net sales divided by completed orders."
+            />
+            <Tile
+              label="Gross profit"
+              value={k.gross_profit_php == null || !k.cost_coverage_pct ? "N/A" : displayMoney(k.gross_profit_php, { currency })}
+              note={k.gross_profit_php == null || !k.cost_coverage_pct ? "No store sends product costs yet" : `Costed sales only: ${pctValue(k.cost_coverage_pct, 0)} of net sales`}
+              hint="Net sales minus the recorded cost of what was sold, for sales that have a cost."
             />
             <Tile
               label="Gross margin"
-              value={pctValue(k.gross_margin_pct)}
-              note={
-                k.gross_margin_pct == null
-                  ? "These stores don't send product costs yet"
-                  : `${displayMoney(k.gross_profit_php, { currency })} gross profit, on the ${pctValue(k.cost_coverage_pct, 0)} of sales that have a cost`
-              }
-              hint="Profit after product cost, as a share of the sales that have a cost."
+              value={k.gross_margin_pct == null ? "N/A" : pctValue(k.gross_margin_pct)}
+              note={k.gross_margin_pct == null ? "Needs product costs" : "Gross profit ÷ costed sales"}
+              hint="Worked out from totals, never by averaging the stores' margins."
+            />
+            <Tile
+              label="Returns"
+              value={displayMoney(k.refund_php, { currency })}
+              note={`${countFmt(k.returned_units)} units returned`}
+              hint="Refunds in the period. Not taken off net sales until you decide the definition."
             />
           </div>
           {view.kpis.notCompared.length && view.kpis.compared.length ? (
@@ -395,10 +359,9 @@ export default function ExecutiveScreen() {
           <div className="two exec-two">
             <section className="card">
               <div className="section-head">
-                <h2>Daily net sales</h2>
-                <span className="muted small">Dots are days with no data</span>
+                <h2>Daily net sales by store</h2>
               </div>
-              <TrendChart series={view.series} currency={currency} />
+              <StoreTrendChart byOrg={view.byOrg} currency={currency} />
             </section>
             <section className="card">
               <div className="section-head">
