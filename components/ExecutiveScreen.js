@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, CircleAlert, CircleCheck, CircleDashed } from "lucide-react";
+import { ArrowRight, ChartLine, CircleAlert, CircleCheck, CircleDashed, Clock, Database, FileText, LayoutGrid, Percent, Table2, Undo2 } from "lucide-react";
 import PageHeader from "./PageHeader";
 import { DataSourceBar, DemoBanner, MissingSourceNotice, StatusBadge } from "./DataSourceBar";
 import { apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
@@ -38,12 +38,24 @@ function changeNote(value, days) {
   return { text: `${pct} vs the ${days} days before`, tone: value >= 0 ? "good" : "bad" };
 }
 
-function Tile({ label, value, note, tone, hint }) {
+function Tile({ label, value, note, tone, hint, icon: Icon, iconTone = "", action }) {
   return (
     <div className="kpi" title={hint}>
-      <div className="kpi-label">{label}</div>
+      <div className="kpi-label">
+        <span>{label}</span>
+        {Icon ? (
+          <span className={`kpi-icon ${iconTone}`} aria-hidden="true">
+            <Icon size={18} strokeWidth={1.8} />
+          </span>
+        ) : null}
+      </div>
       <div className="kpi-value">{value}</div>
       {note ? <div className={`kpi-note ${tone || ""}`}>{note}</div> : null}
+      {action ? (
+        <Link className="kpi-action" href={action.href}>
+          {action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -260,28 +272,51 @@ export default function ExecutiveScreen() {
 
   return (
     <div className="exec">
-      <PageHeader title="Executive View" subtitle={greeting(displayName)} />
+      <div className="page-title">
+        <PageHeader title="Executive View" subtitle={greeting(displayName)} />
+        <div className="page-actions">
+          <Link className="btn btn-secondary" href="/dashboard">
+            <LayoutGrid size={16} aria-hidden="true" /> Dashboard
+          </Link>
+          <Link className="btn btn-primary" href="/olap-explorer">
+            <Table2 size={16} aria-hidden="true" /> Explore OLAP
+          </Link>
+        </div>
+      </div>
       {source === "demo" ? <DemoBanner /> : null}
 
-      <div className="exec-toolbar">
-        <div className="olap-seg" role="radiogroup" aria-label="Period">
-          {EXEC_RANGES.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              role="radio"
-              aria-checked={rangeKey === r.key}
-              className={rangeKey === r.key ? "on" : ""}
-              onClick={() => setRangeKey(r.key)}
-            >
-              {r.label}
-            </button>
-          ))}
+      <div className="period-strip">
+        <div className="period-context">
+          <span className="period-icon" aria-hidden="true">
+            <Clock size={18} />
+          </span>
+          <div>
+            <strong>
+              {dayLabel(bounds.from)} – {dayLabel(bounds.to)}
+            </strong>
+            <p className="small">
+              Asia/Manila · complete days, today excluded
+              {state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}
+            </p>
+          </div>
         </div>
-        <DataSourceBar source={source} setSource={setSource} currency={currency} setCurrency={setCurrency} note="" />
-        <span className="muted small exec-asof">
-          {state.at ? `As of ${dateTimeLabel(state.at.toISOString())} (Manila)` : "Loading…"}
-        </span>
+        <div className="period-controls">
+          <div className="olap-seg" role="radiogroup" aria-label="Period">
+            {EXEC_RANGES.map((r) => (
+              <button
+                key={r.key}
+                type="button"
+                role="radio"
+                aria-checked={rangeKey === r.key}
+                className={rangeKey === r.key ? "on" : ""}
+                onClick={() => setRangeKey(r.key)}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <DataSourceBar source={source} setSource={setSource} currency={currency} setCurrency={setCurrency} note="" />
+        </div>
       </div>
 
       {state.status === "error" ? (
@@ -309,32 +344,53 @@ export default function ExecutiveScreen() {
               note={net.text}
               tone={net.tone}
               hint="Sales after discounts, before tax and shipping. Returns are shown separately, not taken off."
+              icon={ChartLine}
+              action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
-            <Tile label="Transactions" value={countFmt(k.orders)} note={ord.text} tone={ord.tone} hint="Completed orders, each counted once." />
+            <Tile
+              label="Transactions"
+              value={countFmt(k.orders)}
+              note={ord.text}
+              tone={ord.tone}
+              hint="Completed orders, each counted once."
+              icon={FileText}
+              action={{ href: "/olap-explorer", label: "Explore orders" }}
+            />
             <Tile
               label="Average order value"
               value={k.avg_order_value_php == null ? "N/A" : displayMoney(k.avg_order_value_php, { currency })}
               note={aov.text}
               tone={aov.tone}
               hint="Net sales divided by completed orders."
+              icon={Database}
+              iconTone="purple"
+              action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
             <Tile
               label="Gross profit"
               value={k.gross_profit_php == null || !k.cost_coverage_pct ? "N/A" : displayMoney(k.gross_profit_php, { currency })}
               note={k.gross_profit_php == null || !k.cost_coverage_pct ? "No store sends product costs yet" : `Costed sales only: ${pctValue(k.cost_coverage_pct, 0)} of net sales`}
               hint="Net sales minus the recorded cost of what was sold, for sales that have a cost."
+              icon={ChartLine}
+              iconTone="teal"
+              action={{ href: "/bi-analytics", label: "Explore finance" }}
             />
             <Tile
               label="Gross margin"
               value={k.gross_margin_pct == null ? "N/A" : pctValue(k.gross_margin_pct)}
               note={k.gross_margin_pct == null ? "Needs product costs" : "Gross profit ÷ costed sales"}
               hint="Worked out from totals, never by averaging the stores' margins."
+              icon={Percent}
+              iconTone="purple"
+              action={{ href: "/bi-analytics", label: "Explore finance" }}
             />
             <Tile
               label="Returns"
               value={displayMoney(k.refund_php, { currency })}
               note={`${countFmt(k.returned_units)} units returned`}
               hint="Refunds in the period. Not taken off net sales until you decide the definition."
+              icon={Undo2}
+              iconTone="amber"
             />
           </div>
           {view.kpis.notCompared.length && view.kpis.compared.length ? (
