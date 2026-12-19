@@ -189,7 +189,7 @@ export default function CollaborationScreen() {
         <div className="grid-2" style={{ alignItems: "start" }}>
           <section className="card">
             <div className="section-head">
-              <h2><MessageSquare size={16} aria-hidden="true" /> Active Threads</h2>
+              <h2 className="olap-row" style={{ gap: "8px" }}><MessageSquare size={16} aria-hidden="true" /> Active Threads</h2>
             </div>
             <div className="scroll">
               <table>
@@ -230,7 +230,7 @@ export default function CollaborationScreen() {
                 <input type="text" placeholder="Thread title" value={newThread.title} onChange={(e) => setNewThread((s) => ({ ...s, title: e.target.value }))} required style={{ flex: 1, minWidth: "180px" }} />
               </div>
               <textarea rows={3} placeholder="Write the opening message…" value={newThread.body} onChange={(e) => setNewThread((s) => ({ ...s, body: e.target.value }))} required className="mt-2" style={{ width: "100%" }} />
-              <button type="submit" className="olap-small-btn mt-2" disabled={busy}>Create Thread</button>
+              <button type="submit" className="btn btn-primary mt-2" disabled={busy}>Create Thread</button>
             </form>
           </section>
 
@@ -250,7 +250,7 @@ export default function CollaborationScreen() {
                 </div>
                 <form onSubmit={handleReply} className="olap-row mt-3" style={{ gap: "8px" }}>
                   <input type="text" placeholder="Write a reply…" value={replyText} onChange={(e) => setReplyText(e.target.value)} style={{ flex: 1 }} required />
-                  <button type="submit" className="olap-small-btn" disabled={busy}><Send size={14} aria-hidden="true" /> Send</button>
+                  <button type="submit" className="btn btn-primary" disabled={busy}><Send size={14} aria-hidden="true" /> Send</button>
                 </form>
               </>
             ) : (
@@ -262,7 +262,7 @@ export default function CollaborationScreen() {
 
       {state.status === "ready" && tab === "requests" ? (
         <section className="card">
-          <div className="section-head"><h2><FileUp size={16} aria-hidden="true" /> Data Requests</h2></div>
+          <div className="section-head"><h2 className="olap-row" style={{ gap: "8px" }}><FileUp size={16} aria-hidden="true" /> Data Requests</h2></div>
           <div className="scroll">
             <table>
               <thead>
@@ -282,10 +282,10 @@ export default function CollaborationScreen() {
                     <td>
                       <div className="olap-row" style={{ gap: "6px" }}>
                         {canApproveReq && r.status === "requested" ? (
-                          <button type="button" className="olap-small-btn" disabled={busy} onClick={() => updateRequestStatus(r.request_id, "approved")}>Approve</button>
+                          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => updateRequestStatus(r.request_id, "approved")}>Approve</button>
                         ) : null}
                         {r.status === "approved" || r.status === "in_progress" ? (
-                          <button type="button" className="olap-small-btn" disabled={busy} onClick={() => updateRequestStatus(r.request_id, "fulfilled")}>Mark Fulfilled</button>
+                          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => updateRequestStatus(r.request_id, "fulfilled")}>Mark Fulfilled</button>
                         ) : null}
                       </div>
                     </td>
@@ -315,7 +315,7 @@ export default function CollaborationScreen() {
               <input type="date" aria-label="Due date" value={newReq.due_date} onChange={(e) => setNewReq((s) => ({ ...s, due_date: e.target.value }))} />
             </div>
             <textarea rows={2} placeholder="Describe what data is needed and why…" value={newReq.description} onChange={(e) => setNewReq((s) => ({ ...s, description: e.target.value }))} required className="mt-2" style={{ width: "100%" }} />
-            <button type="submit" className="olap-small-btn mt-2" disabled={busy}>Submit Request</button>
+            <button type="submit" className="btn btn-primary mt-2" disabled={busy}>Submit Request</button>
           </form>
         </section>
       ) : null}

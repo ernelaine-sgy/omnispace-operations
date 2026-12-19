@@ -155,7 +155,7 @@ export default function GovernanceScreen() {
       {state.status === "ready" && tab === "dq" ? (
         <section className="card">
           <div className="section-head">
-            <h2><AlertTriangle size={16} aria-hidden="true" /> Data Quality Issues</h2>
+            <h2><AlertTriangle size={16} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "6px" }} />Data Quality Issues</h2>
           </div>
           <div className="scroll">
             <table>
@@ -178,9 +178,9 @@ export default function GovernanceScreen() {
                       {isAdmin && source !== "demo" && i.status !== "resolved" ? (
                         <div className="olap-row" style={{ gap: "6px" }}>
                           {i.status === "open" ? (
-                            <button type="button" className="ghost olap-small-btn" disabled={busy} onClick={() => resolveIssue(i.issue_id, "investigating")}>Investigate</button>
+                            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => resolveIssue(i.issue_id, "investigating")}>Investigate</button>
                           ) : null}
-                          <button type="button" className="olap-small-btn" disabled={busy} onClick={() => resolveIssue(i.issue_id, "resolved")}>Resolve</button>
+                          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => resolveIssue(i.issue_id, "resolved")}>Resolve</button>
                         </div>
                       ) : "–"}
                     </td>
@@ -212,7 +212,7 @@ export default function GovernanceScreen() {
               </div>
               <input type="text" placeholder="Issue title" value={newIssue.title} onChange={(e) => setNewIssue((s) => ({ ...s, title: e.target.value }))} required className="mt-2" style={{ width: "100%" }} />
               <textarea rows={2} placeholder="Description / root cause…" value={newIssue.description} onChange={(e) => setNewIssue((s) => ({ ...s, description: e.target.value }))} required className="mt-2" style={{ width: "100%" }} />
-              <button type="submit" className="olap-small-btn mt-2" disabled={busy}>Log Issue</button>
+              <button type="submit" className="btn btn-primary mt-2" disabled={busy}>Log Issue</button>
             </form>
           ) : null}
         </section>
@@ -284,7 +284,7 @@ export default function GovernanceScreen() {
                 </div>
                 <input type="text" placeholder="Risk title" value={newRisk.title} onChange={(e) => setNewRisk((s) => ({ ...s, title: e.target.value }))} required className="mt-2" style={{ width: "100%" }} />
                 <input type="text" placeholder="Mitigation plan" value={newRisk.mitigation_plan} onChange={(e) => setNewRisk((s) => ({ ...s, mitigation_plan: e.target.value }))} className="mt-2" style={{ width: "100%" }} />
-                <button type="submit" className="olap-small-btn mt-2" disabled={busy}>Add Risk</button>
+                <button type="submit" className="btn btn-primary mt-2" disabled={busy}>Add Risk</button>
               </form>
             ) : null}
           </section>
