@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChartLine, Percent, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, MetricList, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
+import BiComparisonCharts from "./BiComparisonCharts";
 import { targetStatus } from "../lib/kpiMath.js";
 import {
   DataSourceBar,
@@ -277,6 +278,14 @@ export default function BiAnalyticsScreen() {
               </button>
             ))}
           </div>
+
+          <BiComparisonCharts
+            organizations={d.organizations}
+            dailyKpis={d.dailyKpis}
+            categoryRows={d.categoryRows}
+            paymentRows={d.paymentRows}
+            orgFilter={orgFilter}
+          />
 
           {tab === "Sales" ? (
             <div className="grid-2">
