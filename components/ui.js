@@ -248,3 +248,67 @@ export function StockStatus({ counts }) {
     </>
   );
 }
+
+// Month-to-date against target, one row per store (a bullet chart): the solid bar is net sales so far, the light
+// bar is where the store lands at its current pace, and the dark mark is the target.
+// rows: monthToDate() results; names: { org_code: name }; money: formatter.
+export function MtdBars({ rows, names = {}, money }) {
+  if (!rows.length) return <p className="muted small">No monthly targets are set for this month.</p>;
+  const STATE = {
+    on_track: ["success", "On track"],
+    behind: ["warning", "Behind pace"],
+    partial: ["warning", "Data incomplete"],
+    no_data: ["neutral", "No data yet"],
+  };
+  return (
+    <ul className="mtd">
+      {rows.map((r) => {
+        const top = Math.max(r.target, r.projected || 0, r.actual) * 1.08 || 1;
+        const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
+        const [tone, label] = STATE[r.state];
+        return (
+          <li key={r.org_code}>
+            <div className="mtd-top">
+              <strong>{names[r.org_code] || r.org_code}</strong>
+              <Badge tone={tone}>{r.state === "partial" && r.through ? `Data stops ${r.through.slice(8, 10).replace(/^0/, "")} ${MONTHS_SHORT[Number(r.through.slice(5, 7)) - 1]}` : label}</Badge>
+            </div>
+            <div className="mtd-track" aria-hidden="true">
+              {r.projected != null ? <i className="mtd-projected" style={{ width: pct(r.projected) }} /> : null}
+              <i className="mtd-actual" style={{ width: pct(r.actual) }} />
+              <b className="mtd-target" style={{ left: pct(r.target) }} />
+            </div>
+            <p className="mtd-meta">
+              {r.state === "no_data" ? (
+                <>No sales data this month yet · target {money(r.target)}</>
+              ) : (
+                <>
+                  <span>
+                    {money(r.actual)} so far, {(r.attainmentSoFar * 100).toFixed(0)}% of {money(r.target)}
+                  </span>
+                  <span>
+                    {r.state === "partial"
+                      ? `Based on ${r.daysCovered} of ${r.daysElapsed} days`
+                      : `Heading for ${(r.projectedAttainment * 100).toFixed(0)}% (${money(r.projected)})`}
+                  </span>
+                </>
+              )}
+            </p>
+          </li>
+        );
+      })}
+      <li className="mtd-key">
+        <span>
+          <i className="mtd-actual" /> So far
+        </span>
+        <span>
+          <i className="mtd-projected" /> At current pace
+        </span>
+        <span>
+          <b className="mtd-target" /> Target
+        </span>
+      </li>
+    </ul>
+  );
+}
+
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

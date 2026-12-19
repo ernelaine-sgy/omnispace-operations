@@ -6,13 +6,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChartLine, CircleAlert, CircleCheck, CircleDashed, Database, FileText, LayoutGrid, Percent, TrendingUp } from "lucide-react";
+import { ChartLine, CircleAlert, FileText, LayoutGrid, Percent, ShoppingBag, TrendingUp } from "lucide-react";
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
-import { apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
+import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
-import { EXEC_RANGES, agoLabel, buildExecutiveView, execBounds, shortDay } from "../lib/executive.js";
+import { EXEC_RANGES, agoLabel, attentionItems, buildExecutiveView, execBounds, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
 import { StoreMultiples } from "./ExecCharts";
-import { Badge, CardHead, Donut, Kpi, PageTitle, PeriodPicker, PeriodStrip, seriesClass } from "./ui";
+import { Badge, Breakdown, CardHead, Kpi, MtdBars, PageTitle, PeriodPicker, PeriodStrip, seriesClass } from "./ui";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
 import { countFmt, dateTimeLabel, dayLabel, displayMoney, pctValue } from "../lib/format";
@@ -34,12 +34,13 @@ function greeting(name) {
 }
 
 const signed = (v) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
-const STATE_ICON = { healthy: CircleCheck, attention: CircleAlert, not_live: CircleDashed };
-const STATE_CLASS = { healthy: "health-ok", attention: "health-warn", not_live: "health-off" };
 const FRESH_TONE = { fresh: "success", aging: "warning", stale: "danger", unknown: "neutral" };
 
 async function loadLive(bounds, isAdmin) {
-  const [organizations, connections, checkpoints, dailyKpis] = await Promise.all([
+  // Daily rows from the start of the previous period or of this month, whichever is earlier (month-to-date targets).
+  const monthStart = `${bounds.to.slice(0, 7)}-01`;
+  const from = monthStart < bounds.prevFrom ? monthStart : bounds.prevFrom;
+  const [organizations, connections, checkpoints, dailyKpis, targets, inventory] = await Promise.all([
     apiSelect("v_organizations", { order: "org_key", ascending: true }),
     apiSelect("v_org_connections", { order: "org_key", ascending: true }),
     apiSelect("v_sync_checkpoints", { order: "last_success_at", ascending: false }),
@@ -48,10 +49,12 @@ async function loadLive(bounds, isAdmin) {
       ascending: true,
       limit: 5000,
       filters: [
-        { op: "gte", col: "full_date", val: bounds.prevFrom },
+        { op: "gte", col: "full_date", val: from },
         { op: "lte", col: "full_date", val: bounds.to },
       ],
     }),
+    optional(apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 60 })),
+    optional(apiSelectAll("v_inventory_current", { order: "product_name", ascending: true })),
   ]);
   const codes = organizations.map((o) => o.org_code);
   const [batches, reconciliation, newest, held] = await Promise.all([
@@ -109,7 +112,7 @@ async function loadLive(bounds, isAdmin) {
   if (held && held.every((n) => n != null)) {
     heldByOrg = Object.fromEntries(codes.map((code, i) => [code, held[i]]));
   }
-  return { organizations, connections, checkpoints, dailyKpis, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg };
+  return { organizations, connections, checkpoints, dailyKpis, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory };
 }
 
 function loadDemo(today, isAdmin) {
@@ -123,6 +126,8 @@ function loadDemo(today, isAdmin) {
     dailyKpis: demo.dailyKpis,
     batches: demo.batches,
     reconciliation: isAdmin ? demo.reconciliation : null,
+    targets: demo.targetsVsActual,
+    inventory: demo.inventory,
     heldByOrg: isAdmin ? heldByOrg : null,
   };
 }
@@ -173,11 +178,18 @@ export default function ExecutiveScreen() {
   const ch = view?.kpis.change;
   const days = bounds.days;
   const live = view ? view.health.filter((s) => s.sales) : [];
-  const total = live.reduce((a, s) => a + (s.sales?.net_sales_php || 0), 0);
+  const lastDay = useMemo(
+    () => Object.fromEntries((view?.health || []).filter((h) => h.lastDataDay).map((h) => [h.org_code, h.lastDataDay])),
+    [view],
+  );
+  const mtd = useMemo(() => (state.data ? monthToDate(state.data.dailyKpis, state.data.targets, today, lastDay) : []), [state.data, today, lastDay]);
+  const risks = useMemo(() => (state.data?.inventory ? stockRisks(state.data.inventory) : null), [state.data]);
+  const attention = useMemo(
+    () => (view ? attentionItems({ health: view.health, mtd, risks, names: orgNames }) : []),
+    [view, mtd, risks, orgNames],
+  );
   const scorecard = [...(view?.health || [])].sort((a, b) =>
-    sort === "name"
-      ? String(a.org_name).localeCompare(String(b.org_name))
-      : (b.sales?.net_sales_php || 0) - (a.sales?.net_sales_php || 0),
+    sort === "name" ? String(a.org_name).localeCompare(String(b.org_name)) : (b.sales?.net_sales_php || 0) - (a.sales?.net_sales_php || 0),
   );
   const why = view?.kpis.why || {};
   const whyText = (code) => {
@@ -201,6 +213,7 @@ export default function ExecutiveScreen() {
     view && view.kpis.compared.length
       ? `vs the previous ${days} days${view.kpis.notCompared.length ? `, ${view.kpis.compared.map((c) => orgNames[c] || c).join(" and ")} only` : ""}`
       : "No store can be compared with the previous period";
+  const total = live.reduce((a, s) => a + (s.sales?.net_sales_php || 0), 0);
 
   return (
     <>
@@ -244,7 +257,8 @@ export default function ExecutiveScreen() {
 
       {view ? (
         <>
-          <div className="kpi-grid">
+          {/* 1. The four numbers an executive reads first. */}
+          <div className="kpi-grid four">
             <Kpi
               label="Net sales"
               value={displayMoney(k.net_sales_php)}
@@ -261,100 +275,91 @@ export default function ExecutiveScreen() {
               icon={TrendingUp}
             />
             <Kpi
-              label="Completed orders"
-              value={countFmt(k.orders)}
-              note={ch.orders == null ? "Orders in the period" : `${signed(ch.orders)} ${comparedNote}`}
-              icon={FileText}
-            />
-            <Kpi
-              label="Average order value"
-              value={k.avg_order_value_php == null ? "N/A" : displayMoney(k.avg_order_value_php)}
-              note="Net sales per completed order"
-              icon={Database}
-              tone="purple"
-            />
-            <Kpi
-              label="Gross profit"
-              value={noCost ? "N/A" : displayMoney(k.gross_profit_php)}
-              note={noCost ? "No store sends product costs yet" : `For the ${pctValue(k.cost_coverage_pct, 0)} of sales that have a cost`}
-              hint="Net sales minus the recorded cost of what was sold, for sales that have a cost."
-              icon={ChartLine}
-              tone="teal"
-            />
-            <Kpi
               label="Gross margin"
               value={k.gross_margin_pct == null ? "N/A" : pctValue(k.gross_margin_pct)}
-              note="Gross profit ÷ net sales that have a cost"
+              note={noCost ? "No store sends product costs yet" : `${displayMoney(k.gross_profit_php)} gross profit on the ${pctValue(k.cost_coverage_pct, 0)} of sales with a cost`}
               hint="Worked out from totals, never by averaging the stores' margins."
               icon={Percent}
               tone="purple"
+            />
+            <Kpi
+              label="Completed orders"
+              value={countFmt(k.orders)}
+              note={k.avg_order_value_php == null ? "No orders in the period" : `${displayMoney(k.avg_order_value_php)} per order on average`}
+              icon={ShoppingBag}
+              tone="teal"
             />
           </div>
           {view.kpis.notCompared.length ? (
             <p className="fine-print">
               Net sales include every store. Growth leaves out{" "}
-              {view.kpis.notCompared.map((c) => `${orgNames[c] || c} (${whyText(c)})`).join(" and ")}, so a gap in
-              the data never reads as a fall or a rise.
+              {view.kpis.notCompared.map((c) => `${orgNames[c] || c} (${whyText(c)})`).join(" and ")}, so a gap in the data never
+              reads as a fall or a rise.
             </p>
           ) : null}
 
+          {/* 2. Are we on track this month, and what needs a decision. */}
           <div className="dashboard-grid">
             <section className="card trend-panel">
-              <CardHead title="Net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · PHP · each store on its own scale`} />
-              <StoreMultiples byOrg={view.byOrg} names={orgNames} />
+              <CardHead
+                title="This month against target"
+                subtitle={
+                  mtd.length
+                    ? `Net sales from 1 ${shortDay(mtd[0].month + "-01").split(" ")[1]} to yesterday, and where each store lands at its current pace`
+                    : "Month-to-date net sales against each store's target"
+                }
+              />
+              <MtdBars rows={mtd} names={orgNames} money={(v) => displayMoney(v)} />
             </section>
             <div className="dashboard-side">
               <section className="card">
-                <CardHead title="Sales contribution" subtitle="Each store's share of net sales" />
-                {total > 0 ? (
-                  <Donut
-                    label={`Net sales ${displayMoney(total)} by store`}
-                    center={displayMoney(total)}
-                    parts={live.map((s) => ({ key: s.org_code, value: s.sales.net_sales_php, tone: colour(s.org_code) }))}
-                  />
-                ) : null}
-                <ul className="contribution">
-                  {[...live]
-                    .sort((a, b) => b.sales.net_sales_php - a.sales.net_sales_php)
-                    .map((s) => (
-                      <li key={s.org_code} className={colour(s.org_code)}>
-                        <Link className="contribution-name" href={`/organizations?org=${encodeURIComponent(s.org_code)}`}>
-                          <i aria-hidden="true" />
-                          {s.org_name}
-                        </Link>
-                        <span className="contribution-value">
-                          {s.sales.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`}
-                          <small>{displayMoney(s.sales.net_sales_php)}</small>
-                        </span>
+                <CardHead title="Needs your attention" subtitle={attention.length ? `${attention.length} item${attention.length === 1 ? "" : "s"}, most serious first` : view.headline.text} />
+                {attention.length ? (
+                  <ul className="health-list">
+                    {attention.slice(0, 6).map((a) => (
+                      <li key={a.text}>
+                        <CircleAlert size={18} className={a.level === "high" ? "error" : a.level === "medium" ? "health-warn" : "health-off"} aria-hidden="true" />
+                        <strong>{a.kind === "data" ? "Data" : a.kind === "target" ? "Target" : "Stock"}</strong>
+                        <p>{a.text}</p>
                       </li>
                     ))}
-                </ul>
-                {!live.length ? <p className="muted small">No store has sales in this period.</p> : null}
-              </section>
-              <section className="card">
-                <CardHead title="Data health" subtitle={view.headline.text} />
-                <ul className="health-list">
-                  {view.health.map((s) => {
-                    const Icon = STATE_ICON[s.state];
-                    return (
-                      <li key={s.org_code}>
-                        <Icon size={18} className={STATE_CLASS[s.state]} aria-hidden="true" />
-                        <strong>
-                          {s.org_name} · {s.label}
-                        </strong>
-                        <p>
-                          {s.state === "healthy"
-                            ? `Synced ${agoLabel(s.lastSuccessAt, now)}; daily totals match the store.`
-                            : s.reasons.join(" ")}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
+                  </ul>
+                ) : (
+                  <p className="small">Nothing needs a decision: stores are syncing, targets are on pace and no selling product is out of stock.</p>
+                )}
               </section>
             </div>
           </div>
 
+          {/* 3. How sales moved, and how the stores compare. */}
+          <div className="dashboard-grid">
+            <section className="card trend-panel">
+              <CardHead title="Daily net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · thick line: 7-day average · each store on its own scale`} />
+              <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
+            </section>
+            <div className="dashboard-side">
+              <section className="card">
+                <CardHead title="Store comparison" subtitle="Share of net sales in the period" />
+                <Breakdown
+                  scaleMax={1}
+                  rows={[...live]
+                    .sort((a, b) => b.sales.net_sales_php - a.sales.net_sales_php)
+                    .map((s) => ({
+                      key: s.org_code,
+                      label: s.org_name,
+                      value: s.sales.share || 0,
+                      display: s.sales.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`,
+                      detail: `${displayMoney(s.sales.net_sales_php)} · margin ${s.sales.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}`,
+                      tone: colour(s.org_code),
+                    }))}
+                  empty="No store has sales in this period."
+                />
+                {total > 0 ? <p className="muted small mt-3">Total {displayMoney(total)}</p> : null}
+              </section>
+            </div>
+          </div>
+
+          {/* 4. The detail, one row per store. */}
           <section className="card">
             <CardHead
               title="Store scorecard"
@@ -375,15 +380,16 @@ export default function ExecutiveScreen() {
                   <tr>
                     <th scope="col">Store</th>
                     <th scope="col" className="r">Net sales</th>
-                    <th scope="col" className="r">Share</th>
                     <th scope="col" className="r">Growth</th>
                     <th scope="col" className="r">Gross margin</th>
+                    <th scope="col" className="r">Month vs target</th>
                     <th scope="col">Data through</th>
                   </tr>
                 </thead>
                 <tbody>
                   {scorecard.map((s) => {
                     const g = changeOf(s.org_code);
+                    const m = mtd.find((x) => x.org_code === s.org_code);
                     return (
                       <tr key={s.org_code}>
                         <th scope="row">
@@ -393,11 +399,13 @@ export default function ExecutiveScreen() {
                           <small>{s.org_code}</small>
                         </th>
                         <td className="r">{s.sales ? displayMoney(s.sales.net_sales_php) : "–"}</td>
-                        <td className="r">{s.sales?.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`}</td>
                         <td className="r" title={whyText(s.org_code) || undefined}>
                           {g == null ? <span className="muted">{whyText(s.org_code) ? "Not compared" : "–"}</span> : signed(g)}
                         </td>
                         <td className="r">{s.sales?.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}</td>
+                        <td className="r">
+                          {!m ? <span className="muted">No target</span> : m.state === "no_data" ? <span className="muted">No data yet</span> : `${(m.attainmentSoFar * 100).toFixed(0)}% so far`}
+                        </td>
                         <td>
                           {s.lastDataDay ? shortDay(s.lastDataDay) : "No data yet"}
                           {s.state === "attention" ? <small className="health-warn">Needs attention</small> : null}

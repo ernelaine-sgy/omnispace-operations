@@ -10,7 +10,7 @@
 // - Every axis is labelled in pesos or runs, with gridlines, and the exact numbers are one click away.
 
 import { compact, dayLabel, displayMoney } from "../lib/format";
-import { shortDay } from "../lib/executive.js";
+import { movingAverage, shortDay } from "../lib/executive.js";
 import { seriesClass } from "./ui";
 
 // Round a maximum up to a readable axis top (1, 2, 2.5, 5 × 10^n) and give evenly spaced ticks.
@@ -34,7 +34,7 @@ function dateTicks(dates, count = 5) {
   return [...new Set(out)];
 }
 
-function StorePanel({ s, dates, index, name, wide = false }) {
+function StorePanel({ s, dates, index, name, wide = false, average = false }) {
   // Drawn at about its shown width so the axis text stays near 12px.
   const W = wide ? 1100 : 760;
   const H = 140;
@@ -103,10 +103,27 @@ function StorePanel({ s, dates, index, name, wide = false }) {
                 className="series-area"
                 d={`M${x(run[0][0])},${y(0)}${run.map(([i, v]) => `L${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")}L${x(run[run.length - 1][0])},${y(0)}Z`}
               />
-              <path className="series-line" d={run.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")} />
+              <path className={`series-line${average ? " thin" : ""}`} d={run.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")} />
             </g>
           ),
         )}
+        {average
+          ? (() => {
+              const avg = movingAverage(s.points, 7);
+              const segs = [];
+              let cur = [];
+              avg.forEach((v, i) => {
+                if (v == null) {
+                  if (cur.length > 1) segs.push(cur);
+                  cur = [];
+                } else cur.push([i, v]);
+              });
+              if (cur.length > 1) segs.push(cur);
+              return segs.map((seg) => (
+                <path key={`avg-${seg[0][0]}`} className="avg-line" d={seg.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")} />
+              ));
+            })()
+          : null}
         {s.points.map((v, i) =>
           v == null ? null : (
             <rect key={dates[i]} x={x(i) - plotW / n / 2} y={top} width={plotW / n} height={H - top - bottom} fill="transparent">
@@ -126,7 +143,7 @@ function StorePanel({ s, dates, index, name, wide = false }) {
 
 // Daily net sales, one panel per store (each on its own scale), plus the exact values in a table.
 // names: { org_code: display name } in registry order (sets each store's colour).
-export function StoreMultiples({ byOrg, names = {}, wide = false }) {
+export function StoreMultiples({ byOrg, names = {}, wide = false, average = false }) {
   const { dates, series } = byOrg;
   if (!series.length) return <p className="muted small">No sales data in this period.</p>;
   const order = Object.keys(names);
@@ -135,7 +152,7 @@ export function StoreMultiples({ byOrg, names = {}, wide = false }) {
     <>
       <div className="multiples">
         {series.map((s) => (
-          <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} />
+          <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} average={average} />
         ))}
       </div>
       <details className="chart-values">

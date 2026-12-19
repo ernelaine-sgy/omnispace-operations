@@ -20,6 +20,10 @@ import {
   dailySeriesByOrg,
   comparability,
   shortDay,
+  monthToDate,
+  movingAverage,
+  stockRisks,
+  attentionItems,
   warehouseFreshness,
 } from "../lib/executive.js";
 import { HOME_PATH, NAV, groupOf, homeFor, navFor, navGroupsFor } from "../lib/config.js";
@@ -392,6 +396,43 @@ console.log("== F: System Dashboard");
   const legacy = dailySeriesByOrg(rows, "2026-12-09", "2026-12-12", ["LOW"]);
   check(legacy.series[0].points[2] === null, "without coverage, missing days stay unknown");
   check(shortDay("2026-11-29", 2026) === "29 Nov" && shortDay("2023-12-15", 2026) === "15 Dec 2023", "dates in sentences read as 29 Nov, with the year only when it differs");
+}
+
+// Business views: month vs target, trend average, stock risks and the attention list.
+{
+  const rows = [
+    { org_code: "A", full_date: "2026-12-01", net_sales_php: 100 },
+    { org_code: "A", full_date: "2026-12-18", net_sales_php: 100 },
+    { org_code: "A", full_date: "2026-12-19", net_sales_php: 999 },
+    { org_code: "B", full_date: "2026-11-29", net_sales_php: 50 },
+  ];
+  const t = [
+    { org_code: "A", year_month: "2026-12", metric: "net_sales", target_amount_php: 310 },
+    { org_code: "B", year_month: "2026-12", metric: "net_sales", target_amount_php: 500 },
+    { org_code: "B", year_month: "2026-11", metric: "net_sales", target_amount_php: 500 },
+  ];
+  const m = monthToDate(rows, t, "2026-12-19", { A: "2026-12-18", B: "2026-11-29" });
+  const A = m.find((x) => x.org_code === "A");
+  const B = m.find((x) => x.org_code === "B");
+  check(m.length === 2 && A.actual === 200, "month to date counts complete days only (today left out)", JSON.stringify(A));
+  check(near(A.projected, (200 / 18) * 31) && A.state === "on_track", "projection is the daily pace times the days in the month");
+  check(B.state === "no_data" && B.through === "2026-11-29" && B.projected === null, "a store with no data this month says so instead of 0%");
+  const ma = movingAverage([10, 20, 30, 40, null], 3);
+  check(ma[0] === null && ma[2] === 20 && ma[3] === 30 && ma[4] === null, "7-day style average starts once there are enough days and never fills a gap", JSON.stringify(ma));
+  const risks = stockRisks([
+    { org_code: "A", product_name: "Top", stock_status: "Out of stock", units_sold_30d: 900, quantity_on_hand: 0, inventory_value_php: 0 },
+    { org_code: "A", product_name: "Idle", stock_status: "In stock", units_sold_30d: 0, quantity_on_hand: 5, inventory_value_php: 800 },
+    { org_code: "A", product_name: "Seller", stock_status: "In stock", units_sold_30d: 3, quantity_on_hand: 5, inventory_value_php: 200 },
+  ]);
+  check(risks.outSellers.length === 1 && near(risks.idleShare, 0.8), "stock risks: selling products out of stock and value not sold in 30 days");
+  const items = attentionItems({
+    health: [{ org_code: "B", state: "attention", reasons: ["No sales data after 29 Nov."] }],
+    mtd: [{ org_code: "A", state: "behind", projectedAttainment: 0.8 }],
+    risks,
+    names: { A: "Store A", B: "Store B" },
+  });
+  check(items[0].level === "high" && /Store B: No sales data after 29 Nov, so its recent sales are missing/.test(items[0].text), "a data gap comes first, in plain words", JSON.stringify(items));
+  check(items.some((i) => /Store A is heading for 80%/.test(i.text)) && items.some((i) => /Top \(Store A, 900 sold/.test(i.text)) && items.some((i) => /80% of its stock value/.test(i.text)), "targets behind pace, out-of-stock best sellers and idle stock are listed");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
