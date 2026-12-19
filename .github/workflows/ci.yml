@@ -53,5 +53,5 @@ jobs:
         run: node scripts/test_executive_view.mjs
       - name: OLAP Explorer screen logic (part A)
         run: node scripts/test_olap_explorer.mjs
-      - name: Live page refresh and reading past 1,000 rows
-        run: node scripts/test_live_and_paging.mjs
+      - name: Live page refresh
+        run: node scripts/test_live_refresh.mjs

@@ -1,141 +1,257 @@
 "use client";
 
-// Small SVG charts for the Executive View and the System Dashboard. No chart library: the app has none yet, and the
-// specification's ECharts move belongs to its own reviewed step.
+// Charts for the Executive Dashboard and the System Dashboard, drawn as plain SVG in the portal design's colours.
+// Chart choices (data review, Dec 2026):
+// - Stores differ in size by about 100 times (ZPU sells a few orders a day, PSG and KPOP hundreds), so daily sales
+//   are drawn as one small panel per store, each on its own scale, with a shared date axis. One shared chart
+//   flattened the small store into a line on the floor.
+// - Inside a store's data, a day with no sale is 0; after its newest sales day the panel is shaded "no data yet"
+//   instead of falling to zero.
+// - Every axis is labelled in pesos or runs, with gridlines, and the exact numbers are one click away.
 
 import { compact, dayLabel, displayMoney } from "../lib/format";
+import { movingAverage, shortDay } from "../lib/executive.js";
+import { seriesClass } from "./ui";
 
-// Company colours from the brand gradient. Never green or red for a company (specification, interaction standards).
-export const COMPANY_COLORS = ["#4f46e5", "#06b6d4", "#8b5cf6", "#2563eb", "#64748b"];
+// Round a maximum up to a readable axis top (1, 2, 2.5, 5 × 10^n) and give evenly spaced ticks.
+export function niceAxis(max, steps = 4) {
+  if (!(max > 0)) return { top: 1, ticks: [0, 1] };
+  const raw = max / steps;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const top = step * Math.ceil(max / step);
+  const ticks = [];
+  for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
+  return { top, ticks };
+}
 
-// One line per store. A day a store sent nothing breaks its line (no drawing across gaps); a lone day is a dot.
-export function StoreTrendChart({ byOrg, currency }) {
-  const { dates, series } = byOrg;
-  if (!series.length) return <p className="muted small">No sales data in this period.</p>;
-  const W = 760;
-  const H = 200;
-  const top = 12;
-  const bottom = 24;
-  const max = Math.max(1, ...series.flatMap((s) => s.points.filter((v) => v != null)));
-  const step = dates.length > 1 ? W / (dates.length - 1) : W;
-  const x = (i) => (dates.length > 1 ? i * step : W / 2);
-  const y = (v) => top + (H - top - bottom) * (1 - v / max);
-  const labelEvery = Math.max(1, Math.ceil(dates.length / 6));
+const peso = (v) => `₱${compact(v)}`;
 
-  function segments(points) {
-    const segs = [];
-    let cur = [];
-    points.forEach((v, i) => {
-      if (v == null) {
-        if (cur.length) segs.push(cur);
-        cur = [];
-      } else cur.push([i, v]);
-    });
-    if (cur.length) segs.push(cur);
-    return segs;
-  }
+function dateTicks(dates, count = 5) {
+  if (dates.length <= count) return dates.map((d, i) => i);
+  const out = [];
+  for (let k = 0; k < count; k++) out.push(Math.round((k * (dates.length - 1)) / (count - 1)));
+  return [...new Set(out)];
+}
+
+function StorePanel({ s, dates, index, name, wide = false, average = false }) {
+  // Drawn at about its shown width so the axis text stays near 12px.
+  const W = wide ? 1100 : 760;
+  const H = 140;
+  const left = 48;
+  const right = 8;
+  const top = 6;
+  const bottom = 20;
+  const { top: yTop, ticks } = niceAxis(s.max, 2);
+  const n = dates.length;
+  const plotW = W - left - right;
+  const x = (i) => left + (n > 1 ? (i * plotW) / (n - 1) : plotW / 2);
+  const y = (v) => top + (H - top - bottom) * (1 - v / yTop);
+
+  // Continuous runs of known values; null = no data.
+  const runs = [];
+  let cur = [];
+  s.points.forEach((v, i) => {
+    if (v == null) {
+      if (cur.length) runs.push(cur);
+      cur = [];
+    } else cur.push([i, v]);
+  });
+  if (cur.length) runs.push(cur);
+  const throughIdx = s.through ? dates.indexOf(s.through) : -1;
 
   return (
-    <>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Daily net sales by store: ${series.map((s) => s.org_code).join(", ")}`} className="chart">
-        <line x1="0" x2={W} y1={y(max)} y2={y(max)} className="grid" />
-        <text x="2" y={y(max) - 3} className="axis">
-          {compact(max)}
-        </text>
-        <line x1="0" x2={W} y1={H - bottom} y2={H - bottom} className="grid" />
-        {series.map((s, si) => {
-          const color = COMPANY_COLORS[si % COMPANY_COLORS.length];
-          return segments(s.points).map((seg) =>
-            seg.length === 1 ? (
-              <circle key={`${s.org_code}-${seg[0][0]}`} cx={x(seg[0][0])} cy={y(seg[0][1])} r="2.6" fill={color}>
-                <title>{`${s.org_code}, ${dayLabel(dates[seg[0][0]])}: ${displayMoney(seg[0][1], { currency, exact: true })}`}</title>
-              </circle>
-            ) : (
-              <path
-                key={`${s.org_code}-${seg[0][0]}`}
-                className="exec-line"
-                stroke={color}
-                d={seg.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")}
-              >
-                <title>{`${s.org_code}: ${dayLabel(dates[seg[0][0]])} to ${dayLabel(dates[seg[seg.length - 1][0]])}`}</title>
-              </path>
-            ),
-          );
-        })}
-        {dates.map((d, i) =>
-          i % labelEvery === 0 ? (
-            <text key={d} x={Math.min(W - 16, Math.max(16, x(i)))} y={H - 7} textAnchor="middle" className="axis">
-              {d.slice(5)}
-            </text>
-          ) : null,
-        )}
-      </svg>
-      <div className="exec-legend small muted">
-        {series.map((s, si) => (
-          <span key={s.org_code}>
-            <i style={{ background: COMPANY_COLORS[si % COMPANY_COLORS.length] }} aria-hidden="true" />
-            {s.org_code}
-          </span>
-        ))}
-        <span>Breaks in a line are days with no data</span>
+    <div className={`multiple ${seriesClass(index)}`}>
+      <div className="multiple-head">
+        <strong>
+          <i aria-hidden="true" />
+          {name}
+        </strong>
+        <span className="muted">
+          {displayMoney(s.total)} in the period · best day {displayMoney(s.max)}
+          {s.through ? ` · no data after ${shortDay(s.through)}` : ""}
+        </span>
       </div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="chart"
+        role="img"
+        aria-label={`${name}: daily net sales, ${dayLabel(dates[0])} to ${dayLabel(dates[n - 1])}, best day ${displayMoney(s.max)}`}
+      >
+        {throughIdx >= 0 && throughIdx < n - 1 ? (
+          <g>
+            <rect className="no-data" x={x(throughIdx)} y={top} width={x(n - 1) - x(throughIdx)} height={H - top - bottom} rx="4" />
+            <text className="axis" x={(x(throughIdx) + x(n - 1)) / 2} y={top + (H - top - bottom) / 2 + 4} textAnchor="middle">
+              No data yet
+            </text>
+          </g>
+        ) : null}
+        {ticks.map((t) => (
+          <g key={t}>
+            <line className="grid" x1={left} x2={W - right} y1={y(t)} y2={y(t)} />
+            <text className="axis" x={left - 6} y={y(t) + 4} textAnchor="end">
+              {peso(t)}
+            </text>
+          </g>
+        ))}
+        {runs.map((run) =>
+          run.length === 1 ? (
+            <circle key={run[0][0]} className="series-dot" cx={x(run[0][0])} cy={y(run[0][1])} r="2.5" />
+          ) : (
+            <g key={run[0][0]}>
+              <path
+                className="series-area"
+                d={`M${x(run[0][0])},${y(0)}${run.map(([i, v]) => `L${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")}L${x(run[run.length - 1][0])},${y(0)}Z`}
+              />
+              <path className={`series-line${average ? " thin" : ""}`} d={run.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")} />
+            </g>
+          ),
+        )}
+        {average
+          ? (() => {
+              const avg = movingAverage(s.points, 7);
+              const segs = [];
+              let cur = [];
+              avg.forEach((v, i) => {
+                if (v == null) {
+                  if (cur.length > 1) segs.push(cur);
+                  cur = [];
+                } else cur.push([i, v]);
+              });
+              if (cur.length > 1) segs.push(cur);
+              return segs.map((seg) => (
+                <path key={`avg-${seg[0][0]}`} className="avg-line" d={seg.map(([i, v], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("")} />
+              ));
+            })()
+          : null}
+        {s.points.map((v, i) =>
+          v == null ? null : (
+            <rect key={dates[i]} x={x(i) - plotW / n / 2} y={top} width={plotW / n} height={H - top - bottom} fill="transparent">
+              <title>{`${name}, ${dayLabel(dates[i])}: ${displayMoney(v, { exact: true })}`}</title>
+            </rect>
+          ),
+        )}
+        {dateTicks(dates).map((i) => (
+          <text key={dates[i]} className="axis" x={x(i)} y={H - 5} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>
+            {shortDay(dates[i])}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+// Daily net sales, one panel per store (each on its own scale), plus the exact values in a table.
+// names: { org_code: display name } in registry order (sets each store's colour).
+export function StoreMultiples({ byOrg, names = {}, wide = false, average = false }) {
+  const { dates, series } = byOrg;
+  if (!series.length) return <p className="muted small">No sales data in this period.</p>;
+  const order = Object.keys(names);
+  const idx = (code) => (order.indexOf(code) >= 0 ? order.indexOf(code) : order.length);
+  return (
+    <>
+      <div className="multiples">
+        {series.map((s) => (
+          <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} average={average} />
+        ))}
+      </div>
+      <details className="chart-values">
+        <summary>View exact daily values</summary>
+        <div className="table-wrap" role="region" aria-label="Daily net sales by store" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                {series.map((s) => (
+                  <th key={s.org_code} scope="col" className="r">
+                    {names[s.org_code] || s.org_code}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dates
+                .map((d, i) => (
+                  <tr key={d}>
+                    <th scope="row">{dayLabel(d)}</th>
+                    {series.map((s) => (
+                      <td key={s.org_code} className="r">
+                        {s.points[i] == null ? "No data" : displayMoney(s.points[i], { exact: true })}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+                .reverse()}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </>
   );
 }
 
 const OUTCOMES = [
-  { key: "succeeded", label: "Succeeded", color: "#4f46e5" },
-  { key: "partial", label: "Some records held", color: "#d97706" },
-  { key: "failed", label: "Failed", color: "#dc2626" },
-  { key: "cancelled", label: "Cancelled", color: "#94a3b8" },
+  { key: "succeeded", label: "Succeeded", cls: "series-2" },
+  { key: "partial", label: "Some records held", cls: "series-warn" },
+  { key: "failed", label: "Failed", cls: "series-bad" },
+  { key: "cancelled", label: "Cancelled", cls: "series-other" },
 ];
 
 // Completed sync runs per day, stacked by outcome; running ones are left out (specification, module 06).
 export function RunOutcomesChart({ daily }) {
   const W = 760;
-  const H = 170;
-  const top = 10;
-  const bottom = 24;
-  const max = Math.max(1, ...daily.map((d) => d.total));
-  const slot = W / daily.length;
-  const bw = Math.max(4, Math.min(28, slot * 0.6));
-  const h = (n) => ((H - top - bottom) * n) / max;
+  const H = 200;
+  const left = 34;
+  const right = 6;
+  const top = 8;
+  const bottom = 22;
+  const { top: yTop, ticks } = niceAxis(Math.max(1, ...daily.map((d) => d.total)), 3);
+  const slot = (W - left - right) / daily.length;
+  const bw = Math.max(4, Math.min(26, slot * 0.6));
+  const h = (v) => ((H - top - bottom) * v) / yTop;
+  const y = (v) => H - bottom - h(v);
+  const labelEvery = Math.max(1, Math.ceil(daily.length / 7));
   return (
     <>
+      <div className="legend">
+        {OUTCOMES.map((o) => (
+          <span key={o.key} className={o.cls}>
+            <i aria-hidden="true" />
+            {o.label}
+          </span>
+        ))}
+      </div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Completed sync runs per day by outcome" className="chart">
-        <line x1="0" x2={W} y1={H - bottom} y2={H - bottom} className="grid" />
-        <text x="2" y={top + 8} className="axis">
-          {max} runs
-        </text>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line className="grid" x1={left} x2={W - right} y1={y(t)} y2={y(t)} />
+            <text className="axis" x={left - 6} y={y(t) + 4} textAnchor="end">
+              {t}
+            </text>
+          </g>
+        ))}
         {daily.map((d, i) => {
-          const x0 = i * slot + (slot - bw) / 2;
-          let yCursor = H - bottom;
+          const x0 = left + i * slot + (slot - bw) / 2;
+          let cursor = H - bottom;
           return (
             <g key={d.date}>
               <title>{`${dayLabel(d.date)}: ${OUTCOMES.map((o) => `${d[o.key]} ${o.label.toLowerCase()}`).join(", ")}`}</title>
               {OUTCOMES.map((o) => {
                 if (!d[o.key]) return null;
                 const hh = h(d[o.key]);
-                yCursor -= hh;
-                return <rect key={o.key} x={x0} y={yCursor} width={bw} height={hh} fill={o.color} rx="2" />;
+                cursor -= hh;
+                return <rect key={o.key} className={o.cls} x={x0} y={cursor} width={bw} height={hh} rx="2" fill="var(--series-color)" />;
               })}
-              {i % 2 === 0 ? (
-                <text x={x0 + bw / 2} y={H - 7} textAnchor="middle" className="axis">
-                  {d.date.slice(5)}
+              {i % labelEvery === 0 || i === daily.length - 1 ? (
+                <text x={x0 + bw / 2} y={H - 6} textAnchor="middle" className="axis">
+                  {shortDay(d.date)}
                 </text>
               ) : null}
             </g>
           );
         })}
       </svg>
-      <div className="exec-legend small muted">
-        {OUTCOMES.map((o) => (
-          <span key={o.key}>
-            <i style={{ background: o.color, height: 10, width: 10 }} aria-hidden="true" />
-            {o.label}
-          </span>
-        ))}
-      </div>
+      <p className="muted small">Completed sync runs per day. Runs still in progress are not counted.</p>
     </>
   );
 }

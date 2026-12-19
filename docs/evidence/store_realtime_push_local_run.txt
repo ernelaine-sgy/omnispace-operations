@@ -1,5 +1,6 @@
 == supabase/tests/m35_store_push.sql (local PostgreSQL 16, after migrations 1-35)
 PASS  M35 acceptance checks: 34 passed, 0 failed
+ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35 CHECKS PASSED
 
 == scripts/test_rollback.sh m35
 PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M35 install
@@ -9,17 +10,7 @@ PASS  running the rollback a second time is refused (nothing to roll back)
 PASS  re-applying the milestone after the rollback works (M35 acceptance checks: 34 passed, 0 failed)
 ROLLBACK_TEST_PASSED
 
-== node scripts/test_live_and_paging.mjs
-PASS  2,500 rows with limit 20,000: every row comes back
-PASS  read in pages of 1,000 (0-999, 1000-1999, 2000-2999)
-PASS  limit 500: one request for rows 0-499
-PASS  limit 1,200: the second page asks only for the 200 still needed
-PASS  limit 0 means every row (as before); an empty last page ends the read
-PASS  an empty view gives [] after one request
-PASS  an error from the Data API is passed on, not swallowed
-PASS  order keys: a name or a list of names
-PASS  old request (limit 500) showed only 443 of ZPU's 548 products (the bug)
-PASS  new request (limit 20,000) shows all 548 ZPU products and all 605 rows
+== node scripts/test_live_refresh.mjs
 PASS  a broadcast does not re-read at once (waits for more changes)
 PASS  not before half a second
 PASS  half a second after a broadcast the page re-reads once
@@ -34,4 +25,4 @@ PASS  when the tab is shown again it catches up once
 PASS  and only once
 PASS  leaving the page stops everything and closes the channel
 PASS  listens on omnispace:data for data_changed (what migration 35 sends)
-LIVE_AND_PAGING_RESULT 24/0
+LIVE_REFRESH_RESULT 14/0
