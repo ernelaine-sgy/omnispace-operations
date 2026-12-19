@@ -39,3 +39,15 @@ jobs:
         run: python3 scripts/make_live_tests.py && git diff --exit-code supabase/tests/live/
 # NOTE: this workflow has not been run on GitHub yet. It was written alongside tests that pass on PostgreSQL 16;
 # CI uses PostgreSQL 17 (matching the Supabase projects), so the first run is a real compatibility check.
+
+  app-logic:
+    # Screen logic tests that need no database and no installed packages.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Executive View logic
+        run: node scripts/test_executive_view.mjs
+      - name: OLAP Explorer screen logic (part A)
+        run: node scripts/test_olap_explorer.mjs

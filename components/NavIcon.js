@@ -4,6 +4,8 @@ import {
   Clock,
   Database,
   FileText,
+  Gauge,
+  Activity,
   LayoutGrid,
   Table2,
   Settings,
@@ -12,6 +14,8 @@ import {
 
 // One icon per navigation item (keys match `icon` in lib/config.js NAV).
 const ICONS = {
+  executive: Gauge,
+  system: Activity,
   dashboard: LayoutGrid,
   organizations: Building2,
   analytics: ChartLine,

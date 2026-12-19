@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { getSupabase } from "../lib/supabase";
-import { APP_NAME, DEMO_ENABLED } from "../lib/config";
+import { APP_NAME, DEMO_ENABLED, homeFor } from "../lib/config";
 
 export default function LoginForm() {
-  const { session, loading, signInDemo } = useAuth();
+  const { session, loading, role, signInDemo } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -15,8 +15,8 @@ export default function LoginForm() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!loading && session) router.replace("/dashboard");
-  }, [loading, session, router]);
+    if (!loading && session) router.replace(homeFor(role));
+  }, [loading, session, role, router]);
 
   async function onSubmit(e) {
     e.preventDefault();
