@@ -135,4 +135,14 @@ SQL
     echo "  $org: ok"
   fi
 done
+
+# Re-evaluate the decision rules on the refreshed data (migration 42). Skipped quietly on a database that does not have
+# the decision layer yet; a failure here never fails the copy, because the data itself is already loaded.
+central <<'SQL' >/dev/null 2>>"$ERR" || echo "  insights: not evaluated (see the log above)"
+begin; set local role omnispace_worker;
+do $$ begin
+  if to_regprocedure('decision.evaluate()') is not null then execute 'select decision.evaluate()'; end if;
+end $$;
+commit;
+SQL
 exit $overall

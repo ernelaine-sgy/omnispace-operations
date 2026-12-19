@@ -1,4 +1,4 @@
-import { Building2, ChartLine, Clock, Database, FileText, LayoutGrid, Settings, Users } from "lucide-react";
+import { BookOpen, Building2, ChartLine, Clock, Database, FileText, LayoutGrid, ListChecks, Settings, Users } from "lucide-react";
 
 // One icon per navigation item (keys match `icon` in lib/config.js NAV), the same set as the portal design.
 const ICONS = {
@@ -12,6 +12,8 @@ const ICONS = {
   users: Users,
   activity: Clock,
   settings: Settings,
+  actions: ListChecks,
+  dictionary: BookOpen,
 };
 
 export default function NavIcon({ name, size = 18 }) {
