@@ -34,7 +34,12 @@ export default function UsersScreen() {
       return;
     }
     try {
-      const rows = await apiRpc("list_users");
+      let rows;
+      try {
+        rows = await apiRpc("admin_list_account_monitoring");
+      } catch {
+        rows = await apiRpc("list_users");
+      }
       setState({ status: "ready", users: rows || [], error: null });
     } catch (err) {
       setState({ status: "error", users: [], error: explainApiError(err, "User Management") });
@@ -68,20 +73,26 @@ export default function UsersScreen() {
     }
   }
 
-  async function changeRole(targetUser, nextRole) {
-    if (nextRole === targetUser.role) return;
+  async function changeRole(targetUser, nextRole, nextOrgCode = targetUser.org_code || "PSG") {
+    if (nextRole === targetUser.role && (nextRole !== ROLES.STORE_USER || nextOrgCode === targetUser.org_code)) return;
     setBusyId(targetUser.id);
     setFeedback({ tone: "", text: "" });
     try {
       if (source === "demo") {
         setDemoStore((prev) => ({
           ...prev,
-          users: prev.users.map((u) => (u.id === targetUser.id ? { ...u, role: nextRole } : u)),
+          users: prev.users.map((u) =>
+            u.id === targetUser.id ? { ...u, role: nextRole, org_code: nextRole === ROLES.STORE_USER ? nextOrgCode : null } : u
+          ),
         }));
-        setFeedback({ tone: "good", text: `${targetUser.email} role changed to ${ROLE_LABELS[nextRole]} (demo).` });
+        setFeedback({ tone: "good", text: `${targetUser.email} updated to ${ROLE_LABELS[nextRole]} (demo).` });
       } else {
-        await apiRpc("admin_set_user_role", { p_user: targetUser.id, p_role: nextRole });
-        setFeedback({ tone: "good", text: `${targetUser.email} role changed to ${ROLE_LABELS[nextRole]}.` });
+        await apiRpc("admin_set_user_role", {
+          p_user: targetUser.id,
+          p_role: nextRole,
+          p_org_code: nextRole === ROLES.STORE_USER ? nextOrgCode : null,
+        });
+        setFeedback({ tone: "good", text: `${targetUser.email} updated to ${ROLE_LABELS[nextRole]}.` });
         await loadUsers();
       }
     } catch (err) {
@@ -140,6 +151,7 @@ export default function UsersScreen() {
             <option value="ALL">All roles</option>
             <option value={ROLES.EXECUTIVE}>Executive</option>
             <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+            <option value={ROLES.STORE_USER}>Store Account</option>
           </select>
         </label>
         <label className="olap-inline small">
@@ -175,8 +187,9 @@ export default function UsersScreen() {
                 <tr>
                   <th>User</th>
                   <th>Status</th>
-                  <th>Role</th>
-                  <th>Created</th>
+                  <th>Role &amp; Store</th>
+                  <th>MFA</th>
+                  <th>30d Activity</th>
                   <th>Last Sign In</th>
                   <th>Actions</th>
                 </tr>
@@ -194,17 +207,39 @@ export default function UsersScreen() {
                         <StatusBadge value={u.is_active ? "active" : "inactive"} label={u.is_active ? "Active" : "Inactive"} />
                       </td>
                       <td>
-                        <select
-                          aria-label={`Role for ${u.email}`}
-                          value={u.role || ROLES.EXECUTIVE}
-                          disabled={isSelf || busyId === u.id}
-                          onChange={(e) => changeRole(u, e.target.value)}
-                        >
-                          <option value={ROLES.EXECUTIVE}>Executive</option>
-                          <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
-                        </select>
+                        <div className="olap-row" style={{ gap: "6px", flexWrap: "wrap" }}>
+                          <select
+                            aria-label={`Role for ${u.email}`}
+                            value={u.role || ROLES.EXECUTIVE}
+                            disabled={isSelf || busyId === u.id}
+                            onChange={(e) => changeRole(u, e.target.value)}
+                          >
+                            <option value={ROLES.EXECUTIVE}>Executive</option>
+                            <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+                            <option value={ROLES.STORE_USER}>Store Account</option>
+                          </select>
+                          {u.role === ROLES.STORE_USER ? (
+                            <select
+                              aria-label={`Store for ${u.email}`}
+                              value={u.org_code || "PSG"}
+                              disabled={isSelf || busyId === u.id}
+                              onChange={(e) => changeRole(u, ROLES.STORE_USER, e.target.value)}
+                            >
+                              <option value="PSG">PSG</option>
+                              <option value="KPOP">KPOP</option>
+                              <option value="ZPU">ZPU</option>
+                            </select>
+                          ) : null}
+                        </div>
                       </td>
-                      <td>{dateTimeLabel(u.created_at)}</td>
+                      <td>
+                        {u.mfa_enrolled == null ? (
+                          <span className="muted small">–</span>
+                        ) : (
+                          <StatusBadge value={u.mfa_enrolled ? "active" : "warning"} label={u.mfa_enrolled ? "TOTP On" : "No MFA"} />
+                        )}
+                      </td>
+                      <td>{u.recent_audit_count != null ? `${u.recent_audit_count} events` : "–"}</td>
                       <td>{dateTimeLabel(u.last_sign_in_at)}</td>
                       <td>
                         {isSelf ? (
