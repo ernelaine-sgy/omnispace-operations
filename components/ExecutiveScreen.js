@@ -36,7 +36,6 @@ function greeting(name) {
 const signed = (v) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
 const STATE_ICON = { healthy: CircleCheck, attention: CircleAlert, not_live: CircleDashed };
 const STATE_CLASS = { healthy: "health-ok", attention: "health-warn", not_live: "health-off" };
-const STATE_TONE = { healthy: "success", attention: "warning", not_live: "neutral" };
 const FRESH_TONE = { fresh: "success", aging: "warning", stale: "danger", unknown: "neutral" };
 
 async function loadLive(bounds, isAdmin) {
@@ -252,7 +251,6 @@ export default function ExecutiveScreen() {
               note="Completed sales after discounts"
               hint="Before tax and shipping. Refunds are shown separately, not taken off."
               icon={ChartLine}
-              action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
             <Kpi
               label="Sales growth"
@@ -261,14 +259,12 @@ export default function ExecutiveScreen() {
               noteTone={ch.net_sales_php == null ? undefined : ch.net_sales_php >= 0 ? "up" : "down"}
               hint="Only stores whose data covers both periods in full are compared."
               icon={TrendingUp}
-              action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
             <Kpi
               label="Completed orders"
               value={countFmt(k.orders)}
               note={ch.orders == null ? "Orders in the period" : `${signed(ch.orders)} ${comparedNote}`}
               icon={FileText}
-              action={{ href: "/olap-explorer", label: "Explore orders" }}
             />
             <Kpi
               label="Average order value"
@@ -276,7 +272,6 @@ export default function ExecutiveScreen() {
               note="Net sales per completed order"
               icon={Database}
               tone="purple"
-              action={{ href: "/bi-analytics", label: "Explore sales" }}
             />
             <Kpi
               label="Gross profit"
@@ -285,7 +280,6 @@ export default function ExecutiveScreen() {
               hint="Net sales minus the recorded cost of what was sold, for sales that have a cost."
               icon={ChartLine}
               tone="teal"
-              action={{ href: "/bi-analytics", label: "Explore finance" }}
             />
             <Kpi
               label="Gross margin"
@@ -294,7 +288,6 @@ export default function ExecutiveScreen() {
               hint="Worked out from totals, never by averaging the stores' margins."
               icon={Percent}
               tone="purple"
-              action={{ href: "/bi-analytics", label: "Explore finance" }}
             />
           </div>
           {view.kpis.notCompared.length ? (
@@ -312,7 +305,7 @@ export default function ExecutiveScreen() {
             </section>
             <div className="dashboard-side">
               <section className="card">
-                <CardHead title="Sales contribution" subtitle="Share of net sales and gross margin by store" />
+                <CardHead title="Sales contribution" subtitle="Each store's share of net sales" />
                 {total > 0 ? (
                   <Donut
                     label={`Net sales ${displayMoney(total)} by store`}
@@ -329,10 +322,10 @@ export default function ExecutiveScreen() {
                           <i aria-hidden="true" />
                           {s.org_name}
                         </Link>
-                        <p>
-                          {displayMoney(s.sales.net_sales_php)} · {s.sales.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`}
-                        </p>
-                        <p className="muted">Gross margin: {s.sales.gross_margin_pct == null ? "N/A (no costs)" : pctValue(s.sales.gross_margin_pct)}</p>
+                        <span className="contribution-value">
+                          {s.sales.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`}
+                          <small>{displayMoney(s.sales.net_sales_php)}</small>
+                        </span>
                       </li>
                     ))}
                 </ul>
@@ -365,7 +358,7 @@ export default function ExecutiveScreen() {
           <section className="card">
             <CardHead
               title="Store scorecard"
-              subtitle="Sales for the period, change against the previous period, and how complete each store's data is."
+              subtitle="Sales for the period and change against the previous period"
               action={
                 <label className="field scorecard-sort">
                   <span>Sort by</span>
@@ -385,9 +378,7 @@ export default function ExecutiveScreen() {
                     <th scope="col" className="r">Share</th>
                     <th scope="col" className="r">Growth</th>
                     <th scope="col" className="r">Gross margin</th>
-                    <th scope="col" className="r">Sales with a cost</th>
                     <th scope="col">Data through</th>
-                    <th scope="col">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -407,10 +398,9 @@ export default function ExecutiveScreen() {
                           {g == null ? <span className="muted">{whyText(s.org_code) ? "Not compared" : "–"}</span> : signed(g)}
                         </td>
                         <td className="r">{s.sales?.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}</td>
-                        <td className="r">{s.sales ? pctValue(costShare(state.data.dailyKpis, s.org_code, bounds), 0) : "–"}</td>
-                        <td>{s.lastDataDay ? shortDay(s.lastDataDay) : "No data yet"}</td>
                         <td>
-                          <Badge tone={STATE_TONE[s.state]}>{s.label}</Badge>
+                          {s.lastDataDay ? shortDay(s.lastDataDay) : "No data yet"}
+                          {s.state === "attention" ? <small className="health-warn">Needs attention</small> : null}
                         </td>
                       </tr>
                     );
@@ -425,16 +415,4 @@ export default function ExecutiveScreen() {
       ) : null}
     </>
   );
-}
-
-// Share of a store's net sales in the period that has a recorded cost (A1 cost coverage), in percent.
-function costShare(rows, code, bounds) {
-  let net = 0;
-  let costed = 0;
-  for (const r of rows || []) {
-    if (r.org_code !== code || r.full_date < bounds.from || r.full_date > bounds.to) continue;
-    net += Number(r.net_sales_php || 0);
-    costed += Number(r.net_sales_costed_php || 0);
-  }
-  return net > 0 ? (costed * 100) / net : null;
 }

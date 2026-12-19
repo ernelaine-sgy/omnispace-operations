@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ChartLine, Table2, Undo2, Wallet } from "lucide-react";
+import { Building2, ChartLine, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import { StoreMultiples } from "./ExecCharts";
 import { dailySeriesByOrg, shortDay } from "../lib/executive.js";
@@ -112,9 +112,11 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
     const coverage = { [code]: { first: salesDays[0] || null, last: salesDays[salesDays.length - 1] || null } };
     const byOrg = dailySeriesByOrg(kpis, bounds.from, bounds.to, [code], coverage);
     const lastSalesDay = salesDays[salesDays.length - 1] || null;
+    // Net sales targets, the three most recent months, newest first.
     const targets = (d.targetsVsActual || [])
-      .filter((t) => t.org_code === code)
-      .sort((x, y) => String(x.year_month).localeCompare(String(y.year_month)));
+      .filter((t) => t.org_code === code && t.metric === "net_sales")
+      .sort((x, y) => String(y.year_month).localeCompare(String(x.year_month)))
+      .slice(0, 3);
     const channels = (d.channelMonthly || []).filter((c) => c.org_code === code);
     const latestChanMonth = channels.length ? [...new Set(channels.map((c) => c.year_month))].sort().pop() : null;
     const latestChannels = latestChanMonth ? channels.filter((c) => c.year_month === latestChanMonth) : [];
@@ -167,36 +169,40 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
       {state.status === "ready" && d ? (
         <>
-          <section className="org-cards" aria-label="Choose a store">
+          <div className="scope-group mb-4" role="group" aria-label="Choose a store">
+            <span className="scope-label" aria-hidden="true">
+              <Building2 size={17} /> Store
+            </span>
             {orgs.map((o) => {
               const isSelected = activeOrg?.org_code === o.org_code;
-              const conn = (d.connections || []).find((c) => c.org_code === o.org_code);
               return (
                 <button
                   key={o.org_code}
                   type="button"
-                  className={`org-card ${isSelected ? "selected" : ""}`}
+                  className={`scope-button ${isSelected ? "is-selected" : ""}`}
                   aria-pressed={isSelected}
                   onClick={() => setSelectedOrg(o.org_code)}
                 >
-                  <span className="org-card-top">
-                    <strong>{o.org_name}</strong>
-                    <StatusBadge value={o.registry_status} />
-                  </span>
-                  <span className="muted small">
-                    {o.org_code} · {o.industry || "Industry not set"} · {o.hq_city || "City not set"}
-                  </span>
-                  <span className="muted small">
-                    {o.registry_status === "pending"
-                      ? "Waiting for approval, so it does not sync yet"
-                      : conn?.last_success_at
-                        ? `Last good sync ${dateTimeLabel(conn.last_success_at)}`
-                        : "No successful sync yet"}
-                  </span>
+                  {o.org_name}
                 </button>
               );
             })}
-          </section>
+          </div>
+          {activeOrg ? (
+            <p className="store-meta">
+              <StatusBadge value={activeOrg.registry_status} />
+              <span>
+                {activeOrg.org_code} · {activeOrg.industry || "Industry not set"} · {activeOrg.hq_city || "City not set"}
+              </span>
+              <span>
+                {activeOrg.registry_status === "pending"
+                  ? "Waiting for approval, so it does not sync yet"
+                  : orgDetails?.conn?.last_success_at
+                    ? `Last good sync ${dateTimeLabel(orgDetails.conn.last_success_at)}`
+                    : "No successful sync yet"}
+              </span>
+            </p>
+          ) : null}
 
           {activeOrg && orgDetails ? (
             activeOrg.registry_status === "pending" ? (
@@ -252,12 +258,12 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                     title="Daily net sales"
                     subtitle={`${activeOrg.org_name} · PHP · days without a sale count as zero${orgDetails.lastSalesDay ? `; no data after ${shortDay(orgDetails.lastSalesDay)}` : ""}`}
                   />
-                  <StoreMultiples byOrg={orgDetails.byOrg} names={{ [activeOrg.org_code]: activeOrg.org_name }} />
+                  <StoreMultiples byOrg={orgDetails.byOrg} names={{ [activeOrg.org_code]: activeOrg.org_name }} wide />
                 </section>
 
                 <div className="grid-2">
                   <section className="card">
-                    <CardHead title="Monthly targets" subtitle="Net sales against the target set for each month" />
+                    <CardHead title="Monthly targets" subtitle="Net sales against target, last three months; the line marks 100%" />
                     <TargetBars
                       rows={orgDetails.targets.map((t) => ({
                         key: `${t.year_month}-${t.metric}`,

@@ -44,7 +44,7 @@ export function PeriodPicker({ ranges, value, onChange, label = "Reporting perio
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {ranges.map((r) => (
           <option key={r.key} value={r.key}>
-            Last {r.days} completed days
+            Last {r.days} days
           </option>
         ))}
       </select>

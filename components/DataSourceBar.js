@@ -103,7 +103,8 @@ const BAD_STATES = new Set([
 ]);
 
 export function StatusBadge({ value, label }) {
-  const text = label || String(value || "–").replace(/_/g, " ");
+  const raw = label || String(value || "–").replace(/_/g, " ");
+  const text = raw.charAt(0).toUpperCase() + raw.slice(1);
   let tone = "";
   if (GOOD_STATES.has(value)) tone = "good";
   else if (WARN_STATES.has(value)) tone = "warn";

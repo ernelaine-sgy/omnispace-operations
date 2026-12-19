@@ -138,9 +138,18 @@ export default function BiAnalyticsScreen() {
       }));
   }, [d, filteredKpis, orgFilter]);
 
+  // Net sales targets only, the two most recent months per store (the month running now and the one before),
+  // newest first: enough to see where each store stands without a long list.
   const targets = useMemo(() => {
     if (!d?.targetsVsActual) return [];
-    return d.targetsVsActual.filter((t) => orgFilter === "ALL" || t.org_code === orgFilter).slice(0, 18);
+    const rows = d.targetsVsActual.filter((t) => t.metric === "net_sales" && (orgFilter === "ALL" || t.org_code === orgFilter));
+    const byOrg = new Map();
+    for (const t of rows.sort((a, b) => String(b.year_month).localeCompare(String(a.year_month)))) {
+      const list = byOrg.get(t.org_code) || [];
+      if (list.length < 2) list.push(t);
+      byOrg.set(t.org_code, list);
+    }
+    return [...byOrg.values()].flat();
   }, [d, orgFilter]);
 
   // Latest month of channel shares, per store.
@@ -272,7 +281,7 @@ export default function BiAnalyticsScreen() {
               <section className="card">
                 <CardHead title="Payment mix" subtitle="Net sales by payment method" />
                 <Breakdown
-                  rows={(d.paymentRows || []).map((r, i) => ({
+                  rows={(d.paymentRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0)).map((r, i) => ({
                     key: `${r.payment_method}-${i}`,
                     label: r.payment_method || "Not recorded",
                     value: Number(r.net_sales || 0),
@@ -319,7 +328,7 @@ export default function BiAnalyticsScreen() {
                 )}
               </section>
               <section className="card">
-                <CardHead title="Monthly targets" subtitle="Net sales against each month's target; the line marks 100%" />
+                <CardHead title="Monthly targets" subtitle="Net sales against target for this month and last month; the line marks 100%" />
                 <TargetBars
                   rows={targets.map((t, i) => ({
                     key: `${t.org_code}-${t.year_month}-${t.metric}-${i}`,

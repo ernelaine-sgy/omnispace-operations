@@ -34,10 +34,11 @@ function dateTicks(dates, count = 5) {
   return [...new Set(out)];
 }
 
-function StorePanel({ s, dates, index, name }) {
-  const W = 600;
-  const H = 120;
-  const left = 44;
+function StorePanel({ s, dates, index, name, wide = false }) {
+  // Drawn at about its shown width so the axis text stays near 12px.
+  const W = wide ? 1100 : 760;
+  const H = 140;
+  const left = 48;
   const right = 8;
   const top = 6;
   const bottom = 20;
@@ -125,7 +126,7 @@ function StorePanel({ s, dates, index, name }) {
 
 // Daily net sales, one panel per store (each on its own scale), plus the exact values in a table.
 // names: { org_code: display name } in registry order (sets each store's colour).
-export function StoreMultiples({ byOrg, names = {} }) {
+export function StoreMultiples({ byOrg, names = {}, wide = false }) {
   const { dates, series } = byOrg;
   if (!series.length) return <p className="muted small">No sales data in this period.</p>;
   const order = Object.keys(names);
@@ -134,7 +135,7 @@ export function StoreMultiples({ byOrg, names = {} }) {
     <>
       <div className="multiples">
         {series.map((s) => (
-          <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} />
+          <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} />
         ))}
       </div>
       <details className="chart-values">
@@ -181,8 +182,8 @@ const OUTCOMES = [
 
 // Completed sync runs per day, stacked by outcome; running ones are left out (specification, module 06).
 export function RunOutcomesChart({ daily }) {
-  const W = 600;
-  const H = 170;
+  const W = 760;
+  const H = 200;
   const left = 34;
   const right = 6;
   const top = 8;
