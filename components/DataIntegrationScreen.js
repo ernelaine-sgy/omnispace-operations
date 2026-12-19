@@ -1,6 +1,7 @@
 "use client";
 
 import CategoryMapPanel from "./CategoryMapPanel";
+import CsvImportPanel from "./CsvImportPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Settings2 } from "lucide-react";
 import PageHeader from "./PageHeader";
@@ -22,6 +23,7 @@ const TABS = [
   { key: "quarantine", label: "Quarantine Review" },
   { key: "reconciliation", label: "Reconciliation" },
   { key: "mapping", label: "Category Mapping" },
+  { key: "csv", label: "CSV Import" },
 ];
 
 export default function DataIntegrationScreen() {
@@ -62,7 +64,9 @@ export default function DataIntegrationScreen() {
           apiSelect("v_sync_checkpoints", { order: "last_success_at", ascending: false }),
           apiSelect("v_sync_batches", { order: "batch_id", ascending: false, limit: 100 }),
           apiSelect("v_sync_log", { order: "log_id", ascending: false, limit: 150 }),
-          apiSelect("v_quarantine", { order: "quarantine_id", ascending: false, limit: 150 }),
+          apiSelect("v_quarantine_masked", { order: "quarantine_id", ascending: false, limit: 150 }).catch(() =>
+            apiSelect("v_quarantine", { order: "quarantine_id", ascending: false, limit: 150 })
+          ),
         ]);
 
       let reconciliation = [];
@@ -715,6 +719,7 @@ export default function DataIntegrationScreen() {
             </section>
           ) : null}
           {tab === "mapping" && source !== "demo" ? <CategoryMapPanel /> : null}
+          {tab === "csv" && source !== "demo" ? <CsvImportPanel onImported={loadData} /> : null}
         </>
       ) : null}
     </>
