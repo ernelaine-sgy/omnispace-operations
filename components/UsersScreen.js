@@ -10,6 +10,7 @@ import {
   StatusBadge,
 } from "./DataSourceBar";
 import { useAuth } from "../lib/auth";
+import { getSupabase } from "../lib/supabase";
 import { ROLE_LABELS, ROLES } from "../lib/config";
 import { apiRpc, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
@@ -26,6 +27,8 @@ export default function UsersScreen() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [busyId, setBusyId] = useState("");
   const [feedback, setFeedback] = useState({ tone: "", text: "" });
+  const [newUser, setNewUser] = useState({ email: "", full_name: "", password: "", role: ROLES.EXECUTIVE, is_active: true });
+  const [creating, setCreating] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setState((prev) => ({ ...prev, status: "loading", error: null }));
@@ -73,24 +76,22 @@ export default function UsersScreen() {
     }
   }
 
-  async function changeRole(targetUser, nextRole, nextOrgCode = targetUser.org_code || "PSG") {
-    if (nextRole === targetUser.role && (nextRole !== ROLES.STORE_USER || nextOrgCode === targetUser.org_code)) return;
+  async function changeRole(targetUser, nextRole) {
+    if (nextRole === targetUser.role) return;
     setBusyId(targetUser.id);
     setFeedback({ tone: "", text: "" });
     try {
       if (source === "demo") {
         setDemoStore((prev) => ({
           ...prev,
-          users: prev.users.map((u) =>
-            u.id === targetUser.id ? { ...u, role: nextRole, org_code: nextRole === ROLES.STORE_USER ? nextOrgCode : null } : u
-          ),
+          users: prev.users.map((u) => (u.id === targetUser.id ? { ...u, role: nextRole } : u)),
         }));
         setFeedback({ tone: "good", text: `${targetUser.email} updated to ${ROLE_LABELS[nextRole]} (demo).` });
       } else {
         await apiRpc("admin_set_user_role", {
           p_user: targetUser.id,
           p_role: nextRole,
-          p_org_code: nextRole === ROLES.STORE_USER ? nextOrgCode : null,
+          p_org_code: null,
         });
         setFeedback({ tone: "good", text: `${targetUser.email} updated to ${ROLE_LABELS[nextRole]}.` });
         await loadUsers();
@@ -99,6 +100,52 @@ export default function UsersScreen() {
       setFeedback({ tone: "bad", text: explainApiError(err, "Role change")?.text || "Role update failed." });
     } finally {
       setBusyId("");
+    }
+  }
+
+  async function handleCreateUser(e) {
+    e.preventDefault();
+    setCreating(true);
+    setFeedback({ tone: "", text: "" });
+    try {
+      if (source === "demo") {
+        setDemoStore((prev) => ({
+          ...prev,
+          users: [
+            ...prev.users,
+            {
+              id: `demo-${Date.now()}`,
+              email: newUser.email,
+              full_name: newUser.full_name,
+              role: newUser.role,
+              is_active: newUser.is_active,
+              created_at: new Date().toISOString(),
+            },
+          ],
+        }));
+        setNewUser({ email: "", full_name: "", password: "", role: ROLES.EXECUTIVE, is_active: true });
+        setFeedback({ tone: "good", text: "User added (demo)." });
+      } else {
+        const { data: sess } = await getSupabase().auth.getSession();
+        const token = sess?.session?.access_token;
+        const res = await fetch("/api/admin/users", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(newUser),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error || "Could not create user.");
+        setNewUser({ email: "", full_name: "", password: "", role: ROLES.EXECUTIVE, is_active: true });
+        setFeedback({ tone: "good", text: `User ${json.email} created and ready.` });
+        await loadUsers();
+      }
+    } catch (err) {
+      setFeedback({ tone: "bad", text: err?.message || "Could not create user." });
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -137,6 +184,50 @@ export default function UsersScreen() {
         </div>
       ) : null}
 
+      <section className="card mb-4">
+        <div className="section-head">
+          <h2>Add User</h2>
+          <span className="muted small">Create an Executive or Super Admin account</span>
+        </div>
+        <form onSubmit={handleCreateUser} className="olap-row" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <input
+            type="email"
+            placeholder="Email address"
+            value={newUser.email}
+            onChange={(e) => setNewUser((s) => ({ ...s, email: e.target.value }))}
+            required
+            style={{ minWidth: "200px" }}
+          />
+          <input
+            type="text"
+            placeholder="Full name (optional)"
+            value={newUser.full_name}
+            onChange={(e) => setNewUser((s) => ({ ...s, full_name: e.target.value }))}
+            style={{ minWidth: "160px" }}
+          />
+          <input
+            type="password"
+            placeholder="Password (8+ chars)"
+            value={newUser.password}
+            onChange={(e) => setNewUser((s) => ({ ...s, password: e.target.value }))}
+            required
+            minLength={8}
+            style={{ minWidth: "150px" }}
+          />
+          <select value={newUser.role} onChange={(e) => setNewUser((s) => ({ ...s, role: e.target.value }))} aria-label="New user role">
+            <option value={ROLES.EXECUTIVE}>Executive</option>
+            <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+          </select>
+          <label className="olap-inline small">
+            <input type="checkbox" checked={newUser.is_active} onChange={(e) => setNewUser((s) => ({ ...s, is_active: e.target.checked }))} />
+            Active immediately
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={creating}>
+            {creating ? "Creating…" : "Add User"}
+          </button>
+        </form>
+      </section>
+
       <div className="olap-toolbar">
         <input
           type="search"
@@ -151,7 +242,6 @@ export default function UsersScreen() {
             <option value="ALL">All roles</option>
             <option value={ROLES.EXECUTIVE}>Executive</option>
             <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
-            <option value={ROLES.STORE_USER}>Store Account</option>
           </select>
         </label>
         <label className="olap-inline small">
@@ -187,7 +277,7 @@ export default function UsersScreen() {
                 <tr>
                   <th>User</th>
                   <th>Status</th>
-                  <th>Role &amp; Store</th>
+                  <th>Role</th>
                   <th>MFA</th>
                   <th>30d Activity</th>
                   <th>Last Sign In</th>
@@ -207,30 +297,15 @@ export default function UsersScreen() {
                         <StatusBadge value={u.is_active ? "active" : "inactive"} label={u.is_active ? "Active" : "Inactive"} />
                       </td>
                       <td>
-                        <div className="olap-row" style={{ gap: "6px", flexWrap: "wrap" }}>
-                          <select
-                            aria-label={`Role for ${u.email}`}
-                            value={u.role || ROLES.EXECUTIVE}
-                            disabled={isSelf || busyId === u.id}
-                            onChange={(e) => changeRole(u, e.target.value)}
-                          >
-                            <option value={ROLES.EXECUTIVE}>Executive</option>
-                            <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
-                            <option value={ROLES.STORE_USER}>Store Account</option>
-                          </select>
-                          {u.role === ROLES.STORE_USER ? (
-                            <select
-                              aria-label={`Store for ${u.email}`}
-                              value={u.org_code || "PSG"}
-                              disabled={isSelf || busyId === u.id}
-                              onChange={(e) => changeRole(u, ROLES.STORE_USER, e.target.value)}
-                            >
-                              <option value="PSG">PSG</option>
-                              <option value="KPOP">KPOP</option>
-                              <option value="ZPU">ZPU</option>
-                            </select>
-                          ) : null}
-                        </div>
+                        <select
+                          aria-label={`Role for ${u.email}`}
+                          value={u.role || ROLES.EXECUTIVE}
+                          disabled={isSelf || busyId === u.id}
+                          onChange={(e) => changeRole(u, e.target.value)}
+                        >
+                          <option value={ROLES.EXECUTIVE}>Executive</option>
+                          <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+                        </select>
                       </td>
                       <td>
                         {u.mfa_enrolled == null ? (
