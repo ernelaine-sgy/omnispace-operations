@@ -316,17 +316,6 @@ export default function AppShell({ children }) {
             </nav>
           </div>
           <div className="topbar-actions">
-            {role === "super_admin" && !isDemoAuth ? (
-              <Link
-                href="/data-integration"
-                className={`badge ${aal === "aal2" ? "badge-success" : "badge-warning"}`}
-                title={aal === "aal2" ? "TOTP MFA verified (aal2)" : "Session is aal1 — click to verify MFA for live writes"}
-                style={{ textDecoration: "none" }}
-              >
-                <span className="badge-dot" />
-                {aal === "aal2" ? "MFA aal2" : "MFA aal1"}
-              </Link>
-            ) : null}
             {role === "store_user" && orgCode ? (
               <span className="badge badge-info">
                 <span className="badge-dot" />
