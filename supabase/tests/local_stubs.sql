@@ -29,3 +29,18 @@ create or replace function vault.update_secret(secret_id uuid, new_secret text d
   update vault.secrets set secret = coalesce(new_secret, secret), name = coalesce(new_name, name),
          description = coalesce(new_description, description), updated_at = now() where id = secret_id $f$;
 revoke all on schema vault from public;
+-- Supabase Realtime (LOCAL STUB ONLY): realtime.send() records the broadcast in realtime.messages, as the real one
+-- does; realtime.topic() reads the topic a subscriber asks for. Used by the store push tests (M35).
+create schema if not exists realtime;
+create table if not exists realtime.messages (id bigserial primary key, topic text not null, extension text not null default 'broadcast',
+  event text, payload jsonb, private boolean, inserted_at timestamptz not null default now());
+alter table realtime.messages enable row level security;
+create or replace function realtime.topic() returns text language sql stable as
+  $f$ select nullif(current_setting('realtime.topic', true), '') $f$;
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+  language sql as $f$ insert into realtime.messages (topic, event, payload, private) values (topic, event, payload, private) $f$;
+grant usage on schema realtime to authenticated;
+grant select on realtime.messages to authenticated;
+-- pgcrypto in schema extensions, where Supabase keeps it (used by the store push receiver, M35).
+create schema if not exists extensions;
+create extension if not exists pgcrypto schema extensions;
