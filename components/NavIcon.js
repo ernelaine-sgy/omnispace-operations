@@ -1,28 +1,15 @@
-import {
-  Building2,
-  ChartLine,
-  Clock,
-  Database,
-  FileText,
-  Gauge,
-  Activity,
-  LayoutGrid,
-  Table2,
-  Settings,
-  UserCog,
-} from "lucide-react";
+import { Building2, ChartLine, Clock, Database, FileText, LayoutGrid, Settings, Users } from "lucide-react";
 
-// One icon per navigation item (keys match `icon` in lib/config.js NAV).
+// One icon per navigation item (keys match `icon` in lib/config.js NAV), the same set as the portal design.
 const ICONS = {
-  executive: Gauge,
-  system: Activity,
-  dashboard: LayoutGrid,
+  executive: LayoutGrid,
+  system: LayoutGrid,
   organizations: Building2,
   analytics: ChartLine,
   reports: FileText,
-  olap: Table2,
+  olap: LayoutGrid,
   integration: Database,
-  users: UserCog,
+  users: Users,
   activity: Clock,
   settings: Settings,
 };
