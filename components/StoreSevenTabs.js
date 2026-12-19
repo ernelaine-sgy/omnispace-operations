@@ -6,6 +6,7 @@ import { AlertTriangle, Info, Package, ShieldAlert, TrendingUp, Truck, Users } f
 import { Breakdown, CardHead, Kpi, seriesClass } from "./ui";
 import { StatusBadge } from "./DataSourceBar";
 import ProfitBridgePanel from "./ProfitBridgePanel";
+import EChartBox from "./EChartBox";
 import { apiRpc, apiSelect, explainApiError } from "../lib/platform";
 import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
 import { countFmt, dateTimeLabel, displayMoney, pctValue } from "../lib/format";
@@ -84,7 +85,8 @@ const STORE_CONFIG = {
 
 export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bounds, orgDetails, today }) {
   const [olapState, setOlapState] = useState({ status: "idle", data: null, error: null });
-  const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [] });
+  const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
+  const [reviewBusy, setReviewBusy] = useState(false);
   const cfg = STORE_CONFIG[orgCode] || STORE_CONFIG.PSG;
   const money = (v) => displayMoney(v, "PHP");
 
@@ -95,26 +97,40 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     async function loadTab() {
       if (activeTab === "forecasts") {
         if (source === "demo") {
-          setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [] });
+          setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
           return;
         }
         setRiskState((s) => ({ ...s, status: "loading" }));
         try {
-          const [insights, dqIssues, risks] = await Promise.all([
+          const [insights, dqIssues, risks, fRuns, reorders] = await Promise.all([
             apiSelect("v_insights", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "last_detected_at", ascending: false, limit: 30 }).catch(() => []),
             apiSelect("v_dq_issues", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 30 }).catch(() => []),
             apiSelect("v_risk_register", { order: "score", ascending: false, limit: 30 }).catch(() => []),
+            apiSelect("v_forecast_runs", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 1 }).catch(() => []),
+            apiSelect("v_reorder_recommendations", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 30 }).catch(() => []),
           ]);
+          const latestRun = fRuns?.[0] || null;
+          const fPoints = latestRun
+            ? await apiSelect("v_forecast_points", {
+                filters: [{ op: "eq", col: "run_id", val: latestRun.run_id }],
+                order: "forecast_date",
+                ascending: true,
+                limit: 120,
+              }).catch(() => [])
+            : [];
           if (!cancelled) {
             setRiskState({
               status: "ready",
               insights: insights || [],
               dqIssues: dqIssues || [],
               risks: (risks || []).filter((r) => !r.org_code || r.org_code === orgCode),
+              forecastRun: latestRun,
+              forecastPoints: fPoints || [],
+              reorders: reorders || [],
             });
           }
         } catch {
-          if (!cancelled) setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [] });
+          if (!cancelled) setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
         }
         return;
       }
@@ -344,6 +360,40 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   }
 
   // forecasts tab
+  async function reviewReorder(recId, nextStatus) {
+    setReviewBusy(true);
+    try {
+      await apiRpc("review_reorder_recommendation", { p_rec_id: recId, p_status: nextStatus });
+      setRiskState((s) => ({
+        ...s,
+        reorders: s.reorders.map((r) => (r.rec_id === recId ? { ...r, status: nextStatus } : r)),
+      }));
+    } catch {
+      // ignore
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  const fRun = riskState.forecastRun;
+  const fPts = riskState.forecastPoints || [];
+  const forecastOption = fPts.length
+    ? {
+        color: ["#6366f1", "#0ea5e9", "#94a3b8"],
+        tooltip: { trigger: "axis" },
+        legend: { top: 0 },
+        grid: { left: 56, right: 16, top: 36, bottom: 28 },
+        xAxis: { type: "category", data: fPts.map((p) => p.forecast_date) },
+        yAxis: { type: "value" },
+        series: [
+          { name: "Actual", type: "line", data: fPts.map((p) => (p.is_future ? null : p.actual_value)), smooth: 0.2 },
+          { name: "Forecast", type: "line", lineStyle: { type: "dashed" }, data: fPts.map((p) => p.predicted_value), smooth: 0.2 },
+          { name: "Upper 80%", type: "line", lineStyle: { opacity: 0.35, width: 1 }, showSymbol: false, data: fPts.map((p) => p.upper_bound) },
+          { name: "Lower 80%", type: "line", lineStyle: { opacity: 0.35, width: 1 }, showSymbol: false, data: fPts.map((p) => p.lower_bound) },
+        ],
+      }
+    : null;
+
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <section className="card">
@@ -375,13 +425,49 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
       </section>
 
       <section className="card" style={{ borderLeft: "4px solid var(--indigo, #4f46e5)" }}>
-        <CardHead title="Demand & Sales Forecasting (Phase 5)" subtitle="Python rolling-origin backtests & reorder recommendations" />
-        <p className="small">
-          Statistical demand forecasts (seasonal-naive &amp; moving-average baselines, MAE/WAPE accuracy, and prediction intervals) will populate here in <strong>Phase 5</strong>.
-        </p>
-        <p className="muted small mt-2">
-          Per scope boundaries, reorder recommendations always require human approval and never auto-place orders.
-        </p>
+        <CardHead
+          title="Demand & Sales Forecast"
+          subtitle={
+            fRun
+              ? `Model: ${fRun.model_name} · MAE ${money(fRun.mae)} · WAPE ${fRun.wape_pct}% · 80% coverage ${fRun.interval_coverage_pct}%`
+              : "Run loader/forecast_job.py (or GitHub Actions forecast-job) to generate forecasts"
+          }
+        />
+        {forecastOption ? (
+          <EChartBox option={forecastOption} height={260} ariaLabel={`${orgName} sales forecast chart`} />
+        ) : (
+          <p className="muted small">
+            No forecast run recorded for {orgCode} yet. Once <code>loader/forecast_job.py</code> runs, historical actuals,
+            14-day forecasts, and 80% prediction intervals appear here.
+          </p>
+        )}
+
+        <h3 className="small mt-3">Reorder Recommendations (Human Approval Required)</h3>
+        <div className="scroll">
+          <table>
+            <thead><tr><th>Product</th><th className="r">On hand</th><th className="r">14d Demand</th><th className="r">Rec. Qty</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {(riskState.reorders || []).map((r) => (
+                <tr key={r.rec_id}>
+                  <td>{r.product_name}</td>
+                  <td className="r">{countFmt(r.on_hand)}</td>
+                  <td className="r">{r.forecast_demand_14d}</td>
+                  <td className="r"><strong>{countFmt(r.recommended_qty)}</strong></td>
+                  <td><StatusBadge value={r.status === "approved" ? "ok" : r.status === "rejected" ? "error" : "warning"} label={r.status} /></td>
+                  <td>
+                    {r.status === "pending" ? (
+                      <div className="olap-row" style={{ gap: "4px" }}>
+                        <button type="button" className="olap-small-btn" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "approved")}>Approve</button>
+                        <button type="button" className="ghost olap-small-btn" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "rejected")}>Reject</button>
+                      </div>
+                    ) : "–"}
+                  </td>
+                </tr>
+              ))}
+              {!(riskState.reorders || []).length ? <tr><td colSpan={6} className="muted">No pending reorder recommendations.</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );
