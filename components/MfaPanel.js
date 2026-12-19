@@ -49,9 +49,9 @@ export default function MfaPanel({ onVerified }) {
     setError("");
     try {
       const supabase = getSupabase();
-      // Remove any stale unverified TOTP factors so enroll does not collide.
+      // Supabase listFactors() puts only verified factors in `totp`; `all` includes unverified ones.
       const { data: existing } = await supabase.auth.mfa.listFactors();
-      for (const f of existing?.totp || []) {
+      for (const f of existing?.all || existing?.totp || []) {
         if (f.status !== "verified") {
           await supabase.auth.mfa.unenroll({ factorId: f.id });
         }
