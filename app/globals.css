@@ -1362,3 +1362,29 @@ b.mtd-target { position: absolute; top: -.25rem; bottom: -.25rem; width: 3px; ma
 .drill-table { min-width: 60rem; }
 .drill-table td:not(.wrap-cell) { white-space: nowrap; overflow-wrap: normal; }
 .detail-grid-one { grid-template-columns: minmax(0, 1fr); margin-top: .875rem; }
+
+/* Consistent form controls across Collaboration, Governance, CSV Import, and OLAP Saved Queries */
+.card textarea,
+.olap-row input[type="text"],
+.olap-row input[type="number"],
+.olap-row input[type="date"],
+.olap-row select,
+.card form input[type="text"],
+.card form input[type="date"],
+.card form select {
+  background: var(--input);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: .45rem .65rem;
+  font: inherit;
+  font-size: .875rem;
+}
+.card textarea:focus,
+.olap-row input:focus,
+.olap-row select:focus,
+.card form input:focus,
+.card form select:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
