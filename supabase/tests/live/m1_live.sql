@@ -93,29 +93,41 @@ select pg_temp.ok((select setting_value = '1.00'::jsonb from app.system_settings
 
 select pg_temp.ok((select not rolcanlogin and not rolbypassrls and not rolsuper from pg_roles where rolname='omnispace_worker'), 'worker role is NOLOGIN, not BYPASSRLS, not superuser');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api','integration','core','reporting') and p.prokind='f'
+                    where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and p.prokind='f'
                       and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api','integration','core','reporting') and has_function_privilege('anon',p.oid,'EXECUTE')
+                    where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('anon',p.oid,'EXECUTE')
                       and p.oid is distinct from to_regprocedure('api.receive_store_push(text,text)')),
                   'anon can execute no function in owned schemas (from migration 35: except api.receive_store_push, the signed store push)');
 -- api.olap is approved from Milestone 5 on, the connection RPCs from Milestone 6 on; before their milestone is
 -- installed they must not exist at all.
-select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by n.nspname, p.proname) = array(select x from unnest(array[
+select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspname||'.'||p.proname) collate "C") = array(select x from unnest(array[
       'api.admin_cancel_batch','api.admin_configure_connection','api.admin_create_adjustment','api.admin_request_sync',
       'api.admin_review_quarantine','api.admin_set_connection_enabled','api.admin_set_user_active','api.admin_set_user_role',
       'api.admin_trigger_backfill','api.admin_update_setting','api.admin_upsert_fx_rate','api.list_users','api.log_export',
       'api.log_report_run','api.olap','api.update_my_preferences','api.whoami',
-      'app.has_role','app.is_active']) x
+      'app.has_role','app.is_active',
+      -- Migrations 40 to 42 (semantic layer, diagnostics, decision support)
+      'api.action_close','api.action_create','api.action_update','api.admin_evaluate_insights','api.admin_map_category',
+      'api.admin_set_insight_rule','api.drill_lines_v1','api.insight_acknowledge','api.insight_dismiss','api.kpi_summary_v1',
+      'api.notifications_mark_read','api.profit_bridge_v1','app.can_see_org',
+      'reporting.drill_dimensions','reporting.filter_sql','reporting.return_dimensions']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
              or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null)
         -- Migration 30 (monitoring and egress): approved once installed.
         and (x not in ('api.admin_cancel_batch','api.admin_create_adjustment','api.admin_trigger_backfill',
                        'api.admin_upsert_fx_rate','api.log_export','api.log_report_run')
-             or to_regclass('integration.report_run') is not null))
+             or to_regclass('integration.report_run') is not null)
+        and (x not in ('api.admin_map_category','api.kpi_summary_v1','app.can_see_org') or to_regclass('reporting.metric_definition') is not null)
+        and (x not in ('api.drill_lines_v1','api.profit_bridge_v1','reporting.drill_dimensions','reporting.filter_sql',
+                       'reporting.return_dimensions') or to_regclass('reporting.v_sales_lines') is not null)
+        and (x not in ('api.action_close','api.action_create','api.action_update','api.admin_evaluate_insights',
+                       'api.admin_set_insight_rule','api.insight_acknowledge','api.insight_dismiss','api.notifications_mark_read')
+             or to_regclass('decision.insight') is not null)
+      order by x collate "C")
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname in ('app','org','audit','api','integration','core','reporting') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
+    where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
   'authenticated can execute exactly the approved helper and api functions');
 do $$
 declare p int; f int; fl text;
