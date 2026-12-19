@@ -96,7 +96,9 @@ select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.o
                     where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and p.prokind='f'
                       and not (coalesce(p.proconfig,'{}') @> array['search_path=""'])), 'every function in owned schemas pins search_path');
 select pg_temp.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-                    where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('anon',p.oid,'EXECUTE')), 'anon can execute no function in owned schemas');
+                    where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('anon',p.oid,'EXECUTE')
+                      and p.oid is distinct from to_regprocedure('api.receive_store_push(text,text)')),
+                  'anon can execute no function in owned schemas (from migration 35: except api.receive_store_push, the signed store push)');
 -- api.olap is approved from Milestone 5 on, the connection RPCs from Milestone 6 on; before their milestone is
 -- installed they must not exist at all.
 select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspname||'.'||p.proname) collate "C") = array(select x from unnest(array[

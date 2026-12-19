@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6|m31|m32|m33
+# Proves a milestone rollback restores the exact pre-milestone database. Usage: test_rollback.sh m4|m5|m6|m31|m32|m33|m35
 #   m4: A = clean install of migrations 1-20;  B = 1-25 with warehouse rows, then rollback_m4_warehouse.sql
 #   m5: A = clean install of migrations 1-25;  B = 1-28 with warehouse rows and refreshed summaries, then rollback_m5_reporting.sql
 #   m6: A = clean install of migrations 1-28;  B = 1-29 with warehouse rows, then rollback_m6_sync_runner.sql
@@ -24,8 +24,9 @@ case "${1:-}" in
   m31) BEFORE=20261212000030; AFTER=20261212000031; RB=supabase/rollback/rollback_m31_contract_target_month.sql; T=supabase/tests/m31_target_month.sql; TAG=M31; ACT=migration.rollback_m31_contract_target_month ;;
   m32) BEFORE=20261212000031; AFTER=20261212000032; RB=supabase/rollback/rollback_m32_loader_key_counters.sql; T=supabase/tests/m32_key_counters.sql; TAG=M32; ACT=migration.rollback_m32_loader_key_counters ;;
   m33) BEFORE=20261212000032; AFTER=20261212000033; RB=supabase/rollback/rollback_m33_approve_zpu.sql; T=supabase/tests/m33_approve_zpu.sql; TAG=M33; ACT=migration.rollback_m33_approve_zpu ;;
-  m40) BEFORE=20261212000033; AFTER=20261212000042; RB=supabase/rollback/rollback_m40_decision.sql; T=supabase/tests/m40_decision.sql; TAG=M40-42; ACT=migration.rollback_m40_decision ;;
-  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m40"; exit 2 ;;
+  m35) BEFORE=20261212000033; AFTER=20261212000035; RB=supabase/rollback/rollback_m35_store_realtime_push.sql; T=supabase/tests/m35_store_push.sql; TAG=M35; ACT=migration.rollback_m35_store_realtime_push ;;
+  m40) BEFORE=20261212000035; AFTER=20261212000042; RB=supabase/rollback/rollback_m40_decision.sql; T=supabase/tests/m40_decision.sql; TAG=M40-42; ACT=migration.rollback_m40_decision ;;
+  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0
