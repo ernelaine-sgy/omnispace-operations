@@ -1,11 +1,16 @@
 "use client";
 
+// The signed-in frame, laid out like the owner's OmniSpace Operations Portal design: a white sidebar with the logo,
+// collapsible sections and the account at the foot; a top bar with the sidebar toggle, breadcrumbs, a module finder,
+// the light/dark switch and the profile menu. It also redirects to /login when signed out and refuses pages the
+// role may not open. The database still enforces every permission itself.
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
-import { ChevronRight, Hourglass, LogOut, ShieldAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, Hourglass, LogOut, Menu, Moon, PanelLeft, Search, Settings as SettingsIcon, ShieldAlert, Sun, X } from "lucide-react";
 import { useAuth } from "../lib/auth";
-import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, homeFor, navFor, navItemForPath } from "../lib/config";
+import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, homeFor, navFor, navGroupsFor, navItemForPath } from "../lib/config";
 import NavIcon from "./NavIcon";
 
 const initials = (name) =>
@@ -17,12 +22,40 @@ const initials = (name) =>
     .map((w) => w[0].toUpperCase())
     .join("") || "?";
 
-function Brand({ href = HOME_PATH }) {
+function useStored(key, initial) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(key);
+      if (v != null) setValue(JSON.parse(v));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [key]);
+  const save = (next) => {
+    setValue(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  return [value, save];
+}
+
+// The official logo: dark lettering on the light theme, white lettering on the dark theme, the symbol alone in the
+// collapsed rail. omnispace-official-light.svg is the version for light backgrounds.
+export function Brand({ href = HOME_PATH, compact = false }) {
   return (
-    <Link href={href} className="brand" aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
-      {/* The official OmniSpace logo from the owner's portal design: dark lettering for light mode, light for dark. */}
-      <img src="/omnispace-official.svg" alt="" className="brand-logo brand-logo-light" width={144} height={128} />
-      <img src="/omnispace-official-light.svg" alt="" className="brand-logo brand-logo-dark" width={144} height={128} />
+    <Link href={href} className={`brand ${compact ? "brand-compact" : ""}`} aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
+      {compact ? (
+        <img src="/omnispace-official-light.svg#symbol-only" alt="" />
+      ) : (
+        <>
+          <img className="brand-light" src="/omnispace-official-light.svg" alt="" />
+          <img className="brand-dark" src="/omnispace-official.svg" alt="" />
+        </>
+      )}
     </Link>
   );
 }
@@ -39,13 +72,62 @@ function Notice({ icon: Icon, title, children }) {
   );
 }
 
-// Wraps every signed-in page: redirects to /login when signed out, renders the role-based sidebar,
-// and refuses pages the user's role may not open. The database still enforces every permission itself.
+function ModuleFinder({ items, onClose }) {
+  const dialog = useRef(null);
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
+  }, []);
+  const q = query.trim().toLowerCase();
+  const results = items.filter((i) => i.label.toLowerCase().includes(q));
+  return (
+    <dialog
+      ref={dialog}
+      className="modal"
+      aria-label="Find a module"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="modal-head">
+        <h2>Find a module</h2>
+        <button type="button" className="icon-btn" aria-label="Close dialog" onClick={onClose}>
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <label className="search">
+        <Search size={17} aria-hidden="true" />
+        <span className="sr-only">Search modules</span>
+        <input autoFocus type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search modules…" />
+      </label>
+      <nav className="module-results" aria-label="Module results">
+        {results.map((i) => (
+          <Link key={i.href} href={i.href} className="btn btn-ghost" onClick={onClose}>
+            <NavIcon name={i.icon} size={16} />
+            <span>{i.label}</span>
+          </Link>
+        ))}
+      </nav>
+      {!results.length ? <p className="empty">No matching modules. Try a different name.</p> : null}
+    </dialog>
+  );
+}
+
 export default function AppShell({ children }) {
   const { session, loading, role, isActive, isDemoAuth, profileError, user, displayName, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  const activeRef = useRef(null);
+  const [collapsed, setCollapsed] = useStored("omni-sidebar-collapsed", false);
+  const [theme, setTheme] = useState("light");
+  const [closedGroups, setClosedGroups] = useState([]);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [finderOpen, setFinderOpen] = useState(false);
+  const profileRef = useRef(null);
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
@@ -58,16 +140,61 @@ export default function AppShell({ children }) {
     if (item && !item.roles.includes(role) && item.href === HOME_PATH) router.replace(homeFor(role));
   }, [loading, role, pathname, router]);
 
-  // On narrow screens the menu scrolls sideways; keep the current page's item in view.
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [pathname, loading]);
+    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    const screen = window.matchMedia("(max-width: 899px)");
+    const update = () => {
+      setNarrow(screen.matches);
+      if (!screen.matches) setMobileOpen(false);
+    };
+    update();
+    screen.addEventListener("change", update);
+    return () => screen.removeEventListener("change", update);
+  }, []);
 
-  if (loading || !session) return <p className="muted center">Loading…</p>;
+  useEffect(() => {
+    setMobileOpen(false);
+    setProfileOpen(false);
+  }, [pathname]);
 
+  useEffect(() => {
+    const close = (e) => {
+      if (!profileRef.current?.contains(e.target)) setProfileOpen(false);
+    };
+    const escape = (e) => {
+      if (e.key !== "Escape") return;
+      setMobileOpen(false);
+      setProfileOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", escape);
+    };
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    if (next === "dark") document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    try {
+      localStorage.setItem("omni-theme", next);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  if (loading || !session) return <p className="center">Loading…</p>;
+
+  const groups = navGroupsFor(role);
   const items = navFor(role);
   const current = navItemForPath(pathname);
   const allowed = Boolean(role) && (!current || current.roles.includes(role));
+  const rail = collapsed && !narrow;
+  const roleLabel = `${role ? ROLE_LABELS[role] || role : "No access yet"}${isDemoAuth ? " (Demo)" : ""}`;
+  const name = displayName || user?.email || "";
 
   let content = children;
   if (profileError) {
@@ -86,82 +213,144 @@ export default function AppShell({ children }) {
   } else if (!allowed) {
     content = (
       <Notice icon={ShieldAlert} title="You don't have access to this page">
-        <p>
-          This page is available to {current?.roles.includes("super_admin") ? "Super Admins" : "Executives"} only.
-        </p>
+        <p>This page is available to {current?.roles.includes("super_admin") ? "Super Admins" : "Executives"} only.</p>
       </Notice>
     );
   }
 
   return (
-    <div className="shell">
-      <aside className="side" aria-label="Main navigation">
-        <Brand href={homeFor(role)} />
-        <nav className="side-nav">
-          {items.map((item, i) => {
-            const active = current?.href === item.href;
-            const groupLabel = item.group && item.group !== items[i - 1]?.group ? item.group : null;
-            return [
-              groupLabel ? (
-                <span key={`g-${groupLabel}`} className="side-group" role="presentation">
-                  {groupLabel}
-                </span>
-              ) : null,
-              <Link
-                key={item.href}
-                href={item.href}
-                ref={active ? activeRef : undefined}
-                className={active ? "active" : undefined}
-                aria-current={active ? "page" : undefined}
-              >
-                <NavIcon name={item.icon} />
-                <span>{item.label}</span>
-              </Link>,
-            ];
+    <div className={`app theme-root theme-${theme} ${collapsed ? "rail" : ""}`}>
+      <aside id="app-navigation" className={`sidebar ${mobileOpen ? "open" : ""}`} inert={narrow && !mobileOpen ? true : undefined} aria-label="Application navigation">
+        <div className="sidebar-head">
+          <Brand href={homeFor(role)} compact={rail} />
+          {narrow ? (
+            <button type="button" className="icon-btn" aria-label="Close navigation" onClick={() => setMobileOpen(false)}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+        <nav className="sidebar-nav" aria-label="Primary navigation">
+          {groups.map(({ label, items: links }, index) => {
+            const expanded = rail || !closedGroups.includes(label);
+            return (
+              <div className="nav-group" key={label}>
+                <button
+                  type="button"
+                  className="nav-group-trigger"
+                  aria-expanded={expanded}
+                  aria-controls={`nav-group-${index}`}
+                  onClick={() => setClosedGroups(expanded ? [...closedGroups, label] : closedGroups.filter((g) => g !== label))}
+                >
+                  {label}
+                  <ChevronRight size={14} className="icon" aria-hidden="true" />
+                </button>
+                <div className="nav-links" id={`nav-group-${index}`} hidden={!expanded}>
+                  {links.map((item) => {
+                    const active = current?.href === item.href;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={active ? "nav-link active" : "nav-link"}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={item.label}
+                        title={rail ? item.label : undefined}
+                      >
+                        <NavIcon name={item.icon} />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            );
           })}
         </nav>
-        <div className="side-user">
-          <span className="avatar" aria-hidden="true">
-            {initials(displayName || user?.email)}
-          </span>
-          <span className="side-user-text">
-            <span className="side-user-name truncate" title={user?.email || ""}>
-              {displayName}
+        <div className="sidebar-foot">
+          <div className="demo-pill" title={isDemoAuth ? "Demo data, browser only" : "Live warehouse data"}>
+            <span /> <b>{isDemoAuth ? "Demo data" : "Live warehouse"}</b>
+          </div>
+          <div className="sidebar-account" title={user?.email || ""}>
+            <span className="avatar">{initials(name)}</span>
+            <span className="side-user">
+              <strong className="truncate">{name}</strong>
+              <small>{roleLabel}</small>
             </span>
-            <span className="side-user-role">
-              {role ? ROLE_LABELS[role] || role : "No access yet"}
-              {isDemoAuth ? " (Demo)" : ""}
-            </span>
-          </span>
-          <button type="button" className="icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
-            <LogOut size={18} strokeWidth={1.8} aria-hidden="true" />
-          </button>
+            <button type="button" className="icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
+              <LogOut size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </aside>
-      <div className="workspace">
+      {mobileOpen && narrow ? <div className="sidebar-scrim" onClick={() => setMobileOpen(false)} /> : null}
+      <div className="workspace" inert={mobileOpen && narrow ? true : undefined}>
         <header className="topbar">
-          <nav className="breadcrumbs" aria-label="Breadcrumb">
-            <span>{current?.group || "Workspace"}</span>
-            <ChevronRight size={14} aria-hidden="true" />
-            <strong aria-current="page">{current?.label || APP_NAME}</strong>
-          </nav>
-          <div className="topbar-profile">
-            <span className="avatar" aria-hidden="true">
-              {initials(displayName || user?.email)}
-            </span>
-            <span className="topbar-user">
-              <strong className="truncate" title={user?.email || ""}>
-                {displayName}
-              </strong>
-              <small>
-                {role ? ROLE_LABELS[role] || role : "No access yet"}
-                {isDemoAuth ? " (Demo)" : ""}
-              </small>
-            </span>
+          <div className="topbar-left">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={narrow ? "Open navigation" : collapsed ? "Expand navigation" : "Collapse navigation"}
+              title={narrow ? "Open navigation" : collapsed ? "Expand navigation" : "Collapse navigation"}
+              aria-expanded={narrow ? mobileOpen : !collapsed}
+              aria-controls="app-navigation"
+              onClick={() => (narrow ? setMobileOpen(!mobileOpen) : setCollapsed(!collapsed))}
+            >
+              {narrow ? <Menu size={18} aria-hidden="true" /> : <PanelLeft size={18} aria-hidden="true" />}
+            </button>
+            <nav className="breadcrumbs" aria-label="Breadcrumb">
+              <span>Workspace</span>
+              <ChevronRight size={13} className="icon" aria-hidden="true" />
+              <strong aria-current="page">{current?.label || APP_NAME}</strong>
+            </nav>
+          </div>
+          <div className="topbar-actions">
+            <button type="button" className="header-search" aria-label="Find a module" title="Find a module" onClick={() => setFinderOpen(true)}>
+              <Search size={17} aria-hidden="true" />
+              <span>Find a module…</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            </button>
+            <div ref={profileRef} className="profile-area">
+              <button type="button" className="profile-btn" aria-label="Profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)}>
+                <span className="avatar">{initials(name)}</span>
+                <span className="profile-label">
+                  <strong className="truncate" title={user?.email || ""}>
+                    {name}
+                  </strong>
+                  <small>{roleLabel}</small>
+                </span>
+                <ChevronRight size={14} className="icon" aria-hidden="true" />
+              </button>
+              {profileOpen ? (
+                <div className="profile-menu">
+                  {role === "super_admin" ? (
+                    <>
+                      <Link href="/settings" className="profile-menu-item">
+                        <SettingsIcon size={16} aria-hidden="true" /> Settings
+                      </Link>
+                      <hr />
+                    </>
+                  ) : null}
+                  <button type="button" className="profile-menu-item" onClick={signOut}>
+                    <LogOut size={16} aria-hidden="true" /> Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
-        <main className="page">{content}</main>
+        <main tabIndex={-1} className="workspace-main">
+          <div className="page">{content}</div>
+        </main>
       </div>
+      {finderOpen ? <ModuleFinder items={items} onClose={() => setFinderOpen(false)} /> : null}
     </div>
   );
 }

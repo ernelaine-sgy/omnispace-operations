@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight } from "lucide-react";
-import PageHeader from "./PageHeader";
+import { Building2, ChartLine, Table2, Undo2, Wallet } from "lucide-react";
+import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
+import { StoreMultiples } from "./ExecCharts";
+import { dailySeriesByOrg, shortDay } from "../lib/executive.js";
+import { targetStatus } from "../lib/kpiMath.js";
 import {
   DataSourceBar,
   DemoBanner,
@@ -13,38 +16,19 @@ import {
 import {
   DATE_RANGES,
   apiSelect,
+  apiSelectAll,
   dateBounds,
   explainApiError,
-  groupDailyTrend,
   manilaToday,
   summarizeDailyKpis,
 } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
-import { compact, countFmt, dateTimeLabel, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
-
-function OrgSparkline({ series }) {
-  if (!series.length) return <p className="muted small">No daily sales in this period.</p>;
-  const W = 720;
-  const H = 90;
-  const max = Math.max(1, ...series.map((d) => d.net_sales_php));
-  const pts = series
-    .map((d, i) => `${(i / Math.max(1, series.length - 1)) * W},${H - 6 - (H - 14) * (d.net_sales_php / max)}`)
-    .join(" ");
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily net sales trend" className="chart spark">
-      <line x1="0" x2={W} y1={H - 6} y2={H - 6} className="grid" />
-      <text x="2" y="12" className="axis">
-        Peak {compact(max)}
-      </text>
-      <polyline points={pts} className="line" />
-    </svg>
-  );
-}
+import { countFmt, dateTimeLabel, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
 
 export default function OrganizationsScreen({ initialOrg = "" }) {
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
-  const [currency, setCurrency] = useState("PHP");
+  const currency = "PHP";
   const [rangeKey, setRangeKey] = useState("30d");
   const [selectedOrg, setSelectedOrg] = useState(initialOrg || "PSG");
   const [state, setState] = useState({ status: "loading", data: null, error: null });
@@ -78,7 +62,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
             }),
             apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 120 }),
             apiSelect("v_channel_share_monthly", { order: "year_month", ascending: false, limit: 120 }),
-            apiSelect("v_inventory_current", { order: "product_name", ascending: true, limit: 500 }),
+            apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
           ]);
         if (!cancelled) {
           setState({
@@ -123,49 +107,53 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
       (r) => r.org_code === code && r.full_date >= bounds.from && r.full_date <= bounds.to
     );
     const summary = summarizeDailyKpis(kpis);
-    const trend = groupDailyTrend(kpis);
-    const targets = (d.targetsVsActual || []).filter((t) => t.org_code === code);
+    // The store's own sales days in the period: no-sale days inside them are 0, days after its newest one are "no data".
+    const salesDays = kpis.filter((r) => Number(r.orders || 0) > 0).map((r) => r.full_date).sort();
+    const coverage = { [code]: { first: salesDays[0] || null, last: salesDays[salesDays.length - 1] || null } };
+    const byOrg = dailySeriesByOrg(kpis, bounds.from, bounds.to, [code], coverage);
+    const lastSalesDay = salesDays[salesDays.length - 1] || null;
+    // Net sales targets, the three most recent months, newest first.
+    const targets = (d.targetsVsActual || [])
+      .filter((t) => t.org_code === code && t.metric === "net_sales")
+      .sort((x, y) => String(y.year_month).localeCompare(String(x.year_month)))
+      .slice(0, 3);
     const channels = (d.channelMonthly || []).filter((c) => c.org_code === code);
     const latestChanMonth = channels.length ? [...new Set(channels.map((c) => c.year_month))].sort().pop() : null;
     const latestChannels = latestChanMonth ? channels.filter((c) => c.year_month === latestChanMonth) : [];
     const inv = (d.inventory || []).filter((i) => i.org_code === code);
-    return { conn, sys, cps, summary, trend, targets, latestChanMonth, latestChannels, inv };
+    const stock = {
+      in: inv.filter((i) => i.stock_status === "In stock").length,
+      low: inv.filter((i) => i.stock_status === "Low stock").length,
+      out: inv.filter((i) => i.stock_status === "Out of stock").length,
+    };
+    const exceptions = inv
+      .filter((i) => i.stock_status !== "In stock")
+      .sort((x, y) => (x.stock_status === y.stock_status ? Number(y.units_sold_30d || 0) - Number(x.units_sold_30d || 0) : x.stock_status === "Out of stock" ? -1 : 1));
+    return { conn, sys, cps, summary, byOrg, lastSalesDay, targets, latestChanMonth, latestChannels, inv, stock, exceptions };
   }, [d, activeOrg, bounds]);
+
+  const [showAllStock, setShowAllStock] = useState(false);
+  const money = (v) => displayMoney(v, { currency });
 
   return (
     <>
-      <PageHeader
+      <PageTitle
         title="Organizations"
-        subtitle="Registry status, source capabilities, and per-organization performance"
+        subtitle="One store in depth: its connection, sales, targets, channels and stock."
+        actions={
+          <Link href="/olap-explorer" className="btn btn-secondary">
+            <Table2 size={16} aria-hidden="true" /> Explore in OLAP
+          </Link>
+        }
       />
-
-      <DataSourceBar
-        source={source}
-        setSource={setSource}
-        currency={currency}
-        setCurrency={setCurrency}
-        note={`Amounts in ${currency} · Asia/Manila`}
-      />
+      <PeriodStrip
+        title={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)}`}
+        note="Asia/Manila · complete days, today excluded"
+        status={<DataSourceBar source={source} setSource={setSource} note="" />}
+      >
+        <PeriodPicker ranges={DATE_RANGES} value={rangeKey} onChange={setRangeKey} />
+      </PeriodStrip>
       {source === "demo" ? <DemoBanner /> : null}
-
-      <div className="olap-toolbar">
-        <div className="olap-seg" role="group" aria-label="Date range">
-          {DATE_RANGES.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              className={rangeKey === r.key ? "on" : ""}
-              onClick={() => setRangeKey(r.key)}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
-        <span className="olap-spacer" />
-        <Link href="/olap-explorer" className="btn-link">
-          Slice in OLAP Explorer <ArrowRight size={15} aria-hidden="true" />
-        </Link>
-      </div>
 
       {state.status === "loading" ? <p className="muted">Loading organizations…</p> : null}
 
@@ -181,252 +169,195 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
       {state.status === "ready" && d ? (
         <>
-          <section className="org-cards" aria-label="Organization selector">
+          <div className="scope-group mb-4" role="group" aria-label="Choose a store">
+            <span className="scope-label" aria-hidden="true">
+              <Building2 size={17} /> Store
+            </span>
             {orgs.map((o) => {
               const isSelected = activeOrg?.org_code === o.org_code;
-              const conn = (d.connections || []).find((c) => c.org_code === o.org_code);
               return (
                 <button
                   key={o.org_code}
                   type="button"
-                  className={`org-card ${isSelected ? "selected" : ""}`}
+                  className={`scope-button ${isSelected ? "is-selected" : ""}`}
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedOrg(o.org_code)}
                 >
-                  <div className="olap-row">
-                    <strong>{o.org_name}</strong>
-                    <StatusBadge value={o.registry_status} />
-                  </div>
-                  <div className="muted small">
-                    <code>{o.org_code}</code> · {o.industry || "Industry unmapped"} · {o.hq_city || "HQ unmapped"}
-                  </div>
-                  <div className="muted small">
-                    {o.registry_status === "pending"
-                      ? "Pending approval — sync disabled"
-                      : `Connection: ${conn?.status || "never_synced"} · Schedule ${conn?.schedule_minutes || 60}m`}
-                  </div>
+                  {o.org_name}
                 </button>
               );
             })}
-          </section>
+          </div>
+          {activeOrg ? (
+            <p className="store-meta">
+              <StatusBadge value={activeOrg.registry_status} />
+              <span>
+                {activeOrg.org_code} · {activeOrg.industry || "Industry not set"} · {activeOrg.hq_city || "City not set"}
+              </span>
+              <span>
+                {activeOrg.registry_status === "pending"
+                  ? "Waiting for approval, so it does not sync yet"
+                  : orgDetails?.conn?.last_success_at
+                    ? `Last good sync ${dateTimeLabel(orgDetails.conn.last_success_at)}`
+                    : "No successful sync yet"}
+              </span>
+            </p>
+          ) : null}
 
           {activeOrg && orgDetails ? (
-            <>
+            activeOrg.registry_status === "pending" ? (
               <section className="card">
-                <div className="section-head">
-                  <div>
-                    <h2>
-                      {activeOrg.org_name} (<code>{activeOrg.org_code}</code>)
-                    </h2>
-                    <p className="muted small">{activeOrg.registry_note || "Registered organization"}</p>
-                  </div>
-                  <StatusBadge value={activeOrg.registry_status} />
+                <CardHead title={activeOrg.org_name} subtitle={`${activeOrg.org_code} · waiting for approval`} action={<StatusBadge value={activeOrg.registry_status} />} />
+                <p className="small">
+                  This store stays switched off until its organization code and data mappings are approved. Nothing is
+                  connected or synced until then.
+                </p>
+              </section>
+            ) : (
+              <>
+                <div className="kpi-grid four">
+                  <Kpi
+                    label="Net sales"
+                    value={money(orgDetails.summary.net_sales_php)}
+                    note={`${countFmt(orgDetails.summary.orders)} orders · ${countFmt(orgDetails.summary.units)} units`}
+                    icon={ChartLine}
+                  />
+                  <Kpi
+                    label="Gross profit"
+                    value={orgDetails.summary.gross_profit_php != null && orgDetails.summary.cost_coverage_pct ? money(orgDetails.summary.gross_profit_php) : "N/A"}
+                    note={
+                      orgDetails.summary.gross_margin_pct != null
+                        ? `${pctValue(orgDetails.summary.gross_margin_pct, 1)} margin · ${pctValue(orgDetails.summary.cost_coverage_pct, 0)} of sales have a cost`
+                        : "No product costs sent yet"
+                    }
+                    icon={ChartLine}
+                    tone="teal"
+                  />
+                  <Kpi
+                    label="Refunds"
+                    value={money(orgDetails.summary.refund_php)}
+                    note={`${countFmt(orgDetails.summary.returned_units)} units returned · not taken off net sales`}
+                    icon={Undo2}
+                    tone="amber"
+                  />
+                  <Kpi
+                    label="Operating expenses"
+                    value={money(orgDetails.summary.expenses_php)}
+                    note={
+                      orgDetails.summary.operating_profit_php != null && orgDetails.summary.cost_coverage_pct
+                        ? `Operating profit ${money(orgDetails.summary.operating_profit_php)}`
+                        : "Operating profit needs product costs"
+                    }
+                    icon={Wallet}
+                    tone="purple"
+                  />
                 </div>
 
-                {activeOrg.registry_status === "pending" ? (
-                  <div className="olap-warn" role="note">
-                    <strong>Pending onboarding (D9):</strong> This organization is kept inactive until its source
-                    mappings and organization code are approved. No connection, capabilities, or synchronization are
-                    configured while pending.
-                  </div>
-                ) : (
-                  <div className="meta-strip small muted">
-                    <span>
-                      Source system: <strong>{orgDetails.sys?.system_name || "–"}</strong> (contract v
-                      {orgDetails.sys?.contract_version || "1.3"})
-                    </span>
-                    <span>
-                      Last sync:{" "}
-                      <strong>
-                        {orgDetails.conn?.last_success_at
-                          ? dateTimeLabel(orgDetails.conn.last_success_at)
-                          : "Never synced"}
-                      </strong>
-                    </span>
-                    <span>
-                      Checkpoints: <strong>{orgDetails.cps.length}</strong> entities tracked
-                    </span>
-                  </div>
-                )}
-              </section>
+                <section className="card">
+                  <CardHead
+                    title="Daily net sales"
+                    subtitle={`${activeOrg.org_name} · PHP · days without a sale count as zero${orgDetails.lastSalesDay ? `; no data after ${shortDay(orgDetails.lastSalesDay)}` : ""}`}
+                  />
+                  <StoreMultiples byOrg={orgDetails.byOrg} names={{ [activeOrg.org_code]: activeOrg.org_name }} wide />
+                </section>
 
-              {activeOrg.registry_status !== "pending" ? (
-                <>
-                  <section className="kpis" aria-label="Organization KPIs">
-                    <div className="kpi">
-                      <div className="kpi-label">Net Sales ({dayLabel(bounds.from)} – {dayLabel(bounds.to)})</div>
-                      <div className="kpi-value">
-                        {displayMoney(orgDetails.summary.net_sales_php, { currency })}
-                      </div>
-                      <div className="kpi-note">
-                        {countFmt(orgDetails.summary.orders)} orders · {countFmt(orgDetails.summary.units)} units
-                      </div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Gross Profit &amp; Margin</div>
-                      <div className="kpi-value">
-                        {orgDetails.summary.gross_profit_php != null
-                          ? displayMoney(orgDetails.summary.gross_profit_php, { currency })
-                          : "Not tracked"}
-                      </div>
-                      <div className="kpi-note">
-                        Margin {pctValue(orgDetails.summary.gross_margin_pct, 2)} · Cost coverage{" "}
-                        {pctValue(orgDetails.summary.cost_coverage_pct, 1)}
-                      </div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Discounts &amp; Refunds</div>
-                      <div className="kpi-value">{displayMoney(orgDetails.summary.discount_php, { currency })}</div>
-                      <div className="kpi-note">
-                        Refunds {displayMoney(orgDetails.summary.refund_php, { currency })} ({countFmt(orgDetails.summary.returned_units)} units)
-                      </div>
-                    </div>
-                    <div className="kpi">
-                      <div className="kpi-label">Operating Expenses</div>
-                      <div className="kpi-value">{displayMoney(orgDetails.summary.expenses_php, { currency })}</div>
-                      <div className="kpi-note">
-                        Operating profit{" "}
-                        {orgDetails.summary.operating_profit_php != null
-                          ? displayMoney(orgDetails.summary.operating_profit_php, { currency })
-                          : "Not tracked"}
-                      </div>
-                    </div>
+                <div className="grid-2">
+                  <section className="card">
+                    <CardHead title="Monthly targets" subtitle="Net sales against target, last three months; the line marks 100%" />
+                    <TargetBars
+                      rows={orgDetails.targets.map((t) => ({
+                        key: `${t.year_month}-${t.metric}`,
+                        label: `${monthLabel(t.year_month)}${t.metric !== "net_sales" ? ` · ${t.metric.replace(/_/g, " ")}` : ""}`,
+                        t,
+                        status: targetStatus(t, today, orgDetails.lastSalesDay),
+                        money,
+                      }))}
+                      empty={`No monthly targets are set for ${activeOrg.org_code}.`}
+                    />
                   </section>
 
                   <section className="card">
-                    <div className="section-head">
-                      <h2>Daily Net Sales</h2>
-                      <span className="muted small">{orgDetails.trend.length} days</span>
-                    </div>
-                    <OrgSparkline series={orgDetails.trend} />
+                    <CardHead
+                      title="Sales channels"
+                      subtitle={orgDetails.latestChanMonth ? `Share of net sales, ${monthLabel(orgDetails.latestChanMonth)}` : "Share of net sales"}
+                    />
+                    <Breakdown
+                      scaleMax={100}
+                      rows={orgDetails.latestChannels
+                        .slice()
+                        .sort((x, y) => Number(y.net_sales_php) - Number(x.net_sales_php))
+                        .map((c, i) => ({
+                          key: c.channel_type,
+                          label: c.channel_type,
+                          value: Number(c.net_sales_share_pct || 0),
+                          display: money(c.net_sales_php),
+                          detail: `${countFmt(c.orders)} orders · ${pctValue(c.net_sales_share_pct, 1)} of net sales`,
+                          tone: seriesClass(i),
+                        }))}
+                      empty="No channel data for this store."
+                    />
                   </section>
+                </div>
 
-                  <div className="two">
-                    <section className="card">
-                      <div className="section-head">
-                        <h2>Targets vs Actual</h2>
-                      </div>
-                      {orgDetails.targets.length ? (
-                        <div className="scroll">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Month</th>
-                                <th>Metric</th>
-                                <th className="r">Target</th>
-                                <th className="r">Actual</th>
-                                <th className="r">Attainment</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {orgDetails.targets.map((t, i) => (
-                                <tr key={`${t.year_month}-${t.metric}-${i}`}>
-                                  <td>{monthLabel(t.year_month)}</td>
-                                  <td>{t.metric.replace(/_/g, " ")}</td>
-                                  <td className="r">
-                                    {t.metric === "orders"
-                                      ? countFmt(t.target_amount_php)
-                                      : displayMoney(t.target_amount_php, { currency })}
-                                  </td>
-                                  <td className="r">
-                                    {t.actual == null
-                                      ? "–"
-                                      : t.metric === "orders"
-                                        ? countFmt(t.actual)
-                                        : displayMoney(t.actual, { currency })}
-                                  </td>
-                                  <td className="r">{pctValue(t.attainment_pct, 1)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <p className="muted small">No monthly targets configured for {activeOrg.org_code}.</p>
-                      )}
-                    </section>
-
-                    <section className="card">
-                      <div className="section-head">
-                        <h2>Channel Mix</h2>
-                        <span className="muted small">
-                          {orgDetails.latestChanMonth ? monthLabel(orgDetails.latestChanMonth) : "–"}
-                        </span>
-                      </div>
-                      {orgDetails.latestChannels.length ? (
-                        <div className="scroll">
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Channel</th>
-                                <th className="r">Orders</th>
-                                <th className="r">Net Sales</th>
-                                <th className="r">Share</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {orgDetails.latestChannels.map((c) => (
-                                <tr key={c.channel_type}>
-                                  <td>{c.channel_type}</td>
-                                  <td className="r">{countFmt(c.orders)}</td>
-                                  <td className="r">{displayMoney(c.net_sales_php, { currency })}</td>
-                                  <td className="r">{pctValue(c.net_sales_share_pct, 1)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <p className="muted small">No channel data available.</p>
-                      )}
-                    </section>
-                  </div>
-
+                <div className="grid-2">
                   <section className="card">
-                    <div className="section-head">
-                      <h2>Current Inventory Snapshot</h2>
-                      <span className="muted small">Latest real snapshot sent by store (D10)</span>
-                    </div>
-                    {orgDetails.inv.length ? (
-                      <div className="scroll">
+                    <CardHead title="Current stock status" subtitle="Latest stock snapshot sent by the store, independent of the period" />
+                    <StockStatus counts={orgDetails.stock} />
+                  </section>
+                  <section className="card">
+                    <CardHead
+                      title={showAllStock ? "All products" : "Stock to act on"}
+                      subtitle={showAllStock ? `${countFmt(orgDetails.inv.length)} products` : "Out of stock first, then low stock; best sellers first"}
+                      action={
+                        orgDetails.inv.length ? (
+                          <button type="button" className="btn btn-secondary" onClick={() => setShowAllStock(!showAllStock)}>
+                            {showAllStock ? "Show only low and out of stock" : "Show all products"}
+                          </button>
+                        ) : null
+                      }
+                    />
+                    {(showAllStock ? orgDetails.inv : orgDetails.exceptions).length ? (
+                      <div className="table-wrap" role="region" aria-label="Stock" tabIndex={0}>
                         <table>
                           <thead>
                             <tr>
-                              <th>SKU</th>
                               <th>Product</th>
                               <th>Status</th>
-                              <th className="r">On Hand</th>
-                              <th className="r">Reorder Level</th>
-                              <th className="r">30d Sold</th>
-                              <th className="r">Days Supply</th>
-                              <th className="r">Replenish</th>
+                              <th className="r">On hand</th>
+                              <th className="r">Reorder at</th>
+                              <th className="r">Sold, 30 days</th>
+                              <th className="r">Days of stock</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {orgDetails.inv.map((item) => (
+                            {(showAllStock ? orgDetails.inv : orgDetails.exceptions).slice(0, showAllStock ? 1000 : 50).map((item) => (
                               <tr key={item.source_product_id}>
-                                <td><code>{item.sku || item.source_product_id}</code></td>
-                                <td>{item.product_name}</td>
-                                <td><StatusBadge value={item.stock_status} /></td>
+                                <td>
+                                  {item.product_name}
+                                  <small>{item.sku || item.source_product_id}</small>
+                                </td>
+                                <td>
+                                  <StatusBadge value={item.stock_status} />
+                                </td>
                                 <td className="r">{countFmt(item.quantity_on_hand)}</td>
-                                <td className="r">{item.reorder_level_missing ? "–" : countFmt(item.reorder_level)}</td>
+                                <td className="r">{item.reorder_level_missing ? "Not set" : countFmt(item.reorder_level)}</td>
                                 <td className="r">{countFmt(item.units_sold_30d)}</td>
-                                <td className="r">{item.days_of_inventory != null ? `${item.days_of_inventory}d` : "–"}</td>
-                                <td className="r">{item.suggested_replenishment != null ? countFmt(item.suggested_replenishment) : "–"}</td>
+                                <td className="r">{item.days_of_inventory != null ? `${item.days_of_inventory}` : "–"}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
                     ) : (
-                      <p className="muted small">
-                        No inventory snapshots sent by {activeOrg.org_code} yet (adapters return PT501 until stock
-                        history grain is finalized per D10).
-                      </p>
+                      <p className="muted small">{orgDetails.inv.length ? "Nothing is low or out of stock." : `No stock snapshot from ${activeOrg.org_code} yet.`}</p>
                     )}
+                    {!showAllStock && orgDetails.exceptions.length > 50 ? (
+                      <p className="muted small">Showing 50 of {countFmt(orgDetails.exceptions.length)}. Use “Show all products” for the full list.</p>
+                    ) : null}
                   </section>
-                </>
-              ) : null}
-            </>
+                </div>
+              </>
+            )
           ) : null}
         </>
       ) : null}
