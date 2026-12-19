@@ -1,0 +1,388 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Info, Package, ShieldAlert, TrendingUp, Truck, Users } from "lucide-react";
+import { Breakdown, CardHead, Kpi, seriesClass } from "./ui";
+import { StatusBadge } from "./DataSourceBar";
+import ProfitBridgePanel from "./ProfitBridgePanel";
+import { apiRpc, apiSelect, explainApiError } from "../lib/platform";
+import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
+import { countFmt, dateTimeLabel, displayMoney, pctValue } from "../lib/format";
+
+export const STORE_TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "sales", label: "Sales" },
+  { key: "profitability", label: "Profitability" },
+  { key: "inventory", label: "Inventory" },
+  { key: "customers", label: "Customers" },
+  { key: "suppliers", label: "Suppliers" },
+  { key: "forecasts", label: "Forecasts & Risks" },
+];
+
+function MissingContractCard({ title, missingFields, reason }) {
+  return (
+    <section className="card" style={{ borderLeft: "4px solid var(--amber, #d97706)" }}>
+      <CardHead title={title} subtitle="Contract v1.4 data prerequisite" />
+      <p className="small">
+        <Info size={15} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "6px" }} />
+        {reason}
+      </p>
+      <div className="olap-row mt-2" style={{ flexWrap: "wrap", gap: "6px" }}>
+        {missingFields.map((f) => (
+          <code key={f} className="small" style={{ padding: "2px 8px", borderRadius: "6px", background: "rgba(217,119,6,0.12)" }}>
+            {f}
+          </code>
+        ))}
+      </div>
+      <p className="muted small mt-3">
+        No numbers are invented here. Request these fields via{" "}
+        <Link href="/collaboration">Collaboration → Data Requests</Link> when ready to upgrade the store contract.
+      </p>
+    </section>
+  );
+}
+
+const STORE_CONFIG = {
+  ZPU: {
+    salesTitle: "Demand by Component Category",
+    salesSub: "Net sales & units across CPUs, GPUs, memory, storage and peripherals",
+    profitTitle: "Margin by Product (ZPU)",
+    profitSub: "Identify high-volume, low-margin SKUs and cost coverage",
+    invTitle: "Slow & Obsolete Stock (ZPU)",
+    invSub: "Products with 0 units sold in 30d or >180 days of stock on hand",
+    salesMissing: ["component_generation", "compatibility_matrix"],
+    salesMissingReason: "Component generation and hardware compatibility analytics require Contract v1.4 attributes.",
+    invMissing: ["stock_receipt_date"],
+    invMissingReason: "Exact receipt-date aging buckets require stock receipt dates in Contract v1.4.",
+  },
+  PSG: {
+    salesTitle: "Category & Sport Demand (ProSportsGear)",
+    salesSub: "Net sales & orders by category",
+    profitTitle: "Category Margin & Markdowns (ProSportsGear)",
+    profitSub: "Gross margin % vs discount erosion per category",
+    invTitle: "Inventory & Sell-Through Exceptions (ProSportsGear)",
+    invSub: "Out-of-stock, low-stock, and high-cover items",
+    salesMissing: ["sport_tag", "season", "promotion_id", "weekly_promo_baseline"],
+    salesMissingReason: "Weekly sales heatmaps by season and promotion lift require season and promotion identifiers in Contract v1.4.",
+    invMissing: ["size", "color", "opening_units", "receipts"],
+    invMissingReason: "Size/color availability matrices and exact sell-through % require variant attributes and receipts in Contract v1.4.",
+  },
+  KPOP: {
+    salesTitle: "Album & Merchandise Sales (KpopHAVEN)",
+    salesSub: "Net sales & units by category and channel",
+    profitTitle: "Margin by Product & Category (KpopHAVEN)",
+    profitSub: "Gross margin % and costed sales coverage",
+    invTitle: "Available Stock & Allocation Risk (KpopHAVEN)",
+    invSub: "Out-of-stock and low-cover releases/merchandise",
+    salesMissing: ["artist_group", "album_version", "release_date"],
+    salesMissingReason: "Release-aligned sales curves and margin by artist/album version require artist and release date fields in Contract v1.4.",
+    invMissing: ["preorder_committed_units", "inbound_shipment_units", "cancellation_count"],
+    invMissingReason: "Pre-order allocation vs available/inbound stock requires pre-order commitment feeds in Contract v1.4.",
+  },
+};
+
+export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bounds, orgDetails, today }) {
+  const [olapState, setOlapState] = useState({ status: "idle", data: null, error: null });
+  const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [] });
+  const cfg = STORE_CONFIG[orgCode] || STORE_CONFIG.PSG;
+  const money = (v) => displayMoney(v, "PHP");
+
+  useEffect(() => {
+    if (activeTab === "overview" || activeTab === "suppliers") return;
+    let cancelled = false;
+
+    async function loadTab() {
+      if (activeTab === "forecasts") {
+        if (source === "demo") {
+          setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [] });
+          return;
+        }
+        setRiskState((s) => ({ ...s, status: "loading" }));
+        try {
+          const [insights, dqIssues, risks] = await Promise.all([
+            apiSelect("v_insights", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "last_detected_at", ascending: false, limit: 30 }).catch(() => []),
+            apiSelect("v_dq_issues", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 30 }).catch(() => []),
+            apiSelect("v_risk_register", { order: "score", ascending: false, limit: 30 }).catch(() => []),
+          ]);
+          if (!cancelled) {
+            setRiskState({
+              status: "ready",
+              insights: insights || [],
+              dqIssues: dqIssues || [],
+              risks: (risks || []).filter((r) => !r.org_code || r.org_code === orgCode),
+            });
+          }
+        } catch {
+          if (!cancelled) setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [] });
+        }
+        return;
+      }
+
+      if (activeTab === "inventory") return;
+
+      setOlapState({ status: "loading", data: null, error: null });
+      const filters = { organization: [orgCode] };
+      const req =
+        activeTab === "sales"
+          ? {
+              p_dimensions: ["category"],
+              p_measures: ["net_sales", "orders", "units", "discounts"],
+              p_mode: "group",
+              p_date_from: bounds.from,
+              p_date_to: bounds.to,
+              p_filters: filters,
+              p_limit: 50,
+            }
+          : activeTab === "profitability"
+            ? {
+                p_dimensions: [orgCode === "ZPU" ? "product" : "category"],
+                p_measures: ["net_sales", "discounts", "cogs", "gross_profit", "gross_margin_pct", "cost_coverage_pct"],
+                p_mode: "group",
+                p_date_from: bounds.from,
+                p_date_to: bounds.to,
+                p_filters: filters,
+                p_limit: 50,
+              }
+            : {
+                // customers tab: channel + payment + region breakdown
+                p_dimensions: ["channel", "payment_method", "region"],
+                p_measures: ["net_sales", "orders", "avg_order_value"],
+                p_mode: "group",
+                p_date_from: bounds.from,
+                p_date_to: bounds.to,
+                p_filters: filters,
+                p_limit: 50,
+              };
+
+      try {
+        if (source === "demo") {
+          const lines = generateDemoLines({ endDate: today, days: 365 });
+          const res = runDemoOlap(lines, req);
+          if (!cancelled) setOlapState({ status: "ready", data: res.rows || [], error: null });
+        } else {
+          const res = await apiRpc("olap", req);
+          if (!cancelled) setOlapState({ status: "ready", data: res?.rows || [], error: null });
+        }
+      } catch (err) {
+        if (!cancelled) setOlapState({ status: "error", data: null, error: explainApiError(err, "Store Analytics") });
+      }
+    }
+
+    loadTab();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, orgCode, source, bounds.from, bounds.to, today]);
+
+  if (activeTab === "sales") {
+    const rows = (olapState.data || []).slice().sort((a, b) => Number(b.net_sales || 0) - Number(a.net_sales || 0));
+    const maxSales = rows.reduce((m, r) => Math.max(m, Number(r.net_sales || 0)), 1);
+    return (
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <section className="card">
+          <CardHead title={cfg.salesTitle} subtitle={`${orgName} · ${cfg.salesSub}`} />
+          {olapState.status === "loading" ? <p className="muted">Loading sales breakdown…</p> : null}
+          {olapState.status === "error" ? <p className="error">{olapState.error?.text || "Could not load sales."}</p> : null}
+          {olapState.status === "ready" ? (
+            <Breakdown
+              scaleMax={maxSales}
+              rows={rows.map((r, i) => ({
+                key: r.category,
+                label: r.category || "(Uncategorized)",
+                value: Number(r.net_sales || 0),
+                display: money(r.net_sales),
+                detail: `${countFmt(r.orders)} orders · ${countFmt(r.units)} units · Discounts ${money(r.discounts)}`,
+                tone: seriesClass(i),
+              }))}
+              empty={`No completed sales for ${orgCode} in this period.`}
+            />
+          ) : null}
+        </section>
+        <MissingContractCard title="Store-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} />
+      </div>
+    );
+  }
+
+  if (activeTab === "profitability") {
+    const rows = (olapState.data || []).slice().sort((a, b) => Number(b.net_sales || 0) - Number(a.net_sales || 0));
+    const dimKey = orgCode === "ZPU" ? "product" : "category";
+    return (
+      <>
+        <section className="card">
+          <CardHead title={cfg.profitTitle} subtitle={`${orgName} · ${cfg.profitSub}`} />
+          {olapState.status === "loading" ? <p className="muted">Loading profitability…</p> : null}
+          {olapState.status === "error" ? <p className="error">{olapState.error?.text || "Could not load profitability."}</p> : null}
+          {olapState.status === "ready" ? (
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{orgCode === "ZPU" ? "Product" : "Category"}</th>
+                    <th className="r">Net sales</th>
+                    <th className="r">Discounts</th>
+                    <th className="r">COGS</th>
+                    <th className="r">Gross profit</th>
+                    <th className="r">Margin %</th>
+                    <th className="r">Cost coverage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, idx) => (
+                    <tr key={`${r[dimKey]}-${idx}`}>
+                      <td><strong>{r[dimKey] || "(Unmapped)"}</strong></td>
+                      <td className="r">{money(r.net_sales)}</td>
+                      <td className="r">{money(r.discounts)}</td>
+                      <td className="r">{r.cogs != null ? money(r.cogs) : "Not tracked"}</td>
+                      <td className="r">{r.gross_profit != null ? money(r.gross_profit) : "Not tracked"}</td>
+                      <td className="r">{r.gross_margin_pct != null ? pctValue(r.gross_margin_pct, 1) : "–"}</td>
+                      <td className="r">{r.cost_coverage_pct != null ? pctValue(r.cost_coverage_pct, 0) : "0%"}</td>
+                    </tr>
+                  ))}
+                  {!rows.length ? <tr><td colSpan={7} className="muted">No profitability rows for this period.</td></tr> : null}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+        {source === "warehouse" && orgDetails?.lastSalesDay ? (
+          <ProfitBridgePanel from={bounds.from} to={orgDetails.lastSalesDay < bounds.to ? orgDetails.lastSalesDay : bounds.to} orgCodes={[orgCode]} title={`Profit Bridge (${orgName})`} />
+        ) : null}
+      </>
+    );
+  }
+
+  if (activeTab === "inventory") {
+    const inv = orgDetails?.inv || [];
+    const slowOrObsolete = inv.filter((it) => Number(it.quantity_on_hand || 0) > 0 && (Number(it.units_sold_30d || 0) === 0 || Number(it.days_of_inventory || 0) > 180));
+    const displayRows = orgCode === "ZPU" ? slowOrObsolete : orgDetails?.exceptions || [];
+    return (
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <section className="card">
+          <CardHead title={cfg.invTitle} subtitle={`${orgName} · ${cfg.invSub}`} />
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Status</th>
+                  <th className="r">On hand</th>
+                  <th className="r">30d sold</th>
+                  <th className="r">Days cover</th>
+                </tr>
+              </thead>
+              <tbody>
+                {displayRows.slice(0, 50).map((it) => (
+                  <tr key={it.source_product_id}>
+                    <td>
+                      <div><strong>{it.product_name}</strong></div>
+                      <div className="muted small">{it.sku || it.source_product_id}</div>
+                    </td>
+                    <td><StatusBadge value={it.stock_status} /></td>
+                    <td className="r">{countFmt(it.quantity_on_hand)}</td>
+                    <td className="r">{countFmt(it.units_sold_30d)}</td>
+                    <td className="r">{it.days_of_inventory != null ? it.days_of_inventory : "–"}</td>
+                  </tr>
+                ))}
+                {!displayRows.length ? <tr><td colSpan={5} className="muted">No inventory exceptions found for {orgCode}.</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <MissingContractCard title="Store-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} />
+      </div>
+    );
+  }
+
+  if (activeTab === "customers") {
+    const rows = (olapState.data || []).slice().sort((a, b) => Number(b.net_sales || 0) - Number(a.net_sales || 0));
+    return (
+      <div className="grid-2" style={{ alignItems: "start" }}>
+        <section className="card">
+          <CardHead title="Channel, Payment & Geography Mix" subtitle={`${orgName} · Customer identities remain anonymized`} />
+          {olapState.status === "loading" ? <p className="muted">Loading customer channel mix…</p> : null}
+          {olapState.status === "ready" ? (
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr><th>Channel</th><th>Payment</th><th>Region</th><th className="r">Orders</th><th className="r">Net sales</th><th className="r">AOV</th></tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 30).map((r, idx) => (
+                    <tr key={idx}>
+                      <td>{r.channel}</td>
+                      <td>{r.payment_method}</td>
+                      <td>{r.region}</td>
+                      <td className="r">{countFmt(r.orders)}</td>
+                      <td className="r">{money(r.net_sales)}</td>
+                      <td className="r">{money(r.avg_order_value)}</td>
+                    </tr>
+                  ))}
+                  {!rows.length ? <tr><td colSpan={6} className="muted">No customer order rows in this period.</td></tr> : null}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+        <MissingContractCard
+          title="Repeat Cohorts & Basket Affinity"
+          missingFields={["customer_cohort_view", "basket_co_occurrence"]}
+          reason="Repeat-purchase cohorts and basket affinity require customer-grain OLAP aggregation (planned alongside Contract v1.4)."
+        />
+      </div>
+    );
+  }
+
+  if (activeTab === "suppliers") {
+    return (
+      <MissingContractCard
+        title={`Suppliers & Inbound Fulfillment (${orgName})`}
+        missingFields={["supplier_id", "supplier_name", "promised_receipt_date", "actual_receipt_date", "defect_return_flag"]}
+        reason="Supplier lead times, on-time delivery %, fill rate, and defect/return rates require supplier and inbound receipt entities in Contract v1.4."
+      />
+    );
+  }
+
+  // forecasts tab
+  return (
+    <div className="grid-2" style={{ alignItems: "start" }}>
+      <section className="card">
+        <CardHead title={`Active Risks & Alerts (${orgName})`} subtitle="Live Decision Support rules & Phase 2 Data Quality issues" />
+        {riskState.status === "loading" ? <p className="muted">Loading risks and alerts…</p> : null}
+        {riskState.status === "ready" ? (
+          <>
+            <h3 className="small">Decision Insights ({riskState.insights.length})</h3>
+            <ul className="muted small" style={{ paddingLeft: "18px" }}>
+              {riskState.insights.slice(0, 8).map((ins) => (
+                <li key={ins.insight_id}>
+                  <strong>[{ins.severity}]</strong> {ins.title} — {ins.summary}
+                </li>
+              ))}
+              {!riskState.insights.length ? <li>No active alerts for {orgCode}.</li> : null}
+            </ul>
+
+            <h3 className="small mt-3">Data Quality Issues ({riskState.dqIssues.length})</h3>
+            <ul className="muted small" style={{ paddingLeft: "18px" }}>
+              {riskState.dqIssues.slice(0, 8).map((dq) => (
+                <li key={dq.issue_id}>
+                  <strong>[{dq.severity}]</strong> {dq.title} ({dq.status})
+                </li>
+              ))}
+              {!riskState.dqIssues.length ? <li>No open DQ issues logged for {orgCode}.</li> : null}
+            </ul>
+          </>
+        ) : null}
+      </section>
+
+      <section className="card" style={{ borderLeft: "4px solid var(--indigo, #4f46e5)" }}>
+        <CardHead title="Demand & Sales Forecasting (Phase 5)" subtitle="Python rolling-origin backtests & reorder recommendations" />
+        <p className="small">
+          Statistical demand forecasts (seasonal-naive &amp; moving-average baselines, MAE/WAPE accuracy, and prediction intervals) will populate here in <strong>Phase 5</strong>.
+        </p>
+        <p className="muted small mt-2">
+          Per scope boundaries, reorder recommendations always require human approval and never auto-place orders.
+        </p>
+      </section>
+    </div>
+  );
+}
