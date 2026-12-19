@@ -6,6 +6,8 @@ import { useLiveTick } from "../lib/live";
 import { Building2, ChartLine, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import { StoreMultiples } from "./ExecCharts";
+import ProfitBridgePanel from "./ProfitBridgePanel";
+import { daysBetween, recognizedRows } from "../lib/decision.js";
 import { dailySeriesByOrg, shortDay } from "../lib/executive.js";
 import { targetStatus } from "../lib/kpiMath.js";
 import {
@@ -78,7 +80,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
               connections,
               sourceSystems,
               checkpoints,
-              dailyKpis,
+              dailyKpis: recognizedRows(dailyKpis).rows,
+              recognized: recognizedRows(dailyKpis).recognized,
               targetsVsActual,
               channelMonthly,
               inventory,
@@ -225,7 +228,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   <Kpi
                     label="Net sales"
                     value={money(orgDetails.summary.net_sales_php)}
-                    note={`${countFmt(orgDetails.summary.orders)} orders · ${countFmt(orgDetails.summary.units)} units`}
+                    note={`${countFmt(orgDetails.summary.orders)} orders · ${countFmt(orgDetails.summary.units)} units${d?.recognized ? " · after returns" : ""}`}
                     icon={ChartLine}
                   />
                   <Kpi
@@ -242,7 +245,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   <Kpi
                     label="Refunds"
                     value={money(orgDetails.summary.refund_php)}
-                    note={`${countFmt(orgDetails.summary.returned_units)} units returned · not taken off net sales`}
+                    note={`${countFmt(orgDetails.summary.returned_units)} units returned · ${d?.recognized ? "already taken off net sales" : "not taken off net sales"}`}
                     icon={Undo2}
                     tone="amber"
                   />
@@ -266,6 +269,17 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   />
                   <StoreMultiples byOrg={orgDetails.byOrg} names={{ [activeOrg.org_code]: activeOrg.org_name }} wide />
                 </section>
+
+                {/* Why this store's gross profit changed: the period ends at the store's own newest sales day, so a store
+                    that stopped sending data is compared on the days it has. */}
+                {source === "warehouse" && orgDetails.lastSalesDay ? (
+                  (() => {
+                    const to = orgDetails.lastSalesDay < bounds.to ? orgDetails.lastSalesDay : bounds.to;
+                    const span = daysBetween(bounds.from, bounds.to);
+                    const from = new Date(Date.parse(`${to}T00:00:00Z`) - span * 86400000).toISOString().slice(0, 10);
+                    return <ProfitBridgePanel from={from} to={to} orgCodes={[activeOrg.org_code]} title={`Why ${activeOrg.org_name}'s gross profit changed`} />;
+                  })()
+                ) : null}
 
                 <div className="grid-2">
                   <section className="card">

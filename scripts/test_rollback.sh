@@ -6,6 +6,7 @@
 #   m31: A = clean install of migrations 1-30; B = 1-31 with warehouse rows, then rollback_m31_contract_target_month.sql
 #   m32: A = clean install of migrations 1-31; B = 1-32 with warehouse rows, then rollback_m32_loader_key_counters.sql
 #   m33: A = clean install of migrations 1-32; B = 1-33 with warehouse rows, then rollback_m33_approve_zpu.sql
+#   m40: A = clean install of migrations 1-33; B = 1-42 with warehouse rows, then rollback_m40_decision.sql (migrations 40 to 42)
 #   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
 # Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
 set -uo pipefail
@@ -24,7 +25,8 @@ case "${1:-}" in
   m32) BEFORE=20261212000031; AFTER=20261212000032; RB=supabase/rollback/rollback_m32_loader_key_counters.sql; T=supabase/tests/m32_key_counters.sql; TAG=M32; ACT=migration.rollback_m32_loader_key_counters ;;
   m33) BEFORE=20261212000032; AFTER=20261212000033; RB=supabase/rollback/rollback_m33_approve_zpu.sql; T=supabase/tests/m33_approve_zpu.sql; TAG=M33; ACT=migration.rollback_m33_approve_zpu ;;
   m35) BEFORE=20261212000033; AFTER=20261212000035; RB=supabase/rollback/rollback_m35_store_realtime_push.sql; T=supabase/tests/m35_store_push.sql; TAG=M35; ACT=migration.rollback_m35_store_realtime_push ;;
-  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35"; exit 2 ;;
+  m40) BEFORE=20261212000035; AFTER=20261212000042; RB=supabase/rollback/rollback_m40_decision.sql; T=supabase/tests/m40_decision.sql; TAG=M40-42; ACT=migration.rollback_m40_decision ;;
+  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0

@@ -1,5 +1,11 @@
 # OmniSpace backend architecture (as built)
 
+> **Update, 2026-12-19.** Much of the "not built yet" table below is now live: migrations 1 to 33 (except 30) are on
+> the central project, and the warehouse loads through `bridge/central_sync.sh` from GitHub Actions. Phase 1 of the
+> enterprise BI roadmap (migrations 40 to 42: KPI definitions, returns policy, profit bridge, drill-through, insights,
+> actions and notifications) is built and tested locally; see [ADR 0009](adr/0009-decision-support-phase1.md) and
+> [decision-support.md](decision-support.md). The sections below describe the original foundation.
+
 This describes what is actually in the central Supabase project (`icoygxjegprsfnilrolq`), not the schema names
 suggested in the original master prompt. The project owner approved keeping these schemas on 2026-12-13.
 
@@ -14,6 +20,7 @@ suggested in the original master prompt. The project owner approved keeping thes
 | `integration` | Synchronization: batches, checkpoints (composite cursor), sync log, quarantine. Staging tables will also live here once their grain is approved. | Only through `api` | `staging` + sync parts of `control` |
 | `core` | Conformed and snowflaked dimensions, six facts, FX, category map, source control totals (galaxy schema, System Documentation 18/20). Written only by `integration.load_page` (ADR 0006). Built and tested locally (M4); not applied live (D23). | Only through `api` | `warehouse` |
 | `reporting` | Daily summaries (20.7), KPI views, OLAP source view; rebuilt for changed dates after each load (ADR 0007). Built and tested locally (M5). | Only through `api` | `warehouse` (marts) |
+| `decision` | Insight rules, insights, actions and their append-only history (ADR 0009). Written only through `api` functions and `decision.evaluate()` (worker). Built and tested locally; not applied live. | Only through `api` | (new, specification 05 and 09) |
 | `audit` | Append-only audit log. UPDATE, DELETE and TRUNCATE are blocked by privileges and by triggers. | Only through `api` | `audit` |
 
 Why not the prompt's names: the prompt allows a better arrangement when justified. Here the reasons are security
@@ -41,7 +48,8 @@ org Supabase project: adapter (omnispace_api) <- gateway (omnispace_sync, allow-
    worker --> integration staging tables                                                 (not built: grain open)
    pg_cron (5 min) --> Edge Function sync-runner (as omnispace_worker) --> org gateways (HTTPS)                (M6, local)
    runner --> integration.load_page --> raw_record + core dimensions/facts (+ quarantine, reconciliation)   (M4, local)
-   core --> reporting.refresh_changed --> daily summaries + views --> api views / api.olap --> Next.js      (M5, local)
+   core --> reporting.refresh_changed --> daily summaries + views --> api views / api.olap --> Next.js      (M5, live)
+   bridge/central_sync.sh --> decision.evaluate() --> decision.insight + app.notification --> Action Center (m42, local)
 ```
 
 ## Synchronization model (Milestone 3)

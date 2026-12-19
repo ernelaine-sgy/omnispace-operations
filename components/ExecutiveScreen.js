@@ -13,6 +13,8 @@ import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from 
 import { createDemoStore } from "../lib/platformDemo";
 import { EXEC_RANGES, agoLabel, attentionItems, buildExecutiveView, execBounds, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
 import { StoreMultiples } from "./ExecCharts";
+import ProfitBridgePanel from "./ProfitBridgePanel";
+import { recognizedRows } from "../lib/decision.js";
 import { Badge, Breakdown, CardHead, Kpi, MtdBars, PageTitle, PeriodPicker, PeriodStrip, seriesClass } from "./ui";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
@@ -109,11 +111,13 @@ async function loadLive(bounds, isAdmin) {
     if (last) lastDataDay[code] = last.full_date;
     if (first) firstDataDay[code] = first.full_date;
   });
+  // Net sales after returns (KPI dictionary) wherever the database provides it (migration 40).
+  const recognized = recognizedRows(dailyKpis);
   let heldByOrg = null;
   if (held && held.every((n) => n != null)) {
     heldByOrg = Object.fromEntries(codes.map((code, i) => [code, held[i]]));
   }
-  return { organizations, connections, checkpoints, dailyKpis, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory };
+  return { organizations, connections, checkpoints, dailyKpis: recognized.rows, recognized: recognized.recognized, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory };
 }
 
 function loadDemo(today, isAdmin) {
@@ -268,8 +272,8 @@ export default function ExecutiveScreen() {
             <Kpi
               label="Net sales"
               value={displayMoney(k.net_sales_php)}
-              note="Completed sales after discounts"
-              hint="Before tax and shipping. Refunds are shown separately, not taken off."
+              note={state.data?.recognized ? "Completed sales after discounts and returns" : "Completed sales after discounts"}
+              hint={state.data?.recognized ? "Before tax and shipping. Refunds are taken off on the day of the return (KPI Dictionary)." : "Before tax and shipping. Refunds are shown separately, not taken off."}
               icon={ChartLine}
             />
             <Kpi
@@ -333,9 +337,19 @@ export default function ExecutiveScreen() {
                 ) : (
                   <p className="small">Nothing needs a decision: stores are syncing, targets are on pace and no selling product is out of stock.</p>
                 )}
+                <p className="mt-3">
+                  <Link className="btn btn-ghost" href="/action-center">
+                    Open the Action Center
+                  </Link>
+                </p>
               </section>
             </div>
           </div>
+
+          {/* 2b. Why profit changed (diagnostic): only stores whose data covers both periods, as for growth. */}
+          {source === "warehouse" && view.kpis.compared.length ? (
+            <ProfitBridgePanel from={bounds.from} to={bounds.to} prevFrom={bounds.prevFrom} prevTo={bounds.prevTo} orgCodes={view.kpis.compared} />
+          ) : null}
 
           {/* 3. How sales moved, and how the stores compare. */}
           <div className="dashboard-grid">

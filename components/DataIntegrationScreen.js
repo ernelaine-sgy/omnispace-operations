@@ -1,5 +1,6 @@
 "use client";
 
+import CategoryMapPanel from "./CategoryMapPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Settings2 } from "lucide-react";
 import PageHeader from "./PageHeader";
@@ -20,6 +21,7 @@ const TABS = [
   { key: "batches", label: "Batches & Logs" },
   { key: "quarantine", label: "Quarantine Review" },
   { key: "reconciliation", label: "Reconciliation" },
+  { key: "mapping", label: "Category Mapping" },
 ];
 
 export default function DataIntegrationScreen() {
@@ -712,6 +714,7 @@ export default function DataIntegrationScreen() {
               )}
             </section>
           ) : null}
+          {tab === "mapping" && source !== "demo" ? <CategoryMapPanel /> : null}
         </>
       ) : null}
     </>
