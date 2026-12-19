@@ -1,0 +1,28 @@
+== supabase/tests/m35_store_push.sql (local PostgreSQL 16, after migrations 1-35)
+PASS  M35 acceptance checks: 34 passed, 0 failed
+ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35 CHECKS PASSED
+
+== scripts/test_rollback.sh m35
+PASS  after rollback, every fingerprint (functions, relations, columns, constraints, indexes, policies, triggers, views, schemas, settings, organizations) equals the pre-M35 install
+PASS  the rollback is recorded in the audit log
+PASS  sync batches (M3, append-only) are kept
+PASS  running the rollback a second time is refused (nothing to roll back)
+PASS  re-applying the milestone after the rollback works (M35 acceptance checks: 34 passed, 0 failed)
+ROLLBACK_TEST_PASSED
+
+== node scripts/test_live_refresh.mjs
+PASS  a broadcast does not re-read at once (waits for more changes)
+PASS  not before half a second
+PASS  half a second after a broadcast the page re-reads once
+PASS  four broadcasts within half a second lead to one re-read
+PASS  while the channel is joined, nothing polls (no needless reads)
+PASS  channel not joined within 10 seconds: falls back to polling
+PASS  polling re-reads every 60 seconds
+PASS  once the channel joins, polling stops
+PASS  a channel error starts polling again
+PASS  a hidden tab does not re-read
+PASS  when the tab is shown again it catches up once
+PASS  and only once
+PASS  leaving the page stops everything and closes the channel
+PASS  listens on omnispace:data for data_changed (what migration 35 sends)
+LIVE_REFRESH_RESULT 14/0
