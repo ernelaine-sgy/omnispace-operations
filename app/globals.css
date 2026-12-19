@@ -1025,3 +1025,137 @@ input[type="number"] {
   text-align: right;
   white-space: nowrap;
 }
+
+/* ---- Theme (Development Specification, design system tokens) ----
+   Cosmic gradient #8B5CF6 -> #4F46E5 -> #2563EB -> #06B6D4, sidebar #171C30, background #F1F5F9, surface #FFFFFF,
+   text #334155. Card shape (14px radius, soft indigo-tinted shadow, grouped sidebar, gradient active item) follows the
+   look of the FLUX dashboard the owner chose as a reference; no FLUX code or assets are used. */
+:root {
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --text: #334155;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --accent: #4f46e5;
+  --good: #15803d;
+  --bad: #dc2626;
+  --grad: linear-gradient(135deg, #8b5cf6 0%, #4f46e5 38%, #2563eb 70%, #06b6d4 100%);
+  --radius: 14px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -16px rgba(79, 70, 229, 0.28);
+  --side-bg: #171c30;
+  --side-bg-deep: #11152a;
+  --side-text: #c7cde0;
+  --side-muted: #8a93b2;
+  --side-active: #4f46e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1020;
+    --card: #141a2e;
+    --text: #dbe2ef;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --line: #263048;
+    --accent: #818cf8;
+    --good: #4ade80;
+    --bad: #f87171;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px -16px rgba(0, 0, 0, 0.6);
+  }
+}
+body {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+h1,
+.kpi-value {
+  color: var(--ink);
+}
+.card,
+.kpi {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.brand-mark {
+  background: var(--grad);
+  color: #ffffff;
+}
+.side-nav a.active {
+  background: var(--grad);
+  box-shadow: 0 6px 18px -8px rgba(79, 70, 229, 0.7);
+}
+.olap-seg button.on {
+  background: var(--accent);
+}
+
+/* Six KPI tiles on wide screens, three on tablets, two on phones (specification, layout tokens). */
+.exec-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+@media (min-width: 720px) {
+  .exec-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1360px) {
+  .exec-kpis {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .exec-kpis .kpi-value {
+    font-size: 1.3rem;
+  }
+}
+.exec-greeting {
+  margin: 4px 0 0;
+}
+.exec-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+}
+.exec-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.exec-legend i {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.chart .exec-line {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.sys-table td,
+.sys-table th {
+  vertical-align: top;
+}
+.sys-datasets {
+  display: grid;
+  gap: 2px;
+}
+.sys-incidents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sys-incidents li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
