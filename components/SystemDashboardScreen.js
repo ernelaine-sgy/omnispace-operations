@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Building2, CircleAlert, Clock, Database, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import PageHeader from "./PageHeader";
 import { DataSourceBar, DemoBanner, MissingSourceNotice, StatusBadge } from "./DataSourceBar";
 import { RunOutcomesChart } from "./ExecCharts";
@@ -35,10 +35,17 @@ const STATE_PILL = {
 };
 const SEVERITY_PILL = { high: "failed", medium: "partial", low: "" };
 
-function Tile({ label, value, note, hint }) {
+function Tile({ label, value, note, hint, icon: Icon, iconTone = "" }) {
   return (
     <div className="kpi" title={hint}>
-      <div className="kpi-label">{label}</div>
+      <div className="kpi-label">
+        <span>{label}</span>
+        {Icon ? (
+          <span className={`kpi-icon ${iconTone}`} aria-hidden="true">
+            <Icon size={18} strokeWidth={1.8} />
+          </span>
+        ) : null}
+      </div>
       <div className="kpi-value">{value}</div>
       {note ? <div className="kpi-note">{note}</div> : null}
     </div>
@@ -115,11 +122,31 @@ export default function SystemDashboardScreen() {
 
   return (
     <div className="exec">
-      <PageHeader title="System Dashboard" subtitle="Whether every store's data is arriving on time and clean. This page reads sync records only, never sales." />
+      <div className="page-title">
+        <PageHeader title="System Dashboard" subtitle="Whether every store's data is arriving on time and clean. This page reads sync records only, never sales." />
+        <div className="page-actions">
+          <Link className="btn btn-primary" href="/data-integration">
+            <Database size={16} aria-hidden="true" /> Data Integration
+          </Link>
+        </div>
+      </div>
       {source === "demo" ? <DemoBanner /> : null}
-      <div className="exec-toolbar">
-        <DataSourceBar source={source} setSource={setSource} note="" />
-        <span className="muted small exec-asof">{state.at ? `As of ${dateTimeLabel(state.at.toISOString())} (Manila)` : "Loading…"}</span>
+      <div className="period-strip">
+        <div className="period-context">
+          <span className="period-icon" aria-hidden="true">
+            <Clock size={18} />
+          </span>
+          <div>
+            <strong>Sync health</strong>
+            <p className="small">
+              Last 7 days of runs · stale after 6 hours
+              {state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}
+            </p>
+          </div>
+        </div>
+        <div className="period-controls">
+          <DataSourceBar source={source} setSource={setSource} note="" />
+        </div>
       </div>
 
       {state.status === "error" ? (
@@ -136,17 +163,19 @@ export default function SystemDashboardScreen() {
           </section>
 
           <div className="exec-kpis">
-            <Tile label="Connected companies" value={`${k.connected.value} / ${k.connected.of}`} note="Enabled and synced at least once" />
-            <Tile label="Active sources" value={k.activeSources == null ? "N/A" : countFmt(k.activeSources)} note="Store databases registered" />
+            <Tile label="Connected companies" value={`${k.connected.value} / ${k.connected.of}`} note="Enabled and synced at least once" icon={Building2} />
+            <Tile label="Active sources" value={k.activeSources == null ? "N/A" : countFmt(k.activeSources)} note="Store databases registered" icon={Database} iconTone="purple" />
             <Tile
               label="Run success, 7 days"
               value={k.runSuccess == null ? "N/A" : pctValue(k.runSuccess * 100, 1)}
               note={`${k.runs.succeeded} of ${k.runs.succeeded + k.runs.partial + k.runs.failed} completed runs`}
               hint="Successful runs ÷ completed runs. Running and cancelled runs are left out."
+              icon={ShieldCheck}
+              iconTone="teal"
             />
-            <Tile label="Rejected records, 7 days" value={countFmt(k.rejected)} note="Held back for review" />
-            <Tile label="Freshness breaches" value={countFmt(k.breaches)} note="Stores with no good sync in 6 h" />
-            <Tile label="Data quality score" value="N/A" note="Rule results aren't recorded yet" hint="Needs per-rule pass counts (specification module 10)." />
+            <Tile label="Rejected records, 7 days" value={countFmt(k.rejected)} note="Held back for review" icon={CircleAlert} iconTone="amber" />
+            <Tile label="Freshness breaches" value={countFmt(k.breaches)} note="Stores with no good sync in 6 h" icon={Timer} iconTone="amber" />
+            <Tile label="Data quality score" value="N/A" note="Rule results aren't recorded yet" hint="Needs per-rule pass counts (specification module 10)." icon={TriangleAlert} iconTone="purple" />
           </div>
 
           <section className="card">

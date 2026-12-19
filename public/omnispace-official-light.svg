@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="125 162 550 490">
+  <view id="symbol-only" viewBox="224 159 352 352" />
+  <defs>
+    
+    <linearGradient id="cosmic-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6" />   
+      <stop offset="40%" stop-color="#4F46E5" />  
+      <stop offset="75%" stop-color="#2563EB" />  
+      <stop offset="100%" stop-color="#06B6D4" /> 
+    </linearGradient>
+    
+    
+    <linearGradient id="text-white" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F1F5F9" />
+    </linearGradient>
+  </defs>
+
+  
+  <g transform="translate(400, 335)">
+    
+    <circle cx="0" cy="0" r="160" fill="none" stroke="url(#cosmic-gradient)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+    
+    
+    <ellipse cx="0" cy="0" rx="112" ry="160" fill="none" stroke="url(#cosmic-gradient)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+    
+    
+    
+    <polygon points="0,-72 62.35,-36 0,0 -62.35,-36" fill="none" stroke="url(#cosmic-gradient)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round" />
+    
+    
+    <line x1="0" y1="0" x2="0" y2="72" stroke="url(#cosmic-gradient)" stroke-width="12" stroke-linecap="round" />
+    
+    
+    <polyline points="-62.35,-36 -62.35,36 0,72" fill="none" stroke="url(#cosmic-gradient)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round" />
+    
+    
+    <polyline points="62.35,-36 62.35,36 0,72" fill="none" stroke="url(#cosmic-gradient)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round" />
+    
+    
+    
+    <polygon points="0,-40 34.64,-20 0,0 -34.64,-20" fill="none" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" />
+    
+    <line x1="0" y1="0" x2="0" y2="40" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+    
+    <polyline points="-34.64,-20 -34.64,20 0,40" fill="none" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" />
+    <polyline points="34.64,-20 34.64,20 0,40" fill="none" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" />
+    
+    
+    <line x1="-62.35" y1="-36" x2="-34.64" y2="-20" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+    <line x1="62.35" y1="-36" x2="34.64" y2="-20" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+    <line x1="0" y1="-72" x2="0" y2="-40" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+    <line x1="-62.35" y1="36" x2="-34.64" y2="20" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+    <line x1="62.35" y1="36" x2="34.64" y2="20" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+    <line x1="0" y1="72" x2="0" y2="40" stroke="url(#cosmic-gradient)" stroke-width="8" stroke-linecap="round" />
+  </g>
+
+  
+  <g transform="translate(400, 582)">
+    
+    <text x="0" y="0" text-anchor="middle" font-family="&#39;Inter&#39;, &#39;Montserrat&#39;, &#39;Helvetica Neue&#39;, &#39;Futura&#39;, sans-serif" font-size="54" font-weight="700" letter-spacing="16" fill="#0F172A">OMNISPACE</text>
+    
+    
+    <text x="0" y="52" text-anchor="middle" font-family="&#39;Inter&#39;, &#39;Montserrat&#39;, &#39;Helvetica Neue&#39;, &#39;Futura&#39;, sans-serif" font-size="19" font-weight="500" letter-spacing="24" fill="#56657B">OPERATIONS</text>
+  </g>
+</svg>
