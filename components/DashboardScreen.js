@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { useLiveTick } from "../lib/live";
 import { ArrowRight } from "lucide-react";
 import PageHeader from "./PageHeader";
 import {
@@ -83,10 +84,15 @@ export default function DashboardScreen() {
 
   const bounds = useMemo(() => dateBounds(rangeKey, today), [rangeKey, today]);
 
+  // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
+  const liveTick = useLiveTick({ enabled: source !== "demo" });
+  const lastLiveTick = useRef(liveTick);
   useEffect(() => {
+    const quiet = lastLiveTick.current !== liveTick;
+    lastLiveTick.current = liveTick;
     let cancelled = false;
     async function load() {
-      setState({ status: "loading", data: null, error: null });
+      if (!quiet) setState({ status: "loading", data: null, error: null });
       if (source === "demo") {
         const demo = createDemoStore(today);
         if (!cancelled) setState({ status: "ready", data: demo, error: null });
@@ -118,14 +124,14 @@ export default function DashboardScreen() {
           });
         }
       } catch (err) {
-        if (!cancelled) setState({ status: "error", data: null, error: explainApiError(err, "Company dashboard") });
+        if (!cancelled && !quiet) setState({ status: "error", data: null, error: explainApiError(err, "Company dashboard") });
       }
     }
     load();
     return () => {
       cancelled = true;
     };
-  }, [source, today, bounds.from, bounds.to]);
+  }, [source, today, bounds.from, bounds.to, liveTick]);
 
   const d = state.data;
   const filteredKpis = useMemo(() => {
