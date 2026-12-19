@@ -1,0 +1,25 @@
+name: forecast-job
+
+on:
+  schedule:
+    - cron: "15 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  forecast:
+    if: github.event_name == 'workflow_dispatch' || vars.OMNISPACE_FORECAST_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet psycopg[binary]
+      - name: Run forecasting & backtest job
+        env:
+          OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
+        run: python loader/forecast_job.py
