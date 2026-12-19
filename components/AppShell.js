@@ -118,7 +118,7 @@ function ModuleFinder({ items, onClose }) {
 }
 
 export default function AppShell({ children }) {
-  const { session, loading, role, isActive, isDemoAuth, profileError, user, displayName, signOut } = useAuth();
+  const { session, loading, role, orgCode, aal, isActive, isDemoAuth, profileError, user, displayName, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useStored("omni-sidebar-collapsed", false);
@@ -157,6 +157,17 @@ export default function AppShell({ children }) {
     setMobileOpen(false);
     setProfileOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setFinderOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     const close = (e) => {
@@ -305,9 +316,27 @@ export default function AppShell({ children }) {
             </nav>
           </div>
           <div className="topbar-actions">
-            <button type="button" className="header-search" aria-label="Find a module" title="Find a module" onClick={() => setFinderOpen(true)}>
+            {role === "super_admin" && !isDemoAuth ? (
+              <Link
+                href="/data-integration"
+                className={`badge ${aal === "aal2" ? "badge-success" : "badge-warning"}`}
+                title={aal === "aal2" ? "TOTP MFA verified (aal2)" : "Session is aal1 — click to verify MFA for live writes"}
+                style={{ textDecoration: "none" }}
+              >
+                <span className="badge-dot" />
+                {aal === "aal2" ? "MFA aal2" : "MFA aal1"}
+              </Link>
+            ) : null}
+            {role === "store_user" && orgCode ? (
+              <span className="badge badge-info">
+                <span className="badge-dot" />
+                {orgCode}
+              </span>
+            ) : null}
+            <button type="button" className="header-search" aria-label="Find a module (Ctrl+K)" title="Find a module (Ctrl+K)" onClick={() => setFinderOpen(true)}>
               <Search size={17} aria-hidden="true" />
               <span>Find a module…</span>
+              <kbd className="muted small" style={{ marginLeft: "6px", fontSize: "11px", opacity: 0.75 }}>Ctrl+K</kbd>
             </button>
             <button
               type="button"
