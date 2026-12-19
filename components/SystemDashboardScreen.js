@@ -4,7 +4,8 @@
 // Reads sync and quality metadata only, never sales. Numbers and states come from lib/adminOverview.js.
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { useLiveTick } from "../lib/live";
 import { ArrowRight, Building2, CircleAlert, Clock, Database, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
 import PageHeader from "./PageHeader";
 import { DataSourceBar, DemoBanner, MissingSourceNotice, StatusBadge } from "./DataSourceBar";
@@ -100,21 +101,26 @@ export default function SystemDashboardScreen() {
   const [source, setSource] = useState("warehouse");
   const [state, setState] = useState({ status: "loading", data: null, error: null, at: null });
 
+  // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
+  const liveTick = useLiveTick({ enabled: source !== "demo" });
+  const lastLiveTick = useRef(liveTick);
   useEffect(() => {
+    const quiet = lastLiveTick.current !== liveTick;
+    lastLiveTick.current = liveTick;
     let cancelled = false;
     (async () => {
-      setState((s) => ({ ...s, status: "loading", error: null }));
+      if (!quiet) setState((s) => ({ ...s, status: "loading", error: null }));
       try {
         const data = source === "demo" ? loadDemo(today) : await loadLive(today);
         if (!cancelled) setState({ status: "ready", data, error: null, at: new Date() });
       } catch (err) {
-        if (!cancelled) setState({ status: "error", data: null, error: explainApiError(err, "The System Dashboard"), at: null });
+        if (!cancelled && !quiet) setState({ status: "error", data: null, error: explainApiError(err, "The System Dashboard"), at: null });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [source, today]);
+  }, [source, today, liveTick]);
 
   const now = state.at || new Date();
   const view = useMemo(() => (state.data ? buildAdminOverview(state.data, { today, now: state.at || new Date() }) : null), [state.data, state.at, today]);
