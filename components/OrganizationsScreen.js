@@ -78,7 +78,11 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
             }),
             apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 120 }),
             apiSelect("v_channel_share_monthly", { order: "year_month", ascending: false, limit: 120 }),
-            apiSelect("v_inventory_current", { order: "product_name", ascending: true, limit: 500 }),
+            apiSelect("v_inventory_current", {
+              order: ["product_name", "org_code", "product_key"],
+              ascending: true,
+              limit: 20000,
+            }),
           ]);
         if (!cancelled) {
           setState({
