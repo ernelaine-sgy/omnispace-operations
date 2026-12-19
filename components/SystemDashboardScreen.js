@@ -6,9 +6,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
-import { ArrowRight, Building2, CircleAlert, Clock, Database, ShieldCheck, Timer, TriangleAlert } from "lucide-react";
-import PageHeader from "./PageHeader";
-import { DataSourceBar, DemoBanner, MissingSourceNotice, StatusBadge } from "./DataSourceBar";
+import { Building2, CircleAlert, Database, ShieldCheck, Timer } from "lucide-react";
+import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
+import { Badge, CardHead, Kpi, PageTitle, PeriodStrip } from "./ui";
 import { RunOutcomesChart } from "./ExecCharts";
 import { addDays, apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
@@ -25,33 +25,16 @@ async function optional(promise) {
   }
 }
 
-const STATE_PILL = {
-  healthy: { value: "succeeded", label: "Healthy" },
-  stale: { value: "partial", label: "Stale" },
-  failed: { value: "failed", label: "Failed" },
-  paused: { value: "paused", label: "Paused" },
-  attention: { value: "partial", label: "Needs attention" },
-  unknown: { value: "", label: "Unknown" },
-  not_live: { value: "", label: "Not live yet" },
+const STATE_LABEL = {
+  healthy: "Healthy",
+  stale: "Stale",
+  failed: "Failed",
+  paused: "Paused",
+  attention: "Needs attention",
+  unknown: "Unknown",
+  not_live: "Not live yet",
 };
-const SEVERITY_PILL = { high: "failed", medium: "partial", low: "" };
-
-function Tile({ label, value, note, hint, icon: Icon, iconTone = "" }) {
-  return (
-    <div className="kpi" title={hint}>
-      <div className="kpi-label">
-        <span>{label}</span>
-        {Icon ? (
-          <span className={`kpi-icon ${iconTone}`} aria-hidden="true">
-            <Icon size={18} strokeWidth={1.8} />
-          </span>
-        ) : null}
-      </div>
-      <div className="kpi-value">{value}</div>
-      {note ? <div className="kpi-note">{note}</div> : null}
-    </div>
-  );
-}
+const STATE_TONE = { healthy: "success", stale: "warning", failed: "danger", paused: "neutral", attention: "warning", unknown: "neutral", not_live: "neutral" };
 
 async function loadLive(today) {
   const [organizations, connections, checkpoints] = await Promise.all([
@@ -127,33 +110,31 @@ export default function SystemDashboardScreen() {
   const k = view?.kpis;
 
   return (
-    <div className="exec">
-      <div className="page-title">
-        <PageHeader title="System Dashboard" subtitle="Whether every store's data is arriving on time and clean. This page reads sync records only, never sales." />
-        <div className="page-actions">
+    <>
+      <PageTitle
+        title="System Dashboard"
+        subtitle="Whether every store's data is arriving on time and clean. This page reads sync records only, never sales."
+        actions={
           <Link className="btn btn-primary" href="/data-integration">
             <Database size={16} aria-hidden="true" /> Data Integration
           </Link>
-        </div>
-      </div>
+        }
+      />
+      <PeriodStrip
+        title="Sync health"
+        note={`Runs of the last 7 days · a store is stale after 6 hours without a good sync${state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}`}
+        status={
+          <>
+            {view ? (
+              <Badge tone={view.headline.tone === "good" ? "success" : "warning"}>
+                {k.lastSuccessAt ? `Newest good sync ${agoLabel(k.lastSuccessAt, now)}` : "No successful sync yet"}
+              </Badge>
+            ) : null}
+            <DataSourceBar source={source} setSource={setSource} note="" />
+          </>
+        }
+      />
       {source === "demo" ? <DemoBanner /> : null}
-      <div className="period-strip">
-        <div className="period-context">
-          <span className="period-icon" aria-hidden="true">
-            <Clock size={18} />
-          </span>
-          <div>
-            <strong>Sync health</strong>
-            <p className="small">
-              Last 7 days of runs · stale after 6 hours
-              {state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}
-            </p>
-          </div>
-        </div>
-        <div className="period-controls">
-          <DataSourceBar source={source} setSource={setSource} note="" />
-        </div>
-      </div>
 
       {state.status === "error" ? (
         <MissingSourceNotice message={state.error?.text} onUseDemo={DEMO_ENABLED ? () => setSource("demo") : undefined} />
@@ -161,56 +142,76 @@ export default function SystemDashboardScreen() {
 
       {view ? (
         <>
-          <section className={`card exec-headline ${view.headline.tone}`} aria-live="polite">
-            <p className="exec-headline-text">{view.headline.text}</p>
-            <p className="muted small">
-              {k.lastSuccessAt ? `Newest successful sync ${agoLabel(k.lastSuccessAt, now)}` : "No successful sync yet"} · stale after 6 hours
-            </p>
-          </section>
-
-          <div className="exec-kpis">
-            <Tile label="Connected companies" value={`${k.connected.value} / ${k.connected.of}`} note="Enabled and synced at least once" icon={Building2} />
-            <Tile label="Active sources" value={k.activeSources == null ? "N/A" : countFmt(k.activeSources)} note="Store databases registered" icon={Database} iconTone="purple" />
-            <Tile
+          <div className="kpi-grid four">
+            <Kpi label="Connected stores" value={`${k.connected.value} of ${k.connected.of}`} note="Switched on and synced at least once" icon={Building2} />
+            <Kpi
               label="Run success, 7 days"
               value={k.runSuccess == null ? "N/A" : pctValue(k.runSuccess * 100, 1)}
-              note={`${k.runs.succeeded} of ${k.runs.succeeded + k.runs.partial + k.runs.failed} completed runs`}
-              hint="Successful runs ÷ completed runs. Running and cancelled runs are left out."
+              note={`${k.runs.succeeded} of ${k.runs.succeeded + k.runs.partial + k.runs.failed} finished runs succeeded`}
+              hint="Successful runs ÷ finished runs. Running and cancelled runs are left out."
               icon={ShieldCheck}
-              iconTone="teal"
+              tone="teal"
             />
-            <Tile label="Rejected records, 7 days" value={countFmt(k.rejected)} note="Held back for review" icon={CircleAlert} iconTone="amber" />
-            <Tile label="Freshness breaches" value={countFmt(k.breaches)} note="Stores with no good sync in 6 h" icon={Timer} iconTone="amber" />
-            <Tile label="Data quality score" value="N/A" note="Rule results aren't recorded yet" hint="Needs per-rule pass counts (specification module 10)." icon={TriangleAlert} iconTone="purple" />
+            <Kpi label="Records held back, 7 days" value={countFmt(k.rejected)} note="Rejected by checks and waiting for review" icon={CircleAlert} tone="amber" />
+            <Kpi label="Stale stores" value={countFmt(k.breaches)} note="No good sync in the last 6 hours" icon={Timer} tone="amber" />
+          </div>
+
+          <div className="dashboard-grid">
+            <section className="card trend-panel">
+              <CardHead title="Sync runs, last 14 days" subtitle="Finished runs per day, by outcome" />
+              <RunOutcomesChart daily={view.daily} />
+            </section>
+            <div className="dashboard-side">
+              <section className="card">
+                <CardHead title="Open issues" subtitle={view.incidents.length ? `${view.incidents.length} open, worst first` : view.headline.text} />
+                {view.incidents.length ? (
+                  <ul className="health-list">
+                    {view.incidents.slice(0, 8).map((i) => (
+                      <li key={i.text}>
+                        <CircleAlert size={18} className={i.severity === "high" ? "error" : "health-warn"} aria-hidden="true" />
+                        <strong>{i.severity === "high" ? "High" : i.severity === "medium" ? "Medium" : "Low"}</strong>
+                        <p>{i.text}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="small">Nothing open. Every connected store synced recently with no held records or mismatched days.</p>
+                )}
+                {view.incidents.length > 8 ? <p className="muted small mt-3">{view.incidents.length - 8} more on Data Integration.</p> : null}
+              </section>
+            </div>
           </div>
 
           <section className="card">
-            <div className="section-head">
-              <h2>Stores and datasets</h2>
-              <Link className="btn-link" href="/data-integration">
-                Open Data Integration <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="scroll">
-              <table className="sys-table">
+            <CardHead
+              title="Stores and datasets"
+              subtitle="Each store's datasets with the time of their last good sync"
+              action={
+                <Link className="btn btn-ghost" href="/data-integration">
+                  Open Data Integration
+                </Link>
+              }
+            />
+            <div className="table-wrap" role="region" aria-label="Stores and datasets" tabIndex={0}>
+              <table>
                 <thead>
                   <tr>
-                    <th>Store</th>
-                    <th>State</th>
-                    <th>Datasets (last good sync)</th>
-                    <th>Held</th>
-                    <th>Days not matching</th>
+                    <th scope="col">Store</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Datasets (last good sync)</th>
+                    <th scope="col" className="r">Held for review</th>
+                    <th scope="col" className="r">Days not matching</th>
                   </tr>
                 </thead>
                 <tbody>
                   {view.stores.map((s) => (
                     <tr key={s.org_code}>
+                      <th scope="row">
+                        {s.org_name}
+                        <small>{s.org_code}</small>
+                      </th>
                       <td>
-                        <strong>{s.org_code}</strong>
-                        <div className="muted small">{s.org_name}</div>
-                      </td>
-                      <td>
-                        <StatusBadge value={STATE_PILL[s.state]?.value} label={STATE_PILL[s.state]?.label || s.state} />
+                        <Badge tone={STATE_TONE[s.state] || "neutral"}>{STATE_LABEL[s.state] || s.state}</Badge>
                       </td>
                       <td>
                         {s.datasets.length ? (
@@ -218,7 +219,7 @@ export default function SystemDashboardScreen() {
                             {s.datasets.map((d) => (
                               <span key={d.entity}>
                                 {d.entity.replace(/_/g, " ")}: {d.ageLabel}
-                                {d.state !== "healthy" ? <span className="muted"> ({STATE_PILL[d.state]?.label.toLowerCase()})</span> : null}
+                                {d.state !== "healthy" ? <span className="muted"> ({(STATE_LABEL[d.state] || d.state).toLowerCase()})</span> : null}
                               </span>
                             ))}
                           </div>
@@ -226,46 +227,18 @@ export default function SystemDashboardScreen() {
                           <span className="muted small">{s.reasons[0] || "No datasets yet"}</span>
                         )}
                       </td>
-                      <td>{s.openHeld == null ? "N/A" : countFmt(s.openHeld)}</td>
-                      <td>{s.mismatches == null ? "N/A" : countFmt(s.mismatches.count)}</td>
+                      <td className="r">{s.openHeld == null ? "N/A" : countFmt(s.openHeld)}</td>
+                      <td className="r">{s.mismatches == null ? "N/A" : countFmt(s.mismatches.count)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </section>
-
-          <div className="two exec-two">
-            <section className="card">
-              <div className="section-head">
-                <h2>Sync runs, last 14 days</h2>
-              </div>
-              <RunOutcomesChart daily={view.daily} />
-            </section>
-            <section className="card">
-              <div className="section-head">
-                <h2>Open issues</h2>
-                <span className="muted small">{view.incidents.length ? "Worst first" : ""}</span>
-              </div>
-              {view.incidents.length ? (
-                <ul className="sys-incidents small">
-                  {view.incidents.slice(0, 8).map((i) => (
-                    <li key={i.text}>
-                      <StatusBadge value={SEVERITY_PILL[i.severity]} label={i.severity} />
-                      <span>{i.text}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="small">Nothing open. Every connected store synced recently with no held records or mismatched days.</p>
-              )}
-              {view.incidents.length > 8 ? <p className="muted small">{view.incidents.length - 8} more on Data Integration.</p> : null}
-            </section>
-          </div>
         </>
       ) : state.status === "loading" ? (
         <p className="muted">Loading…</p>
       ) : null}
-    </div>
+    </>
   );
 }

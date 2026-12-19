@@ -18,9 +18,15 @@ import {
   storeHealth,
   storeSales,
   dailySeriesByOrg,
+  comparability,
+  shortDay,
+  monthToDate,
+  movingAverage,
+  stockRisks,
+  attentionItems,
   warehouseFreshness,
 } from "../lib/executive.js";
-import { HOME_PATH, NAV, homeFor, navFor } from "../lib/config.js";
+import { HOME_PATH, NAV, groupOf, homeFor, navFor, navGroupsFor } from "../lib/config.js";
 import { buildAdminOverview, dailyRunOutcomes, manilaDay, runSummary } from "../lib/adminOverview.js";
 import { addDays } from "../lib/olap.js";
 
@@ -151,7 +157,7 @@ const ORG = (org_code, extra = {}) => ({ org_key: 1, org_code, org_name: `${org_
     today: TODAY,
     now: NOW,
   });
-  check(lag.state === "attention" && /Newest sales day is 2026-12-15/.test(lag.reasons[0]), "newest sales day 3 days old needs attention");
+  check(lag.state === "attention" && /No sales data after 15 Dec/.test(lag.reasons[0]), "newest sales day 3 days old needs attention");
   const lagOk = storeHealth({
     org: ORG("L2"),
     connection: { org_code: "L2", is_enabled: true, last_success_at: hoursAgo(1) },
@@ -261,12 +267,13 @@ console.log("== D: whole page with a live-like situation");
   check(view.headline.text === "3 of 3 live stores need attention. 1 more is not live yet.", "headline matches the live state", view.headline.text);
   const by = Object.fromEntries(view.health.map((s) => [s.org_code, s]));
   check(by.PSG.reasons.some((r) => /22,458 records are held/.test(r)), "PSG says how many records are held", JSON.stringify(by.PSG.reasons));
-  check(by.KPOP.reasons.some((r) => /Newest sales day is 2026-12-01/.test(r)), "KPOP says its newest sales day");
-  check(by.ZPU.reasons.some((r) => /7 days' totals don't match the store \(from 2023-12-15\)/.test(r)), "ZPU names its 7 old mismatches", JSON.stringify(by.ZPU.reasons));
+  check(by.KPOP.reasons.some((r) => /No sales data after 1 Dec/.test(r)), "KPOP says when its sales data stops", JSON.stringify(by.KPOP.reasons));
+  check(by.ZPU.reasons.some((r) => /7 days' totals don't match the store \(from 15 Dec 2023\)/.test(r)), "ZPU names its 7 old mismatches", JSON.stringify(by.ZPU.reasons));
   check(by.NEW.state === "not_live" && view.health[view.health.length - 1].org_code === "NEW", "pending store is listed last as not live");
   check(view.freshness.state === "fresh", "warehouse fresh when any store synced within 3 h");
-  check(eq(view.kpis.compared, ["KPOP", "PSG", "ZPU"]) && view.kpis.notCompared.length === 0, "change compares the stores with sales in both periods", JSON.stringify(view.kpis.compared));
-  check(view.kpis.change.net_sales_php < -0.5, "sales stopping on 1 Dec shows as a big drop, not hidden", String(view.kpis.change.net_sales_php));
+  check(eq(view.kpis.compared, ["ZPU"]), "only stores whose data covers both periods are compared", JSON.stringify(view.kpis.compared));
+  check(eq(view.kpis.notCompared, ["KPOP", "PSG"]) && view.kpis.why.KPOP.reason === "behind" && view.kpis.why.KPOP.day === "2026-12-01", "stores whose sales stop on 1 Dec are left out of the change, with the reason", JSON.stringify(view.kpis.why));
+  check(view.kpis.current.net_sales_php > 0 && view.byOrg.series.find((x) => x.org_code === "KPOP")?.through === "2026-12-01", "their sales still count in the total, marked as ending on 1 Dec");
   check(view.series.length === 30 && view.series.some((p) => p.net_sales_php === null), "30 daily points with gaps where nothing arrived");
 }
 
@@ -293,9 +300,12 @@ console.log("== E: store sales, landing page and sidebar groups");
   check(!navFor("super_admin").some((n) => n.href === "/executive"), "Super Admins don't see the Executive View (their portal starts at the System Dashboard)");
   check(navFor("super_admin")[0].href === homeFor("super_admin"), "first item in the Super Admin sidebar is their landing page");
   check(NAV[0].href === HOME_PATH && navFor("executive")[0].href === HOME_PATH, "Executive View is first in the Executive sidebar");
-  check(NAV.every((n) => typeof n.group === "string" && n.group), "every sidebar item has a group");
-  const execGroups = [...new Set(navFor("executive").map((n) => n.group))];
-  check(eq(execGroups, ["Overview", "Business analytics", "Advanced analytics"]), "executives see only business groups", JSON.stringify(execGroups));
+  check(NAV.every((n) => n.roles.every((r) => groupOf(n, r) !== "Workspace")), "every sidebar item has a group for each role that sees it");
+  const execGroups = navGroupsFor("executive").map((g) => g.label);
+  check(eq(execGroups, ["Overview", "Business intelligence"]), "executives see only business groups", JSON.stringify(execGroups));
+  const adminGroups = navGroupsFor("super_admin").map((g) => g.label);
+  check(eq(adminGroups, ["Overview", "Data engineering", "Business intelligence", "Administration"]), "Super Admin sections follow the portal design", JSON.stringify(adminGroups));
+  check(!NAV.some((n) => n.href === "/dashboard"), "the old shared Dashboard (a repeat of both home pages) is gone");
   const seen = [];
   for (const n of NAV) if (seen[seen.length - 1] !== n.group) seen.push(n.group);
   check(seen.length === new Set(seen).size, "each group's items sit together, so each label shows once", JSON.stringify(seen));
@@ -358,6 +368,71 @@ console.log("== F: System Dashboard");
   check(view.incidents.some((i) => /A: 1 day doesn't match/.test(i.text)) && view.incidents.some((i) => /A: 5 records held/.test(i.text)), "mismatches and held records become incidents");
   const hidden = buildAdminOverview({ organizations: [], connections: [], sourceSystems: null, checkpoints: [], batches: [], reconciliation: null, heldByOrg: null }, { today: TODAY, now: NOW });
   check(hidden.kpis.activeSources === null && hidden.kpis.runSuccess === null, "unreadable or empty sources show N/A, never zero");
+}
+
+// Fair comparisons and series that tell "no sales" from "no data" (data review, 19 Dec 2026).
+{
+  const b = execBounds("30d", "2026-12-19");
+  const fair = comparability(["OLD", "NEW", "LATE"], b, {
+    OLD: { first: "2024-01-03", last: "2026-12-18" },
+    NEW: { first: "2026-12-01", last: "2026-12-18" },
+    LATE: { first: "2026-09-01", last: "2026-11-29" },
+  });
+  check(fair.OLD.ok && !fair.NEW.ok && fair.NEW.reason === "new" && !fair.LATE.ok && fair.LATE.reason === "behind", "a store that started or stopped inside the two periods is not compared", JSON.stringify(fair));
+  const rows = [
+    { full_date: "2026-12-10", org_code: "LOW", orders: 1, net_sales_php: 500 },
+    { full_date: "2026-12-12", org_code: "LOW", orders: 1, net_sales_php: 700 },
+    { full_date: "2026-11-25", org_code: "BIG", orders: 90, net_sales_php: 400000 },
+  ];
+  const s = dailySeriesByOrg(rows, "2026-11-20", "2026-12-18", ["LOW", "BIG"], {
+    LOW: { first: "2024-01-03", last: "2026-12-18" },
+    BIG: { first: "2026-09-01", last: "2026-11-29" },
+  });
+  const low = s.series.find((x) => x.org_code === "LOW");
+  const big = s.series.find((x) => x.org_code === "BIG");
+  check(low.points[s.dates.indexOf("2026-12-11")] === 0, "a low-volume store's day without a sale is 0, not a gap");
+  check(big.points[s.dates.indexOf("2026-11-28")] === 0 && big.points[s.dates.indexOf("2026-12-05")] === null, "after a store's newest sales day the chart shows no data, not a fall to zero");
+  check(big.through === "2026-11-29" && low.through === null && low.total === 1200 && big.max === 400000, "series carry their total, peak and where the data stops");
+  const legacy = dailySeriesByOrg(rows, "2026-12-09", "2026-12-12", ["LOW"]);
+  check(legacy.series[0].points[2] === null, "without coverage, missing days stay unknown");
+  check(shortDay("2026-11-29", 2026) === "29 Nov" && shortDay("2023-12-15", 2026) === "15 Dec 2023", "dates in sentences read as 29 Nov, with the year only when it differs");
+}
+
+// Business views: month vs target, trend average, stock risks and the attention list.
+{
+  const rows = [
+    { org_code: "A", full_date: "2026-12-01", net_sales_php: 100 },
+    { org_code: "A", full_date: "2026-12-18", net_sales_php: 100 },
+    { org_code: "A", full_date: "2026-12-19", net_sales_php: 999 },
+    { org_code: "B", full_date: "2026-11-29", net_sales_php: 50 },
+  ];
+  const t = [
+    { org_code: "A", year_month: "2026-12", metric: "net_sales", target_amount_php: 310 },
+    { org_code: "B", year_month: "2026-12", metric: "net_sales", target_amount_php: 500 },
+    { org_code: "B", year_month: "2026-11", metric: "net_sales", target_amount_php: 500 },
+  ];
+  const m = monthToDate(rows, t, "2026-12-19", { A: "2026-12-18", B: "2026-11-29" });
+  const A = m.find((x) => x.org_code === "A");
+  const B = m.find((x) => x.org_code === "B");
+  check(m.length === 2 && A.actual === 200, "month to date counts complete days only (today left out)", JSON.stringify(A));
+  check(near(A.projected, (200 / 18) * 31) && A.state === "on_track", "projection is the daily pace times the days in the month");
+  check(B.state === "no_data" && B.through === "2026-11-29" && B.projected === null, "a store with no data this month says so instead of 0%");
+  const ma = movingAverage([10, 20, 30, 40, null], 3);
+  check(ma[0] === null && ma[2] === 20 && ma[3] === 30 && ma[4] === null, "7-day style average starts once there are enough days and never fills a gap", JSON.stringify(ma));
+  const risks = stockRisks([
+    { org_code: "A", product_name: "Top", stock_status: "Out of stock", units_sold_30d: 900, quantity_on_hand: 0, inventory_value_php: 0 },
+    { org_code: "A", product_name: "Idle", stock_status: "In stock", units_sold_30d: 0, quantity_on_hand: 5, inventory_value_php: 800 },
+    { org_code: "A", product_name: "Seller", stock_status: "In stock", units_sold_30d: 3, quantity_on_hand: 5, inventory_value_php: 200 },
+  ]);
+  check(risks.outSellers.length === 1 && near(risks.idleShare, 0.8), "stock risks: selling products out of stock and value not sold in 30 days");
+  const items = attentionItems({
+    health: [{ org_code: "B", state: "attention", reasons: ["No sales data after 29 Nov."] }],
+    mtd: [{ org_code: "A", state: "behind", projectedAttainment: 0.8 }],
+    risks,
+    names: { A: "Store A", B: "Store B" },
+  });
+  check(items[0].level === "high" && /Store B: No sales data after 29 Nov, so its recent sales are missing/.test(items[0].text), "a data gap comes first, in plain words", JSON.stringify(items));
+  check(items.some((i) => /Store A is heading for 80%/.test(i.text)) && items.some((i) => /Top \(Store A, 900 sold/.test(i.text)) && items.some((i) => /80% of its stock value/.test(i.text)), "targets behind pace, out-of-stock best sellers and idle stock are listed");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

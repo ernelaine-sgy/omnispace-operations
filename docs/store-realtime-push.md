@@ -9,7 +9,8 @@ with no delay.
    central warehouse. GitHub drops many scheduled runs, so loads run about once an hour; the gateway also hands out
    only changes older than 60 seconds. On 19 Dec ZPU's changes took 9 to 50 minutes.
 2. **105 of ZPU's 548 products never appeared.** BI Analytics and Organizations asked for the first 500 stock rows of
-   all stores, sorted by name. ZPU's names all start with "Z", so the last 105 were cut off.
+   all stores, sorted by name. ZPU's names all start with "Z", so the last 105 were cut off. (Fixed on main by #12,
+   which reads every row page by page.)
 3. **Open pages never refreshed.** Every screen reads its data once, when it opens.
 
 ## What "no delay" means here
@@ -43,11 +44,9 @@ open pages (lib/live.js) <---------------- private Realtime channel, signed-in u
   `integration.load_page` as every other load: contract validation, quarantine, newer-wins corrections, tombstones.
   A push never moves the scan watermark. If the hourly copy is loading the same entity at that moment, the records
   wait in `integration.store_push_inbox` and load with the next push.
-- **Pages** (`lib/live.js`, `lib/liveCore.js`): Executive View, Dashboard, BI Analytics, Organizations and System
+- **Pages** (`lib/live.js`, `lib/liveCore.js`): Executive Dashboard, BI Analytics, Organizations and System
   Dashboard join the private channel `omnispace:data` and re-read when a store's push lands, without blanking the
   page. If the channel cannot be joined they re-read every 60 seconds while the tab is visible.
-- **Stock list**: `apiSelect` now reads in pages of 1,000 (the Data API's silent per-request limit); both stock lists
-  ask for up to 20,000 rows, so every product shows.
 
 ## Options considered
 | Option | Time to an open page | Store-side work | Risk |
@@ -66,7 +65,7 @@ open pages (lib/live.js) <---------------- private Realtime channel, signed-in u
 - Lines and the day's control total travel together, so the daily totals check stays matched.
 
 ## Switching it on (each step needs the owner's yes)
-1. Merge this branch (redeploys the site: the full stock list and live refresh; the receiver accepts nothing yet).
+1. Merge this branch (redeploys the site with live refresh; the receiver accepts nothing yet).
 2. Apply migration 35 to the central project and run `supabase/tests/live/m35_live.sql`.
 3. Create the Vault secret `store_push_secret_ZPU` (40+ random characters) and
    `insert into integration.store_push (org_key, enabled) select org_key, true from org.organization where org_code = 'ZPU'`.
@@ -79,8 +78,7 @@ open pages (lib/live.js) <---------------- private Realtime channel, signed-in u
   daily totals, replay, clock window, altered payload, other store's secret, size and rate limits, newer wins,
   quarantine, waiting while the hourly copy runs, the change channel policy). `scripts/test_rollback.sh m35` proves
   the rollback.
-- `node scripts/test_live_and_paging.mjs`: 24 checks (paging, the 605-row stock list, live refresh timing, polling
-  fallback, hidden tabs).
+- `node scripts/test_live_refresh.mjs`: 14 checks (refresh timing, coalescing, polling fallback, hidden tabs).
 - ZPU's package has an end-to-end test: ZPU's real schema with 010, 020 and 041 on one throwaway database, every
   migration here on another; each queued request is handed to the receiver as anon and checked on the website's
   views (37 checks).

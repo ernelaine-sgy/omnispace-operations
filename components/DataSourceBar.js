@@ -5,13 +5,9 @@ import { FlaskConical, ShieldAlert } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
 
-export function DataSourceBar({
-  source,
-  setSource,
-  currency,
-  setCurrency,
-  note = "Amounts in PHP · dates in Asia/Manila",
-}) {
+// Data source switch (local demo builds only) and an optional note. Amounts are always shown in PHP: the earlier
+// USD option used a fixed 58.50 rate, which would have shown wrong figures, so it was removed.
+export function DataSourceBar({ source, setSource, note = "Amounts in PHP · dates in Asia/Manila" }) {
   const { isDemoAuth } = useAuth();
 
   useEffect(() => {
@@ -19,6 +15,7 @@ export function DataSourceBar({
     else if (!DEMO_ENABLED && source !== "warehouse") setSource("warehouse");
   }, [isDemoAuth, source, setSource]);
 
+  if (!DEMO_ENABLED && !note) return null;
   return (
     <div className="olap-source">
       {DEMO_ENABLED ? (
@@ -45,32 +42,7 @@ export function DataSourceBar({
         </button>
       </div>
       ) : null}
-      {setCurrency ? (
-        <div className="olap-seg" role="radiogroup" aria-label="Display currency">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={currency === "PHP"}
-            className={currency === "PHP" ? "on" : ""}
-            onClick={() => setCurrency("PHP")}
-          >
-            PHP
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={currency === "USD"}
-            className={currency === "USD" ? "on" : ""}
-            onClick={() => setCurrency("USD")}
-          >
-            USD
-          </button>
-        </div>
-      ) : null}
-      <span className="muted small">
-        {note}
-        {currency === "USD" ? " · USD at 58.50 PHP per USD" : ""}
-      </span>
+      {note ? <span className="muted small">{note}</span> : null}
     </div>
   );
 }
@@ -131,7 +103,8 @@ const BAD_STATES = new Set([
 ]);
 
 export function StatusBadge({ value, label }) {
-  const text = label || String(value || "–").replace(/_/g, " ");
+  const raw = label || String(value || "–").replace(/_/g, " ");
+  const text = raw.charAt(0).toUpperCase() + raw.slice(1);
   let tone = "";
   if (GOOD_STATES.has(value)) tone = "good";
   else if (WARN_STATES.has(value)) tone = "warn";
