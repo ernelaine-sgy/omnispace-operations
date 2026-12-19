@@ -1,0 +1,362 @@
+// Tests for the Executive View's logic (lib/executive.js). No database, no browser.
+//
+//   node scripts/test_executive_view.mjs
+//
+// Fixtures copy the shape of the api views (v_organizations, v_org_connections, v_sync_checkpoints, v_sync_batches,
+// v_reconciliation, v_daily_kpis). Part C mirrors the situation the live central project showed on 18 Dec 2026
+// (one store with older data and held records, one with old mismatches) so the page says what an admin would say.
+
+import {
+  EXEC_RANGES,
+  agoLabel,
+  buildExecutiveView,
+  dailySeriesWithGaps,
+  execBounds,
+  headline,
+  mismatchesByOrg,
+  periodKpis,
+  storeHealth,
+  storeSales,
+  dailySeriesByOrg,
+  warehouseFreshness,
+} from "../lib/executive.js";
+import { HOME_PATH, NAV, homeFor, navFor } from "../lib/config.js";
+import { buildAdminOverview, dailyRunOutcomes, manilaDay, runSummary } from "../lib/adminOverview.js";
+import { addDays } from "../lib/olap.js";
+
+let pass = 0;
+let fail = 0;
+function check(ok, name, detail = "") {
+  if (ok) pass += 1;
+  else fail += 1;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${!ok && detail ? `\n      ${detail}` : ""}`);
+}
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const near = (a, b, eps = 1e-9) => a != null && b != null && Math.abs(a - b) < eps;
+
+const NOW = new Date("2026-12-18T14:00:00Z");
+const TODAY = "2026-12-18";
+const hoursAgo = (h) => new Date(NOW.getTime() - h * 3600000).toISOString();
+
+function day(org_code, full_date, net, orders, extra = {}) {
+  return {
+    full_date,
+    org_code,
+    orders,
+    lines: orders,
+    units: orders,
+    net_sales_php: net,
+    net_sales_costed_php: extra.costed ?? 0,
+    gross_profit_php: extra.gp ?? null,
+    cogs_php: extra.cogs ?? null,
+    ...extra,
+  };
+}
+
+// ======================================================== A: small rules
+console.log("== A: periods, freshness, labels");
+{
+  const b = execBounds("7d", TODAY);
+  check(b.from === "2026-12-11" && b.to === "2026-12-17", "7-day period ends on the latest complete day (yesterday) and has 7 days", JSON.stringify(b));
+  check(b.prevTo === "2026-12-10" && b.prevFrom === "2026-12-04", "previous period is the 7 days right before");
+  check(execBounds("nope", TODAY).days === 30, "unknown period falls back to 30 days");
+  check(eq(EXEC_RANGES.map((r) => r.key), ["7d", "30d", "90d"]), "three periods only (calm toolbar)");
+
+  check(warehouseFreshness(hoursAgo(1), NOW).state === "fresh", "1 h old sync is fresh");
+  check(warehouseFreshness(hoursAgo(4), NOW).state === "aging", "4 h old sync is a little behind");
+  check(warehouseFreshness(hoursAgo(7), NOW).state === "stale", "7 h old sync is out of date");
+  check(warehouseFreshness(null, NOW).state === "unknown", "no sync at all is unknown, not fresh");
+
+  check(agoLabel(hoursAgo(0.5), NOW) === "30 min ago", "minutes label");
+  check(agoLabel(hoursAgo(5), NOW) === "5 h ago", "hours label");
+  check(agoLabel(hoursAgo(72), NOW) === "3 days ago", "days label");
+  check(agoLabel(null, NOW) === "never", "never synced label");
+}
+
+// ======================================================== B: store health
+console.log("== B: store health");
+const ORG = (org_code, extra = {}) => ({ org_key: 1, org_code, org_name: `${org_code} store`, is_active: true, registry_status: "approved", ...extra });
+{
+  const ok = storeHealth({
+    org: ORG("AAA"),
+    connection: { org_code: "AAA", is_enabled: true, last_success_at: hoursAgo(1), last_check_result: "ok" },
+    batches: [{ org_code: "AAA", entity: "order_lines", status: "succeeded", finished_at: hoursAgo(1) }],
+    openHeld: 0,
+    mismatches: { count: 0 },
+    lastDataDay: TODAY,
+    today: TODAY,
+    now: NOW,
+  });
+  check(ok.state === "healthy" && ok.reasons.length === 0, "fresh store with nothing open is healthy", JSON.stringify(ok.reasons));
+
+  const pending = storeHealth({ org: ORG("PEND", { registry_status: "pending", is_active: false }), today: TODAY, now: NOW });
+  check(pending.state === "not_live" && /approval/.test(pending.reasons[0]), "pending store is not live yet");
+
+  const never = storeHealth({ org: ORG("NEW"), connection: { org_code: "NEW", is_enabled: true }, today: TODAY, now: NOW });
+  check(never.state === "not_live" && /no data/.test(never.reasons[0]), "connected but never synced is not live yet");
+
+  const stale = storeHealth({
+    org: ORG("OLD"),
+    connection: { org_code: "OLD", is_enabled: true, last_success_at: hoursAgo(9) },
+    lastDataDay: TODAY,
+    today: TODAY,
+    now: NOW,
+  });
+  check(stale.state === "attention" && /9 h ago/.test(stale.reasons[0]), "sync older than 6 h needs attention");
+
+  const failed = storeHealth({
+    org: ORG("F"),
+    connection: { org_code: "F", is_enabled: true, last_success_at: hoursAgo(1) },
+    batches: [
+      { org_code: "F", entity: "order_lines", status: "failed", finished_at: hoursAgo(2) },
+      { org_code: "F", entity: "order_lines", status: "succeeded", finished_at: hoursAgo(5) },
+      { org_code: "F", entity: "products", status: "succeeded", finished_at: hoursAgo(1) },
+      { org_code: "OTHER", entity: "products", status: "failed", finished_at: hoursAgo(1) },
+    ],
+    lastDataDay: TODAY,
+    today: TODAY,
+    now: NOW,
+  });
+  check(failed.reasons.length === 1 && /order lines sync failed/.test(failed.reasons[0]), "only the newest batch per entity counts, other stores ignored", JSON.stringify(failed.reasons));
+
+  const recovered = storeHealth({
+    org: ORG("R"),
+    connection: { org_code: "R", is_enabled: true, last_success_at: hoursAgo(1) },
+    batches: [
+      { org_code: "R", entity: "order_lines", status: "failed", finished_at: hoursAgo(5) },
+      { org_code: "R", entity: "order_lines", status: "succeeded", finished_at: hoursAgo(1) },
+    ],
+    lastDataDay: TODAY,
+    today: TODAY,
+    now: NOW,
+  });
+  check(recovered.state === "healthy", "an older failure followed by success is healthy");
+
+  const hidden = storeHealth({
+    org: ORG("H"),
+    connection: { org_code: "H", is_enabled: true, last_success_at: hoursAgo(1) },
+    batches: null,
+    openHeld: null,
+    mismatches: null,
+    lastDataDay: TODAY,
+    today: TODAY,
+    now: NOW,
+  });
+  check(hidden.state === "healthy" && hidden.details.openHeld === null, "reads the role cannot see stay unknown, never zero or bad");
+
+  const lag = storeHealth({
+    org: ORG("L"),
+    connection: { org_code: "L", is_enabled: true, last_success_at: hoursAgo(1) },
+    lastDataDay: addDays(TODAY, -3),
+    today: TODAY,
+    now: NOW,
+  });
+  check(lag.state === "attention" && /Newest sales day is 2026-12-15/.test(lag.reasons[0]), "newest sales day 3 days old needs attention");
+  const lagOk = storeHealth({
+    org: ORG("L2"),
+    connection: { org_code: "L2", is_enabled: true, last_success_at: hoursAgo(1) },
+    lastDataDay: addDays(TODAY, -2),
+    today: TODAY,
+    now: NOW,
+  });
+  check(lagOk.state === "healthy", "2-day-old newest sales day is still fine");
+
+  const off = storeHealth({
+    org: ORG("OFF"),
+    connection: { org_code: "OFF", is_enabled: false, last_success_at: hoursAgo(1) },
+    lastDataDay: TODAY,
+    today: TODAY,
+    now: NOW,
+  });
+  check(off.state === "attention" && /switched off/.test(off.reasons[0]), "switched-off connection needs attention");
+
+  const mm = mismatchesByOrg([
+    { org_code: "Z", control_date: "2023-12-17", status: "mismatch" },
+    { org_code: "Z", control_date: "2023-12-15", status: "mismatch" },
+    { org_code: "Z", control_date: "2024-01-15", status: "match" },
+    { org_code: "P", control_date: "2026-12-18", status: "matched" },
+  ]);
+  check(eq(mm, { Z: { count: 2, oldest: "2023-12-15", newest: "2023-12-17" } }), "mismatch summary counts only mismatches (live 'match' and demo 'matched' both ignored)", JSON.stringify(mm));
+  check(mismatchesByOrg(null) === null, "no reconciliation access gives null, not an empty pass");
+
+  check(headline([ok]).text === "All 1 live store is healthy." && headline([ok]).tone === "good", "headline when all is well");
+  check(headline([ok, stale, pending]).text === "1 of 2 live stores needs attention. 1 more is not live yet.", "headline counts only live stores", headline([ok, stale, pending]).text);
+  check(headline([pending]).text === "No store is sending data yet. 1 more is not live yet.", "headline with nothing live");
+}
+
+// ======================================================== C: numbers
+console.log("== C: KPIs, fair change, gaps");
+{
+  const b = execBounds("7d", TODAY);
+  const rows = [];
+  // A: 1000/day in both periods; B: 500/day now, 400/day before; C: only in the current period
+  for (let i = 0; i < 7; i += 1) {
+    rows.push(day("A", addDays(b.from, i), 1000, 10, { costed: 1000, gp: 300, cogs: 700 }));
+    rows.push(day("A", addDays(b.prevFrom, i), 1000, 10, { costed: 1000, gp: 300, cogs: 700 }));
+    rows.push(day("B", addDays(b.from, i), 500, 5));
+    rows.push(day("B", addDays(b.prevFrom, i), 400, 4));
+    rows.push(day("C", addDays(b.from, i), 9999, 50));
+  }
+  const k = periodKpis(rows, b);
+  check(k.current.net_sales_php === 7 * (1000 + 500 + 9999), "net sales sums every store in the period");
+  check(eq(k.compared, ["A", "B"]) && eq(k.notCompared, ["C"]), "store with sales in only one period is left out of the change");
+  check(near(k.change.net_sales_php, (7 * 1500 - 7 * 1400) / (7 * 1400)), "change uses only stores in both periods", String(k.change.net_sales_php));
+  check(near(k.current.gross_margin_pct, 30), "gross margin uses only sales that have a cost (A1)", String(k.current.gross_margin_pct));
+  check(near(k.current.cost_coverage_pct, (7000 * 100) / (7 * 11499)), "cost coverage is costed sales over all sales");
+
+  const none = periodKpis(rows.filter((r) => r.full_date >= b.from), b);
+  check(none.change.net_sales_php === null && none.compared.length === 0, "no previous data means no change shown, not +100%");
+
+  const s = dailySeriesWithGaps([day("A", "2026-12-16", 10, 1), day("B", "2026-12-16", 5, 1), day("A", "2026-12-18", 7, 1)], "2026-12-16", "2026-12-18");
+  check(s.length === 3, "one point per day");
+  check(s[0].net_sales_php === 15 && s[0].stores === 2, "days add up across stores");
+  check(s[1].net_sales_php === null, "a day with no data is a gap, not zero");
+
+  const bo = dailySeriesByOrg([day("A", "2026-12-16", 10, 1), day("B", "2026-12-17", 5, 1)], "2026-12-16", "2026-12-17", ["A", "B", "C"]);
+  check(eq(bo.series.map((x) => x.org_code), ["A", "B"]), "one line per store, stores with no sales left out");
+  check(eq(bo.series[0].points, [10, null]) && eq(bo.series[1].points, [null, 5]), "each store's missing day is a break in its line");
+}
+
+// ======================================================== D: whole page, live-like situation (18 Dec 2026)
+console.log("== D: whole page with a live-like situation");
+{
+  const b = execBounds("30d", TODAY);
+  const organizations = [
+    { org_key: 1, org_code: "PSG", org_name: "ProSportsGear PH", is_active: true, registry_status: "provisional" },
+    { org_key: 2, org_code: "KPOP", org_name: "KpopHAVEN PH", is_active: true, registry_status: "approved" },
+    { org_key: 3, org_code: "ZPU", org_name: "ZPU Computers PH", is_active: true, registry_status: "provisional" },
+    { org_key: 4, org_code: "NEW", org_name: "Next store", is_active: false, registry_status: "pending" },
+  ];
+  const connections = [
+    { org_code: "PSG", is_enabled: true, last_success_at: hoursAgo(1), last_check_result: "ok" },
+    { org_code: "KPOP", is_enabled: true, last_success_at: hoursAgo(1), last_check_result: "ok" },
+    { org_code: "ZPU", is_enabled: true, last_success_at: hoursAgo(0.1), last_check_result: "ok" },
+  ];
+  const dailyKpis = [];
+  for (let d = b.prevFrom; d <= TODAY; d = addDays(d, 1)) {
+    if (d <= "2026-12-01") {
+      dailyKpis.push(day("PSG", d, 1500000, 300));
+      dailyKpis.push(day("KPOP", d, 1200000, 250));
+    }
+    if (d.endsWith("8")) dailyKpis.push(day("ZPU", d, 20000, 2));
+  }
+  const reconciliation = ["2023-12-15", "2023-12-17", "2023-12-18", "2023-12-24", "2023-12-27", "2023-12-29", "2023-12-31"].map((control_date) => ({
+    org_code: "ZPU",
+    control_date,
+    status: "mismatch",
+  }));
+  const view = buildExecutiveView(
+    {
+      organizations,
+      connections,
+      checkpoints: [],
+      batches: [],
+      reconciliation,
+      heldByOrg: { PSG: 22458, KPOP: 80, ZPU: 0, NEW: 0 },
+      dailyKpis,
+      lastDataDay: { PSG: "2026-12-01", KPOP: "2026-12-01", ZPU: "2026-12-18" },
+    },
+    { bounds: b, today: TODAY, now: NOW },
+  );
+  check(view.headline.text === "3 of 3 live stores need attention. 1 more is not live yet.", "headline matches the live state", view.headline.text);
+  const by = Object.fromEntries(view.health.map((s) => [s.org_code, s]));
+  check(by.PSG.reasons.some((r) => /22,458 records are held/.test(r)), "PSG says how many records are held", JSON.stringify(by.PSG.reasons));
+  check(by.KPOP.reasons.some((r) => /Newest sales day is 2026-12-01/.test(r)), "KPOP says its newest sales day");
+  check(by.ZPU.reasons.some((r) => /7 days' totals don't match the store \(from 2023-12-15\)/.test(r)), "ZPU names its 7 old mismatches", JSON.stringify(by.ZPU.reasons));
+  check(by.NEW.state === "not_live" && view.health[view.health.length - 1].org_code === "NEW", "pending store is listed last as not live");
+  check(view.freshness.state === "fresh", "warehouse fresh when any store synced within 3 h");
+  check(eq(view.kpis.compared, ["KPOP", "PSG", "ZPU"]) && view.kpis.notCompared.length === 0, "change compares the stores with sales in both periods", JSON.stringify(view.kpis.compared));
+  check(view.kpis.change.net_sales_php < -0.5, "sales stopping on 1 Dec shows as a big drop, not hidden", String(view.kpis.change.net_sales_php));
+  check(view.series.length === 30 && view.series.some((p) => p.net_sales_php === null), "30 daily points with gaps where nothing arrived");
+}
+
+// ======================================================== E: store sales and navigation
+console.log("== E: store sales, landing page and sidebar groups");
+{
+  const b = execBounds("7d", TODAY);
+  const rows = [
+    day("A", b.to, 600, 6, { costed: 600, gp: 120, cogs: 480 }),
+    day("A", addDays(b.to, -1), 400, 4, { costed: 0 }),
+    day("B", b.to, 1000, 10, { costed: 1000, gp: 500, cogs: 500 }),
+    day("B", TODAY, 77777, 7),
+    day("B", b.prevTo, 99999, 9),
+  ];
+  const ss = storeSales(rows, b);
+  check(ss.A.net_sales_php === 1000 && ss.B.net_sales_php === 1000, "store sales count only the period (not today's unfinished day)");
+  check(near(ss.A.share, 0.5) && near(ss.B.share, 0.5), "shares add up to the whole");
+  check(near(ss.A.gross_margin_pct, 20), "store margin uses only its sales that have a cost (A1)", String(ss.A.gross_margin_pct));
+  check(storeSales([], b).A === undefined, "a store with no sales has no row, not zero");
+
+  check(HOME_PATH === "/executive" && homeFor("executive") === "/executive", "Executives land on the Executive View");
+  check(homeFor("super_admin") === "/admin/dashboard", "Super Admins land on the System Dashboard");
+  check(!navFor("executive").some((n) => n.href === "/admin/dashboard"), "Executives don't see the System Dashboard");
+  check(NAV[0].href === HOME_PATH, "Executive View is first in the sidebar");
+  check(NAV.every((n) => typeof n.group === "string" && n.group), "every sidebar item has a group");
+  const execGroups = [...new Set(navFor("executive").map((n) => n.group))];
+  check(eq(execGroups, ["Overview", "Business analytics", "Advanced analytics"]), "executives see only business groups", JSON.stringify(execGroups));
+  const seen = [];
+  for (const n of NAV) if (seen[seen.length - 1] !== n.group) seen.push(n.group);
+  check(seen.length === new Set(seen).size, "each group's items sit together, so each label shows once", JSON.stringify(seen));
+}
+
+// ======================================================== F: Super Admin System Dashboard (metadata only)
+console.log("== F: System Dashboard");
+{
+  const at = (h) => hoursAgo(h);
+  const batches = [
+    { org_code: "A", entity: "order_lines", status: "succeeded", records_rejected: 0, finished_at: at(1) },
+    { org_code: "A", entity: "order_lines", status: "partial", records_rejected: 3, finished_at: at(30) },
+    { org_code: "B", entity: "order_lines", status: "failed", records_rejected: 0, finished_at: at(2) },
+    { org_code: "B", entity: "order_lines", status: "running", records_rejected: 0, started_at: at(0.1) },
+    { org_code: "B", entity: "products", status: "cancelled", records_rejected: 0, finished_at: at(3) },
+    { org_code: "A", entity: "order_lines", status: "succeeded", records_rejected: 0, finished_at: at(24 * 20) },
+  ];
+  check(manilaDay("2026-12-18T17:00:00Z") === "2026-12-19", "run days use the Manila calendar");
+  const r = runSummary(batches, { today: TODAY, days: 7 });
+  check(r.succeeded === 1 && r.partial === 1 && r.failed === 1 && r.cancelled === 1 && r.inFlight === 1, "runs counted by outcome, running ones kept apart", JSON.stringify(r));
+  check(near(r.successRate, 1 / 3), "success rate = succeeded / (succeeded + partial + failed); cancelled and running left out", String(r.successRate));
+  check(r.rejected === 3, "rejected records summed over completed runs in the window");
+  check(runSummary([], { today: TODAY }).successRate === null, "no runs means N/A, not 0% or 100%");
+  const d = dailyRunOutcomes(batches, { today: TODAY, days: 14 });
+  check(d.length === 14 && d[13].date === TODAY, "14 daily bars ending today");
+  check(d.reduce((s, x) => s + x.total, 0) === 4, "daily bars hold completed runs only, inside the window");
+
+  const view = buildAdminOverview(
+    {
+      organizations: [
+        { org_key: 1, org_code: "A", org_name: "A store", is_active: true, registry_status: "approved" },
+        { org_key: 2, org_code: "B", org_name: "B store", is_active: true, registry_status: "approved" },
+        { org_key: 3, org_code: "P", org_name: "Pending", is_active: false, registry_status: "pending" },
+      ],
+      connections: [
+        { org_code: "A", is_enabled: true, last_success_at: at(1) },
+        { org_code: "B", is_enabled: true, last_success_at: at(8) },
+      ],
+      sourceSystems: [{ org_code: "A", is_active: true }, { org_code: "B", is_active: true }, { org_code: "P", is_active: false }],
+      checkpoints: [
+        { org_code: "A", entity: "order_lines", cursor_updated_at: at(1), last_success_at: at(1) },
+        { org_code: "B", entity: "order_lines", cursor_updated_at: at(8), last_success_at: at(8) },
+        { org_code: "B", entity: "products", cursor_updated_at: at(8), last_success_at: at(8) },
+      ],
+      batches,
+      reconciliation: [{ org_code: "A", control_date: "2026-12-01", status: "mismatch" }],
+      heldByOrg: { A: 5, B: 0, P: 0 },
+    },
+    { today: TODAY, now: NOW },
+  );
+  check(view.kpis.connected.value === 2 && view.kpis.connected.of === 3, "connected companies counted from enabled connections that have synced");
+  check(view.kpis.activeSources === 2, "active sources counted apart from companies");
+  check(view.kpis.breaches === 1, "one store past the 6-hour freshness limit");
+  const B = view.stores.find((s) => s.org_code === "B");
+  check(B.datasets.find((x) => x.entity === "order_lines").state === "failed", "a dataset whose latest run failed shows as failed");
+  check(B.datasets.find((x) => x.entity === "products").state === "stale", "a dataset with an old success shows as stale");
+  check(view.stores.find((s) => s.org_code === "P").state === "not_live", "pending store is not live, with no incidents");
+  check(view.stores.find((s) => s.org_code === "A").state === "attention", "fresh datasets but held records and a mismatch: needs attention");
+  check(view.incidents[0].severity === "high" && /B order lines: last sync failed/.test(view.incidents[0].text), "worst incident first", JSON.stringify(view.incidents));
+  check(view.incidents.some((i) => /A: 1 day doesn't match/.test(i.text)) && view.incidents.some((i) => /A: 5 records held/.test(i.text)), "mismatches and held records become incidents");
+  const hidden = buildAdminOverview({ organizations: [], connections: [], sourceSystems: null, checkpoints: [], batches: [], reconciliation: null, heldByOrg: null }, { today: TODAY, now: NOW });
+  check(hidden.kpis.activeSources === null && hidden.kpis.runSuccess === null, "unreadable or empty sources show N/A, never zero");
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

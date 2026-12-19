@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Hourglass, LogOut, ShieldAlert } from "lucide-react";
 import { useAuth } from "../lib/auth";
-import { APP_NAME, APP_TAGLINE, ROLE_LABELS, navFor, navItemForPath } from "../lib/config";
+import { APP_NAME, APP_TAGLINE, HOME_PATH, ROLE_LABELS, navFor, navItemForPath } from "../lib/config";
 import NavIcon from "./NavIcon";
 
 const initials = (name) =>
@@ -19,7 +19,7 @@ const initials = (name) =>
 
 function Brand() {
   return (
-    <Link href="/dashboard" className="brand" aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
+    <Link href={HOME_PATH} className="brand" aria-label={`${APP_NAME} ${APP_TAGLINE} home`}>
       {/* Placeholder mark. To use the real logo, add public/logo.png and replace this span with
           <img src="/logo.png" alt="" width={42} height={42} className="brand-mark" /> */}
       <span className="brand-mark" aria-hidden="true">
@@ -95,9 +95,15 @@ export default function AppShell({ children }) {
       <aside className="side" aria-label="Main navigation">
         <Brand />
         <nav className="side-nav">
-          {items.map((item) => {
+          {items.map((item, i) => {
             const active = current?.href === item.href;
-            return (
+            const groupLabel = item.group && item.group !== items[i - 1]?.group ? item.group : null;
+            return [
+              groupLabel ? (
+                <span key={`g-${groupLabel}`} className="side-group" role="presentation">
+                  {groupLabel}
+                </span>
+              ) : null,
               <Link
                 key={item.href}
                 href={item.href}
@@ -107,8 +113,8 @@ export default function AppShell({ children }) {
               >
                 <NavIcon name={item.icon} />
                 <span>{item.label}</span>
-              </Link>
-            );
+              </Link>,
+            ];
           })}
         </nav>
         <div className="side-user">
