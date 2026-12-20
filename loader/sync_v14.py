@@ -13,7 +13,7 @@ def http_json(url: str, headers: dict, body: dict) -> dict:
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
-        headers=headers,
+        headers={"Accept": "application/json", **headers},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
@@ -21,11 +21,15 @@ def http_json(url: str, headers: dict, body: dict) -> dict:
 
 
 def sign_in(base_url: str, pub_key: str, email: str, password: str) -> str:
-    res = http_json(
-        f"{base_url.rstrip('/')}/auth/v1/token?grant_type=password",
-        {"apikey": pub_key, "Content-Type": "application/json"},
-        {"email": email, "password": password},
-    )
+    try:
+        res = http_json(
+            f"{base_url.rstrip('/')}/auth/v1/token?grant_type=password",
+            {"apikey": pub_key, "Content-Type": "application/json"},
+            {"email": email, "password": password},
+        )
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
     token = res.get("access_token")
     if not token:
         raise RuntimeError("No access_token returned")
