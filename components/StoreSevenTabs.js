@@ -21,13 +21,13 @@ export const STORE_TABS = [
   { key: "forecasts", label: "Forecasts & Risks" },
 ];
 
-function MissingContractCard({ title, missingFields, reason }) {
+function MissingContractCard({ title, missingFields, reason, isAdmin }) {
   return (
     <section className="card" style={{ borderLeft: "4px solid var(--warning, #d97706)" }}>
-      <CardHead title={title} subtitle="Awaiting Contract v1.4 data from store" />
+      <CardHead title={title} subtitle={isAdmin ? "Awaiting Contract v1.4 data from store" : "Expanded store feed pending"} />
       <p className="small">
         <Info size={15} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "6px" }} />
-        {reason}
+        {isAdmin ? reason : reason.replace(/in Contract v1\.4|Contract v1\.4 attributes|Contract v1\.4 fields|Contract v1\.4/gi, "expanded store data").replace(/customer-grain OLAP aggregation/gi, "customer-level purchase history")}
       </p>
       <div className="olap-row mt-2" style={{ flexWrap: "wrap", gap: "6px" }}>
         {missingFields.map((f) => (
@@ -79,7 +79,7 @@ const STORE_CONFIG = {
   },
 };
 
-export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bounds, orgDetails, today }) {
+export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bounds, orgDetails, today, isAdmin = false }) {
   const [olapState, setOlapState] = useState({ status: "idle", data: null, error: null });
   const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -213,7 +213,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             />
           ) : null}
         </section>
-        <MissingContractCard title="Store-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} />
+        <MissingContractCard title="Store-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} isAdmin={isAdmin} />
       </div>
     );
   }
@@ -270,6 +270,9 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     const inv = orgDetails?.inv || [];
     const slowOrObsolete = inv.filter((it) => Number(it.quantity_on_hand || 0) > 0 && (Number(it.units_sold_30d || 0) === 0 || Number(it.days_of_inventory || 0) > 180));
     const displayRows = orgCode === "ZPU" ? slowOrObsolete : orgDetails?.exceptions || [];
+    const inCount = inv.filter((i) => i.stock_status === "In stock").length;
+    const lowCount = inv.filter((i) => i.stock_status === "Low stock").length;
+    const outCount = inv.filter((i) => i.stock_status === "Out of stock").length;
     return (
       <div className="grid-2" style={{ alignItems: "start" }}>
         <section className="card">
@@ -303,7 +306,36 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             </table>
           </div>
         </section>
-        <MissingContractCard title="Store-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} />
+        <div style={{ display: "grid", gap: "var(--space-grid)" }}>
+          {inv.length ? (
+            <section className="card">
+              <CardHead title="Stock health mix" subtitle={`${countFmt(inv.length)} tracked SKUs`} />
+              <EChartBox
+                height={220}
+                ariaLabel={`${orgName} stock health donut chart`}
+                option={{
+                  color: ["#10b981", "#f59e0b", "#ef4444"],
+                  tooltip: { trigger: "item", formatter: "{b}: {c} SKUs ({d}%)" },
+                  legend: { top: 0 },
+                  series: [
+                    {
+                      type: "pie",
+                      radius: ["45%", "74%"],
+                      center: ["50%", "58%"],
+                      label: { formatter: "{b}: {c}" },
+                      data: [
+                        { name: "In stock", value: inCount },
+                        { name: "Low stock", value: lowCount },
+                        { name: "Out of stock", value: outCount },
+                      ].filter((d) => d.value > 0),
+                    },
+                  ],
+                }}
+              />
+            </section>
+          ) : null}
+          <MissingContractCard title="Store-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} isAdmin={isAdmin} />
+        </div>
       </div>
     );
   }
@@ -342,6 +374,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           title="Repeat Cohorts & Basket Affinity"
           missingFields={["Repeat Customer Cohorts", "Basket Co-occurrence"]}
           reason="Repeat-purchase cohorts and basket affinity require customer-grain OLAP aggregation (planned alongside Contract v1.4)."
+          isAdmin={isAdmin}
         />
       </div>
     );
@@ -353,6 +386,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
         title={`Suppliers & Inbound Fulfillment (${orgName})`}
         missingFields={["Supplier Directory", "Lead Time Days", "Promised Receipt Date", "Actual Receipt Date", "Defect / Return Rate"]}
         reason="Supplier lead times, on-time delivery %, fill rate, and defect/return rates require supplier and inbound receipt entities in Contract v1.4."
+        isAdmin={isAdmin}
       />
     );
   }
@@ -407,11 +441,14 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <section className="card">
-        <CardHead title={`Active Risks & Alerts (${orgName})`} subtitle="Live Decision Support rules & Phase 2 Data Quality issues" />
+        <CardHead
+          title={`Active Risks & Alerts (${orgName})`}
+          subtitle={isAdmin ? "Live Decision Support rules & Phase 2 Data Quality issues" : "Active business alerts for this store"}
+        />
         {riskState.status === "loading" ? <p className="muted">Loading risks and alerts…</p> : null}
         {riskState.status === "ready" ? (
           <>
-            <h3 className="small">Decision Insights ({riskState.insights.length})</h3>
+            <h3 className="small">{isAdmin ? `Decision Insights (${riskState.insights.length})` : `Business Alerts (${riskState.insights.length})`}</h3>
             <ul className="muted small" style={{ paddingLeft: "18px" }}>
               {riskState.insights.slice(0, 8).map((ins) => (
                 <li key={ins.insight_id}>
@@ -421,15 +458,19 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
               {!riskState.insights.length ? <li>No active alerts for {orgCode}.</li> : null}
             </ul>
 
-            <h3 className="small mt-3">Data Quality Issues ({riskState.dqIssues.length})</h3>
-            <ul className="muted small" style={{ paddingLeft: "18px" }}>
-              {riskState.dqIssues.slice(0, 8).map((dq) => (
-                <li key={dq.issue_id}>
-                  <strong>[{dq.severity}]</strong> {dq.title} ({dq.status})
-                </li>
-              ))}
-              {!riskState.dqIssues.length ? <li>No open DQ issues logged for {orgCode}.</li> : null}
-            </ul>
+            {isAdmin ? (
+              <>
+                <h3 className="small mt-3">Data Quality Issues ({riskState.dqIssues.length})</h3>
+                <ul className="muted small" style={{ paddingLeft: "18px" }}>
+                  {riskState.dqIssues.slice(0, 8).map((dq) => (
+                    <li key={dq.issue_id}>
+                      <strong>[{dq.severity}]</strong> {dq.title} ({dq.status})
+                    </li>
+                  ))}
+                  {!riskState.dqIssues.length ? <li>No open DQ issues logged for {orgCode}.</li> : null}
+                </ul>
+              </>
+            ) : null}
           </>
         ) : null}
       </section>
@@ -439,7 +480,9 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           title="Demand & Sales Forecast"
           subtitle={
             fRun
-              ? `Model: ${fRun.model_name} · MAE ${money(fRun.mae)} · WAPE ${fRun.wape_pct}% · 80% coverage ${fRun.interval_coverage_pct}%`
+              ? isAdmin
+                ? `Model: ${fRun.model_name} · MAE ${money(fRun.mae)} · WAPE ${fRun.wape_pct}% · 80% coverage ${fRun.interval_coverage_pct}%`
+                : "14-day sales outlook · 80% prediction interval"
               : "14-day sales outlook & human-approved reorder recommendations"
           }
           action={
@@ -454,8 +497,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           <EChartBox option={forecastOption} height={260} ariaLabel={`${orgName} sales forecast chart`} />
         ) : (
           <p className="muted small">
-            No forecast run recorded for {orgCode} yet. Run the scheduled forecast workflow in GitHub Actions to generate
-            14-day demand projections and 80% prediction intervals.
+            No forecast run recorded for {orgCode} yet. Click Generate Forecast to create a 14-day sales outlook and 80% prediction interval.
           </p>
         )}
 
