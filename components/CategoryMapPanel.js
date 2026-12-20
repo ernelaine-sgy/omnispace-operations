@@ -46,7 +46,7 @@ export default function CategoryMapPanel() {
     <section className="card">
       <div className="section-head">
         <h2>Category Mapping</h2>
-        <p className="muted small">How each store's own category labels roll up in the warehouse. Changes need MFA and are audited.</p>
+        <p className="muted small">How each organization's own category labels roll up in the warehouse. Changes need MFA and are audited.</p>
       </div>
       {error ? <p className={error.kind === "missing" ? "info-banner" : "form-error"}>{error.text}</p> : null}
       {done ? (
@@ -60,8 +60,8 @@ export default function CategoryMapPanel() {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Store</th>
-                  <th scope="col">Store's label</th>
+                  <th scope="col">Organization</th>
+                  <th scope="col">Organization's label</th>
                   <th scope="col">Warehouse category</th>
                   <th scope="col">Department</th>
                   <th scope="col" className="r">Products</th>
@@ -116,7 +116,7 @@ export default function CategoryMapPanel() {
             </table>
           </div>
         ) : (
-          <p className="muted small">No category labels have arrived from the stores yet.</p>
+          <p className="muted small">No category labels have arrived from the organizations yet.</p>
         )
       ) : null}
     </section>

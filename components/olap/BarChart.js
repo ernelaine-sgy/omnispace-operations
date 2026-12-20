@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import EChartBox from "../EChartBox";
 import { formatMeasure, measureInfo, measureLabel } from "../../lib/olap";
 
-const PALETTE = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6", "#f97316"];
 
 /**
  * Multi-chart Apache ECharts visualizer for OLAP Explorer.
@@ -27,7 +26,6 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
       if (chartType === "pie") {
         // Pie/Donut of row totals for the selected pivot measure
         return {
-          color: PALETTE,
           tooltip: {
             trigger: "item",
             formatter: (p) => `${p.name}: ${formatMeasure(activeMeasure, p.value, { compact: false })} (${p.percent}%)`,
@@ -55,7 +53,6 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
 
       const isLine = chartType === "line";
       return {
-        color: PALETTE,
         tooltip: {
           trigger: "axis",
           axisPointer: { type: isLine ? "line" : "shadow" },
@@ -95,7 +92,6 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
 
     if (chartType === "pie") {
       return {
-        color: PALETTE,
         tooltip: {
           trigger: "item",
           formatter: (p) => `${p.name}: ${formatMeasure(activeMeasures[0], p.value, { compact: false })} (${p.percent}%)`,
@@ -117,7 +113,6 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
 
     if (chartType === "line") {
       return {
-        color: PALETTE,
         tooltip: { trigger: "axis" },
         legend: activeMeasures.length > 1 ? { top: 0, type: "scroll" } : undefined,
         grid: { left: 64, right: 20, top: activeMeasures.length > 1 ? 38 : 16, bottom: 48 },
@@ -143,7 +138,6 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
 
     // Horizontal Bar or Stacked Bar
     return {
-      color: PALETTE,
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
       legend: activeMeasures.length > 1 ? { top: 0, type: "scroll" } : undefined,
       grid: { left: 160, right: 24, top: activeMeasures.length > 1 ? 38 : 12, bottom: 28 },

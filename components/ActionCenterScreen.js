@@ -41,7 +41,7 @@ const EVIDENCE_LABELS = {
   previous_margin_pct: "Margin, window before",
   current_gross_profit: "Gross profit, latest window",
   previous_gross_profit: "Gross profit, window before",
-  share_of_sales_pct: "Share of store sales",
+  share_of_sales_pct: "Share of organization sales",
   current_from: "Latest window from",
   current_to: "Latest window to",
   previous_from: "Window before from",
@@ -450,7 +450,7 @@ function ActionDetail({ action, people, today, onChanged, onClose }) {
           <strong>{dayLabel(action.due_date)}</strong>
         </div>
         <div>
-          <span>Store</span>
+          <span>Organization</span>
           <strong>{action.org_name || "Group-wide"}</strong>
         </div>
         <div>
@@ -557,7 +557,7 @@ function ActionDetail({ action, people, today, onChanged, onClose }) {
             <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} minLength={3} maxLength={4000} required />
           </label>
           {mode === "close" && action.metric_code ? (
-            <p className="fine-print full-span">Closing measures {action.metric_name.toLowerCase()} again over the same number of days, up to the store's newest data.</p>
+            <p className="fine-print full-span">Closing measures {action.metric_name.toLowerCase()} again over the same number of days, up to the organization's newest data.</p>
           ) : null}
           <div className="modal-actions full-span">
             <button type="button" className="btn btn-ghost" onClick={() => setMode("view")}>
@@ -645,7 +645,7 @@ function RulesPanel({ rules, isAdmin, onChanged }) {
     <section className="card">
       <CardHead
         title="Insight rules"
-        subtitle="Each rule checks every store after every warehouse load, at that store's newest day of data"
+        subtitle="Each rule checks every organization after every warehouse load, at that organization's newest day of data"
         action={
           isAdmin ? (
             <button type="button" className="btn btn-outline" onClick={runNow} disabled={busy}>
@@ -870,9 +870,9 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
                   </select>
                 </label>
                 <label className="field inline-field">
-                  <span>Store</span>
+                  <span>Organization</span>
                   <select value={filters.org} onChange={(e) => setFilters({ ...filters, org: e.target.value })}>
-                    <option value="all">All stores</option>
+                    <option value="all">All organizations</option>
                     {stores.map(([code, name]) => (
                       <option key={code} value={code}>
                         {name}
@@ -952,7 +952,7 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
                         <thead>
                           <tr>
                             <th scope="col">Action</th>
-                            <th scope="col">Store</th>
+                            <th scope="col">Organization</th>
                             <th scope="col">Owner</th>
                             <th scope="col">Due</th>
                             <th scope="col">Result</th>
@@ -1020,8 +1020,8 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
           <p className="fine-print mt-3">
             <SlidersHorizontal size={14} aria-hidden="true" />{" "}
             {isAdmin
-              ? "Insights come from rules on warehouse data; they suggest where to look and never change anything in a store's systems."
-              : "Business insights highlight where store performance needs attention and never alter store systems."}
+              ? "Insights come from rules on warehouse data; they suggest where to look and never change anything in an organization's systems."
+              : "Business insights highlight where organization performance needs attention and never alter organization systems."}
           </p>
         </>
       ) : null}

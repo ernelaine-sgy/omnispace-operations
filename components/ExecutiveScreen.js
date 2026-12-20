@@ -224,7 +224,7 @@ export default function ExecutiveScreen() {
   const comparedNote =
     view && view.kpis.compared.length
       ? `vs the previous ${days} days${view.kpis.notCompared.length ? `, ${view.kpis.compared.map((c) => orgNames[c] || c).join(" and ")} only` : ""}`
-      : "No store can be compared with the previous period";
+      : "No organization can be compared with the previous period";
   const total = live.reduce((a, s) => a + (s.sales?.net_sales_php || 0), 0);
 
   return (
@@ -283,14 +283,14 @@ export default function ExecutiveScreen() {
               value={ch.net_sales_php == null ? "N/A" : signed(ch.net_sales_php)}
               note={comparedNote}
               noteTone={ch.net_sales_php == null ? undefined : ch.net_sales_php >= 0 ? "up" : "down"}
-              hint="Only stores whose data covers both periods in full are compared."
+              hint="Only organizations whose data covers both periods in full are compared."
               icon={TrendingUp}
             />
             <Kpi
               label="Gross margin"
               value={k.gross_margin_pct == null ? "N/A" : pctValue(k.gross_margin_pct)}
-              note={noCost ? "No store sends product costs yet" : `${displayMoney(k.gross_profit_php)} gross profit on the ${pctValue(k.cost_coverage_pct, 0)} of sales with a cost`}
-              hint="Worked out from totals, never by averaging the stores' margins."
+              note={noCost ? "No organization sends product costs yet" : `${displayMoney(k.gross_profit_php)} gross profit on the ${pctValue(k.cost_coverage_pct, 0)} of sales with a cost`}
+              hint="Worked out from totals, never by averaging the organizations' margins."
               icon={Percent}
               tone="purple"
             />
@@ -304,7 +304,7 @@ export default function ExecutiveScreen() {
           </div>
           {view.kpis.notCompared.length ? (
             <p className="fine-print">
-              Net sales include every store. Growth leaves out{" "}
+              Net sales include every organization. Growth leaves out{" "}
               {view.kpis.notCompared.map((c) => `${orgNames[c] || c} (${whyText(c)})`).join(" and ")}, so a gap in the data never
               reads as a fall or a rise.
             </p>
@@ -313,13 +313,13 @@ export default function ExecutiveScreen() {
           {/* 2. Visual comparison: shared sales trend + store share donut. */}
           <div className="dashboard-grid">
             <section className="card trend-panel">
-              <CardHead title="Daily net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · compare stores together or view trends side-by-side`} />
+              <CardHead title="Daily net sales by organization" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · compare organizations together or view trends side-by-side`} />
               <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
             </section>
             <div className="dashboard-side">
               <section className="card">
                 <CardHead
-                  title="Store share"
+                  title="Organization share"
                   subtitle={shareMetric === "sales" ? "Share of net sales in the period" : "Share of gross profit in the period"}
                   action={
                     <div className="olap-row" style={{ gap: "4px" }}>
@@ -335,7 +335,7 @@ export default function ExecutiveScreen() {
                 {live.length ? (
                   <EChartBox
                     height={260}
-                    ariaLabel="Store share donut chart"
+                    ariaLabel="Organization share donut chart"
                     option={{
                       color: ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b"],
                       tooltip: {
@@ -362,7 +362,7 @@ export default function ExecutiveScreen() {
                     }}
                   />
                 ) : (
-                  <p className="muted small">No store has sales in this period.</p>
+                  <p className="muted small">No organization has sales in this period.</p>
                 )}
                 {total > 0 ? <p className="muted small mt-2">Total {displayMoney(total)}</p> : null}
               </section>
@@ -376,8 +376,8 @@ export default function ExecutiveScreen() {
                 title="This month against target"
                 subtitle={
                   mtd.length
-                    ? `Net sales from 1 ${shortDay(mtd[0].month + "-01").split(" ")[1]} to yesterday, and where each store lands at its current pace`
-                    : "Month-to-date net sales against each store's target"
+                    ? `Net sales from 1 ${shortDay(mtd[0].month + "-01").split(" ")[1]} to yesterday, and where each organization lands at its current pace`
+                    : "Month-to-date net sales against each organization's target"
                 }
               />
               <MtdBars rows={mtd} names={orgNames} money={(v) => displayMoney(v)} />
@@ -396,7 +396,7 @@ export default function ExecutiveScreen() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="small">Nothing needs a decision: stores are syncing, targets are on pace and no selling product is out of stock.</p>
+                  <p className="small">Nothing needs a decision: organizations are syncing, targets are on pace and no selling product is out of stock.</p>
                 )}
                 <p className="mt-3">
                   <Link className="btn btn-ghost" href="/action-center">
@@ -415,23 +415,23 @@ export default function ExecutiveScreen() {
           {/* 4. The detail, one row per store. */}
           <section className="card">
             <CardHead
-              title="Store scorecard"
+              title="Organization scorecard"
               subtitle="Sales for the period and change against the previous period"
               action={
                 <label className="field scorecard-sort">
                   <span>Sort by</span>
                   <select value={sort} onChange={(e) => setSort(e.target.value)}>
                     <option value="sales">Net sales</option>
-                    <option value="name">Store</option>
+                    <option value="name">Organization</option>
                   </select>
                 </label>
               }
             />
-            <div className="table-wrap" role="region" aria-label="Store scorecard" tabIndex={0}>
+            <div className="table-wrap" role="region" aria-label="Organization scorecard" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Store</th>
+                    <th scope="col">Organization</th>
                     <th scope="col" className="r">Net sales</th>
                     <th scope="col" className="r">Growth</th>
                     <th scope="col" className="r">Gross margin</th>

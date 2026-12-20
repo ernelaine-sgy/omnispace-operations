@@ -11,6 +11,24 @@ function detectDark() {
   );
 }
 
+// Series colours follow the app's own chart tokens (the same order as the .series-1..4 classes used by the
+// hand-drawn charts), so an organization keeps one colour across every chart, in light and dark.
+const SERIES_TOKENS = [
+  ["--chart-violet", "#8b5cf6"],
+  ["--chart-indigo", "#4f46e5"],
+  ["--chart-blue", "#2563eb"],
+  ["--chart-cyan", "#087f97"],
+  ["--chart-neutral", "#64748b"],
+];
+const EXTRA_SERIES = { light: ["#0d9488", "#d97706", "#db2777"], dark: ["#2dd4bf", "#fbbf24", "#f472b6"] };
+
+function seriesPalette(isDark) {
+  if (typeof document === "undefined") return SERIES_TOKENS.map(([, fb]) => fb);
+  const host = document.querySelector(".theme-root") || document.documentElement;
+  const css = getComputedStyle(host);
+  return [...SERIES_TOKENS.map(([name, fb]) => css.getPropertyValue(name).trim() || fb), ...EXTRA_SERIES[isDark ? "dark" : "light"]];
+}
+
 /**
  * Reusable Apache ECharts container with ResizeObserver, dark/light theme sync, and clean disposal.
  */
@@ -70,6 +88,7 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
       backgroundColor: "transparent",
       textStyle: { color: ink, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" },
       ...option,
+      color: seriesPalette(isDark),
       legend: option.legend ? { textStyle: { color: ink }, ...option.legend } : undefined,
       tooltip: option.tooltip
         ? {

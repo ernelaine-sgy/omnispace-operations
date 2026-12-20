@@ -5,7 +5,6 @@ import EChartBox from "./EChartBox";
 import { CardHead } from "./ui";
 import { compact, displayMoney } from "../lib/format";
 
-const PALETTE = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6"];
 
 export default function BiComparisonCharts({ organizations = [], dailyKpis = [], categoryRows = [], paymentRows = [], orgFilter = "ALL" }) {
   const [compareMode, setCompareMode] = useState("grouped"); // grouped | trend
@@ -40,7 +39,6 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
         lookup[`${r.org_code}|${r.full_date}`] = Number(r.net_sales_php || 0);
       }
       return {
-        color: PALETTE,
         tooltip: { trigger: "axis", valueFormatter: (v) => displayMoney(v, { exact: true }) },
         legend: { top: 0, type: "scroll" },
         grid: { left: 56, right: 16, top: 36, bottom: 28 },
@@ -57,7 +55,6 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     }
 
     return {
-      color: PALETTE,
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v) => displayMoney(v, { exact: true }) },
       legend: { top: 0 },
       grid: { left: 56, right: 16, top: 36, bottom: 28 },
@@ -94,7 +91,6 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     }
     if (!items.length) return null;
     return {
-      color: PALETTE,
       tooltip: {
         trigger: "item",
         formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
@@ -120,7 +116,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     <div className="grid-2 mb-4" style={{ alignItems: "start" }}>
       <section className="card">
         <CardHead
-          title="Store & Metric Comparison"
+          title="Organization & Metric Comparison"
           subtitle="Compare organizations and financial measures side-by-side"
           action={
             <div className="olap-row" style={{ gap: "4px" }}>
@@ -133,13 +129,13 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
             </div>
           }
         />
-        {compareOption ? <EChartBox option={compareOption} height={300} ariaLabel="Store comparison chart" /> : <p className="muted small">No data in range.</p>}
+        {compareOption ? <EChartBox option={compareOption} height={300} ariaLabel="Organization comparison chart" /> : <p className="muted small">No data in range.</p>}
       </section>
 
       <section className="card">
         <CardHead
           title="Net Sales Share (Donut)"
-          subtitle="Part-to-whole breakdown across categories, payments, or stores"
+          subtitle="Part-to-whole breakdown across categories, payments, or organizations"
           action={
             <div className="olap-row" style={{ gap: "4px" }}>
               <button type="button" className={shareBy === "category" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareBy("category")}>
@@ -149,7 +145,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
                 Payment
               </button>
               <button type="button" className={shareBy === "store" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareBy("store")}>
-                Store
+                Organization
               </button>
             </div>
           }
