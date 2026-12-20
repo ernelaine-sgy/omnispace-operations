@@ -262,7 +262,7 @@ export default function BiAnalyticsScreen() {
       {state.status === "ready" && d ? (
         <>
           <div className="kpi-grid four">
-            <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
+            <Kpi label="Total Revenue (Net sales)" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
             <Kpi
               label="Gross margin"
               value={summary.gross_margin_pct == null ? "N/A" : pctValue(summary.gross_margin_pct, 1)}
