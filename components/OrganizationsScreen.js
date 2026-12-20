@@ -37,11 +37,12 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
   const [source, setSource] = useState("warehouse");
   const currency = "PHP";
   const [rangeKey, setRangeKey] = useState("30d");
+  const [customRange, setCustomRange] = useState(() => ({ from: "2021-12-01", to: today }));
   const [selectedOrg, setSelectedOrg] = useState(initialOrg || "PSG");
   const [storeTab, setStoreTab] = useState("overview");
   const [state, setState] = useState({ status: "loading", data: null, error: null });
 
-  const bounds = useMemo(() => dateBounds(rangeKey, today), [rangeKey, today]);
+  const bounds = useMemo(() => dateBounds(rangeKey, today, customRange.from, customRange.to), [rangeKey, today, customRange]);
 
   // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
   const liveTick = useLiveTick({ enabled: source !== "demo" });
@@ -164,7 +165,14 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
         note="Asia/Manila · complete days, today excluded"
         status={<DataSourceBar source={source} setSource={setSource} note="" />}
       >
-        <PeriodPicker ranges={DATE_RANGES} value={rangeKey} onChange={setRangeKey} />
+        <PeriodPicker
+          ranges={DATE_RANGES}
+          value={rangeKey}
+          onChange={setRangeKey}
+          customFrom={customRange.from}
+          customTo={customRange.to}
+          onCustomChange={(from, to) => setCustomRange({ from, to })}
+        />
       </PeriodStrip>
       {source === "demo" ? <DemoBanner /> : null}
 

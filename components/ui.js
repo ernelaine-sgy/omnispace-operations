@@ -37,18 +37,33 @@ export function PeriodStrip({ title, note, status, children }) {
 }
 
 // Period choice as the portal's select: "Reporting period [Last 30 completed days]".
-export function PeriodPicker({ ranges, value, onChange, label = "Reporting period" }) {
+export function PeriodPicker({ ranges, value, onChange, label = "Reporting period", customFrom = "", customTo = "", onCustomChange = null }) {
   return (
-    <label className="field">
-      <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {ranges.map((r) => (
-          <option key={r.key} value={r.key}>
-            Last {r.days} days
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="olap-row" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+      <label className="field">
+        <span>{label}</span>
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          {ranges.map((r) => (
+            <option key={r.key} value={r.key}>
+              {r.label || `Last ${r.days} days`}
+            </option>
+          ))}
+          {onCustomChange ? <option value="custom">Custom dates</option> : null}
+        </select>
+      </label>
+      {onCustomChange && value === "custom" ? (
+        <>
+          <label className="field">
+            <span>From</span>
+            <input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => onCustomChange(e.target.value, customTo)} />
+          </label>
+          <label className="field">
+            <span>To</span>
+            <input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => onCustomChange(customFrom, e.target.value)} />
+          </label>
+        </>
+      ) : null}
+    </div>
   );
 }
 
