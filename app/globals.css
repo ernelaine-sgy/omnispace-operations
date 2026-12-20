@@ -1484,3 +1484,95 @@ input[type="range"]::-moz-range-thumb {
     animation: fadeSlideIn 220ms ease-out;
   }
 }
+
+/* Bootstrap 6-inspired semantic tokens, layered surfaces, and component polish */
+.topbar {
+  background: color-mix(in srgb, var(--header) 86%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.sidebar {
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.nav-link.active {
+  box-shadow: inset 0 0 0 1px var(--brand-outline);
+}
+
+.card, .period-strip, .summary-strip {
+  box-shadow: 0 1px 3px rgb(15 23 42 / 5%), 0 1px 2px rgb(15 23 42 / 3%);
+}
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .period-strip,
+:root[data-theme="dark"] .summary-strip,
+.theme-dark .card,
+.theme-dark .period-strip,
+.theme-dark .summary-strip {
+  box-shadow: 0 2px 8px rgb(0 0 0 / 28%);
+}
+
+.kpi {
+  position: relative;
+  overflow: hidden;
+}
+.kpi::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--cosmic-gradient);
+  opacity: 0;
+  transition: opacity var(--ease-ui);
+}
+.kpi:hover::after {
+  opacity: 1;
+}
+
+.badge {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.tab-row,
+.olap-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  padding: .25rem;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  width: fit-content;
+  max-width: 100%;
+}
+.olap-tabs button,
+.tab-row .scope-button {
+  border-radius: var(--radius-control);
+  padding: .4rem .85rem;
+  font-weight: 600;
+  font-size: .84rem;
+  transition: background-color var(--ease-ui), color var(--ease-ui), box-shadow var(--ease-ui);
+}
+.olap-tabs button.on {
+  background: var(--surface);
+  color: var(--active-ink);
+  border-color: var(--brand-outline);
+}
+
+.table-wrap tbody tr:nth-child(even) td,
+.scroll tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--subtle) 42%, transparent);
+}
+.table-wrap tbody tr:hover td,
+.scroll tbody tr:hover td {
+  background: color-mix(in srgb, var(--brand-soft) 55%, transparent);
+}
+
+.info-banner {
+  border: 1px solid var(--brand-outline);
+  background: color-mix(in srgb, var(--brand-soft) 65%, var(--surface));
+  border-radius: var(--radius-control);
+  padding: .75rem 1rem;
+}
