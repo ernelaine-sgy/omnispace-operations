@@ -85,7 +85,7 @@ function ReportResult({ report, state, out, source, today, onDownload }) {
 }
 
 export default function ReadyReports({ run, today, source, onOpen, onUseDemo }) {
-  const [dates, setDates] = useState({ from: addDays(today, -364), to: today });
+  const [dates, setDates] = useState({ from: addDays(today, -365), to: addDays(today, -1) });
   const [outs, setOuts] = useState({}); // report id -> { status, data, pivot, error, state }
   const [missing, setMissing] = useState(false);
 

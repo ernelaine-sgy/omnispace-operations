@@ -144,11 +144,12 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
   );
 }
 
-// Daily net sales: defaults to a shared Apache ECharts comparison when multiple stores are shown,
-// with toggles for % of peak trend comparison or separate per-store panels.
+// Daily net sales: opens on separate per-store panels (each on its own scale, see the note at the top: ZPU sells
+// about 40 times less a day than the other two, so one shared peso axis flattens it), with toggles for a shared
+// peso comparison or a % of peak trend comparison.
 export function StoreMultiples({ byOrg, names = {}, wide = false, average = false }) {
   const { dates, series } = byOrg;
-  const [chartMode, setChartMode] = useState("shared"); // shared | indexed | separate
+  const [chartMode, setChartMode] = useState("separate"); // separate | shared | indexed
   const order = Object.keys(names);
   const idx = (code) => (order.indexOf(code) >= 0 ? order.indexOf(code) : order.length);
 
@@ -193,14 +194,14 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
     <>
       {series.length > 1 ? (
         <div className="olap-row mb-3" style={{ gap: "6px", flexWrap: "wrap" }} role="group" aria-label="Chart comparison mode">
+          <button type="button" className={chartMode === "separate" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("separate")}>
+            Separate panels
+          </button>
           <button type="button" className={chartMode === "shared" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("shared")}>
             Compare together (₱)
           </button>
           <button type="button" className={chartMode === "indexed" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("indexed")}>
             Compare trends (% of peak)
-          </button>
-          <button type="button" className={chartMode === "separate" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("separate")}>
-            Separate panels
           </button>
         </div>
       ) : null}

@@ -17,13 +17,18 @@ const PRESETS = [
  * Interactive What-If Scenario Calculator grounded in the selected period's actual financial baseline.
  */
 export default function WhatIfScenarioPanel({ summary, orgLabel }) {
-  const [revChange, setRevChange] = useState(10);
-  const [cogsChange, setCogsChange] = useState(3);
+  // Opens at 0% / 0% / 0%, so the first numbers shown are the actual baseline, not a projection.
+  const [revChange, setRevChange] = useState(0);
+  const [cogsChange, setCogsChange] = useState(0);
   const [opexChange, setOpexChange] = useState(0);
 
   const baseRevenue = Number(summary?.net_sales_php || 0);
   const hasCogs = summary?.cogs_php != null;
-  const baseCogs = Number(summary?.cogs_php || 0);
+  // Product costs exist only for part of the sales (cost coverage). Sales with no cost are given the same cost share
+  // as the costed sales, matching the gross margin shown on the dashboards, instead of counting them as 100% margin.
+  const costedSales = Number(summary?.net_sales_costed_php || 0);
+  const coverage = baseRevenue > 0 ? costedSales / baseRevenue : 0;
+  const baseCogs = coverage > 0 ? Number(summary?.cogs_php || 0) / coverage : 0;
   const baseOpex = Number(summary?.expenses_php || 0);
   const baseGrossProfit = baseRevenue - baseCogs;
   const baseOpProfit = baseGrossProfit - baseOpex;
@@ -45,7 +50,7 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
   const money = (v) => displayMoney(v);
   const signedPct = (v) => (v == null ? "N/A" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`);
 
-  if (baseRevenue <= 0 || !hasCogs) {
+  if (baseRevenue <= 0 || !hasCogs || coverage <= 0) {
     return (
       <section className="card">
         <CardHead title="What-If Scenario Calculator" subtitle={`Financial sensitivity model · ${orgLabel}`} />
@@ -63,14 +68,14 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
       <section className="card">
         <CardHead
           title="What-If Scenario Calculator"
-          subtitle={`Test revenue and cost assumptions against ${orgLabel} baseline`}
+          subtitle={`Test revenue and cost assumptions against ${orgLabel} baseline. ${(coverage * 100).toFixed(0)}% of sales have a product cost; the rest are costed at the same rate.`}
           action={
             <button
               type="button"
               className="btn btn-ghost olap-small-btn"
               onClick={() => {
-                setRevChange(10);
-                setCogsChange(3);
+                setRevChange(0);
+                setCogsChange(0);
                 setOpexChange(0);
               }}
             >
