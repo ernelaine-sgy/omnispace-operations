@@ -1,7 +1,7 @@
 /* Glass theme for every OmniSpace screen (both portals), after the owner's glassmorphism samples:
    1. a brighter ambient backdrop so the blur has something to show,
    2. layered glass panels with a two-tone border (white fading in from the top left, brand indigo from the bottom right),
-   3. a quiet glass highlight on the sidebar's hovered and current links,
+   3. a glass pointer that slides to the hovered or current sidebar link (CSS anchor positioning),
    4. clear "pill" buttons, tabs and inputs whose glass grows more opaque on hover,
    5. tiles that lift on hover.
    Styling only: no screen logic, data or numbers change. Every effect has a fallback (see the end of the file). */
@@ -75,10 +75,38 @@ body {
   background: rgb(8 13 24 / 45%);
 }
 
-/* 3. Sidebar: a quiet glass fill for the hovered and current link; the current link keeps its accent bar.
-   (An earlier sliding pointer was removed: it added a second shape on top of the highlight.) */
-.sidebar-nav .nav-link:hover { background: var(--glass-fill-hover); }
-.sidebar-nav .nav-link.active { background: color-mix(in srgb, var(--brand-soft) 80%, transparent); }
+/* 3. Sliding glass pointer in the sidebar */
+@supports (anchor-name: --a) {
+  .sidebar-nav { position: relative; }
+  .sidebar-nav .nav-link { z-index: 1; }
+  .sidebar-nav .nav-link.active { anchor-name: --nav-pointer; background: transparent; }
+  .sidebar-nav:has(.nav-link:hover) .nav-link.active { anchor-name: none; }
+  .sidebar-nav .nav-link:hover { anchor-name: --nav-pointer; background: transparent; }
+  .sidebar-nav::after {
+    content: "";
+    position: absolute;
+    position-anchor: --nav-pointer;
+    position-visibility: anchors-visible;
+    top: anchor(top);
+    left: anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+    border: 1px solid var(--glass-pointer-edge);
+    border-radius: 999px;
+    background:
+      radial-gradient(80% 120% at 50% 100%, transparent 55%, rgb(255 255 255 / 35%)),
+      var(--glass-pointer);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+    backdrop-filter: blur(10px) saturate(160%);
+    box-shadow: 0 3px 10px rgb(15 23 42 / 12%), inset 0 1px 0 rgb(255 255 255 / 60%);
+    transition: top .8s var(--spring-easing), left .8s var(--spring-easing), width .8s var(--spring-easing), height .8s var(--spring-easing);
+    pointer-events: none;
+    opacity: 0;
+  }
+  .sidebar-nav:has(.nav-link.active, .nav-link:hover)::after { opacity: 1; }
+  .sidebar-nav .nav-link.active::before { display: none; }
+  .sidebar-nav .nav-link.active { color: var(--active-ink); }
+}
 
 /* 4. Clear pill buttons, tabs and inputs */
 .btn, .scope-button, .olap-tabs button, .tab-row .scope-button, .header-search { border-radius: var(--radius-control); }
@@ -154,6 +182,7 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sidebar-nav::after { transition: none; }
   .kpi:hover { transform: none; }
 }
 
