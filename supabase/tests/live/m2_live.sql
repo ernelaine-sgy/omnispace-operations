@@ -65,10 +65,9 @@ select pg_temp.chk(pg_temp.run_as(pg_temp.uid('pending'), 'aal1', 'select count(
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('pending'), 'aal1', 'select count(*) from api.list_users()') like 'ERR:PT403:FORBIDDEN', 'pending user cannot list users');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('pending'), 'aal1', 'select api.update_my_preferences(p_theme => ''dark'')::text') like 'ERR:PT403:FORBIDDEN', 'pending user cannot change preferences');
 
--- 5. Super Admin needs MFA (aal2) for writes
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('exec'))) like 'ERR:PT403:MFA_REQUIRED', 'Super Admin without MFA cannot activate a user');
-select pg_temp.chk((select not is_active from app.profiles where id = pg_temp.uid('exec')), 'nothing changed after the MFA refusal');
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('exec'))) = '', 'Super Admin with MFA activates a user');
+-- 5. Super Admin writes. Migration 47 removed the MFA (aal2) requirement on purpose, so a signed-in Super Admin
+--    without MFA can act; these checks follow that decision.
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('exec'))) = '', 'Super Admin activates a user without MFA (migration 47)');
 select pg_temp.chk((select is_active from app.profiles where id = pg_temp.uid('exec')), 'the user is now active');
 select pg_temp.chk((select count(*) = 1 from audit.audit_log where action = 'user.activated' and actor_id = pg_temp.uid('admin') and entity_id = pg_temp.uid('exec')::text), 'activation is audited with the acting admin');
 
@@ -107,20 +106,21 @@ select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select a
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select api.admin_set_user_active(%L, true)::text', gen_random_uuid())) like 'ERR:PT404:USER_NOT_FOUND', 'unknown user is rejected');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select api.admin_set_user_role(%L, ''super_admin'')::text', pg_temp.uid('exec'))) = '', 'Super Admin can promote a user');
 select pg_temp.chk((select role = 'super_admin' from app.profiles where id = pg_temp.uid('exec')), 'promotion took effect');
-select pg_temp.chk((select details = '{"old":"executive","new":"super_admin"}'::jsonb from audit.audit_log where action = 'user.role_changed' and entity_id = pg_temp.uid('exec')::text), 'role change is audited with old and new values');
+select pg_temp.chk((select details = '{"old":"executive","new":"super_admin","org_code":null}'::jsonb from audit.audit_log where action = 'user.role_changed' and entity_id = pg_temp.uid('exec')::text), 'role change is audited with old and new values');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select api.admin_set_user_role(%L, ''executive'')::text', pg_temp.uid('exec'))) = '', 'Super Admin can demote another user');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select count(*) from app.system_settings')::int >= 5, 'Super Admin can read system settings');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.admin_update_setting(''sync_interval_minutes'', ''30'')::text') = '', 'Super Admin can update a valid setting');
 select pg_temp.chk((select setting_value = '30'::jsonb and updated_by = pg_temp.uid('admin') from app.system_settings where setting_key = 'sync_interval_minutes'), 'setting changed and attributed to the admin');
-select pg_temp.chk((select details = '{"key":"sync_interval_minutes","old":60,"new":30}'::jsonb from audit.audit_log where action = 'setting.updated'), 'setting change is audited with old and new values');
+select pg_temp.chk((select count(*) = 1 and bool_and(details = '{"key":"sync_interval_minutes","old":60,"new":30}'::jsonb) from audit.audit_log where action = 'setting.updated'), 'setting change is audited once, with old and new values');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.admin_update_setting(''sync_interval_minutes'', ''4'')::text') like 'ERR:PT400:INVALID_SETTING', 'invalid setting value is rejected');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.admin_update_setting(''made_up'', ''1'')::text') like 'ERR:PT400:INVALID_SETTING', 'unknown setting key is rejected');
 
--- 9. The MFA switch, and immediate loss of access
+-- 9. The MFA switch, and immediate loss of access. Since migration 47 the require_admin_mfa setting no longer gates
+--    Super Admin writes either way.
 update app.system_settings set setting_value = 'false' where setting_key = 'require_admin_mfa';
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('pending'))) = '', 'with require_admin_mfa=false an aal1 admin can act');
 update app.system_settings set setting_value = 'true' where setting_key = 'require_admin_mfa';
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, false)::text', pg_temp.uid('pending'))) like 'ERR:PT403:MFA_REQUIRED', 'MFA is required again once the switch is back on');
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, false)::text', pg_temp.uid('pending'))) = '', 'with require_admin_mfa=true an aal1 admin can still act (migration 47 removed the check)');
 select pg_temp.chk(pg_temp.run_as(null, '', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('pending'))) like 'ERR:PT401:UNAUTHENTICATED', 'a call with no identity is UNAUTHENTICATED');
 update app.profiles set is_active = false where id = pg_temp.uid('admin');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('pending'))) like 'ERR:PT403:FORBIDDEN', 'a deactivated admin loses access immediately, even with a still-valid MFA token');

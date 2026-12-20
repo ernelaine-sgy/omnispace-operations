@@ -19,7 +19,8 @@ mut "new accounts start ACTIVE" "alter table app.profiles alter column is_active
 mut "bootstrap callable by authenticated" "grant execute on function app.bootstrap_super_admin(text) to authenticated" "revoke execute on function app.bootstrap_super_admin(text) from authenticated"
 mut "anon can read the audit view" "grant usage on schema api to anon; grant select on api.v_audit_log to anon" "revoke select on api.v_audit_log from anon; revoke usage on schema api from anon"
 mut "connection endpoint column exposed" "grant select (endpoint) on org.org_connection to authenticated" "revoke select (endpoint) on org.org_connection from authenticated"
-fmut "MFA check removed from admin_gate"   "app.admin_gate()" "<> 'aal2'" "<> 'aal2' and false"
+# Migration 47 removed the MFA check from admin_gate, so the gate's role check is the break tested here instead.
+fmut "Super Admin role check removed from admin_gate" "app.admin_gate()" "if not app.has_role('super_admin')" "if false and not app.has_role('super_admin')"
 fmut "self-modification guard removed"      "api.admin_set_user_active(uuid,boolean)" "if p_user = (select auth.uid())" "if false and p_user = (select auth.uid())"
 fmut "is_active check dropped from has_role" "app.has_role(text)" "p.is_active and p.archived_at is null and" ""
 echo; echo "mutations caught: $caught / $total"; [ "$caught" = "$total" ]

@@ -302,10 +302,22 @@ console.log("== E: store sales, landing page and sidebar groups");
   check(NAV[0].href === HOME_PATH && navFor("executive")[0].href === HOME_PATH, "Executive View is first in the Executive sidebar");
   check(NAV.every((n) => n.roles.every((r) => groupOf(n, r) !== "Workspace")), "every sidebar item has a group for each role that sees it");
   const execGroups = navGroupsFor("executive").map((g) => g.label);
-  check(eq(execGroups, ["Overview", "Business intelligence"]), "executives see only business groups", JSON.stringify(execGroups));
+  check(eq(execGroups, ["Overview", "Analysis"]), "executives see only business groups", JSON.stringify(execGroups));
   const adminGroups = navGroupsFor("super_admin").map((g) => g.label);
-  check(eq(adminGroups, ["Overview", "Data engineering", "Business intelligence", "Administration"]), "Super Admin sections follow the portal design", JSON.stringify(adminGroups));
+  check(eq(adminGroups, ["Overview", "Analysis", "Data sources", "Administration"]), "Super Admin sections run overview, analysis, data sources, administration", JSON.stringify(adminGroups));
   check(!NAV.some((n) => n.href === "/dashboard"), "the old shared Dashboard (a repeat of both home pages) is gone");
+  check(!NAV.some((n) => n.href === "/governance"), "the Quality & Risk module is gone from the sidebar");
+  const labels = (role) => navFor(role).map((n) => n.label);
+  check(
+    eq(labels("executive"), ["Executive Dashboard", "Action Center", "Organizations", "BI Analytics", "OLAP Explorer"]),
+    "Executive sidebar order",
+    JSON.stringify(labels("executive")),
+  );
+  check(
+    eq(labels("super_admin"), ["System Dashboard", "Action Center", "BI Analytics", "OLAP Explorer", "KPI Dictionary", "Organizations", "Data Integration", "Users & Roles", "Activity Logs", "Settings"]),
+    "Super Admin sidebar order",
+    JSON.stringify(labels("super_admin")),
+  );
   const seen = [];
   for (const n of NAV) if (seen[seen.length - 1] !== n.group) seen.push(n.group);
   check(seen.length === new Set(seen).size, "each group's items sit together, so each label shows once", JSON.stringify(seen));
