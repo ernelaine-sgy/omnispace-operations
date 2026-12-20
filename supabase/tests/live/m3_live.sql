@@ -222,7 +222,8 @@ select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal2', format($$insert i
 
 -- ============ 7. Quarantine review (Super Admin RPC) ============
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal2', format($$select api.admin_review_quarantine(%s, 'request_replay')::text$$, pg_temp.k('q1'))) like 'ERR:PT403:FORBIDDEN', 'Executive cannot review quarantine');
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format($$select api.admin_review_quarantine(%s, 'request_replay')::text$$, pg_temp.k('q1'))) like 'ERR:PT403:MFA_REQUIRED', 'Super Admin needs MFA to review quarantine');
+-- Migration 47 removed the MFA requirement: without MFA the call passes the gate and reaches the review checks.
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format($$select api.admin_review_quarantine(%s, 'discard')::text$$, pg_temp.k('q1'))) like 'ERR:PT400:NOTE_REQUIRED', 'Super Admin without MFA reaches the review checks (migration 47)');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format($$select api.admin_review_quarantine(%s, 'discard')::text$$, pg_temp.k('q1'))) like 'ERR:PT400:NOTE_REQUIRED', 'discarding requires a note');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format($$select api.admin_review_quarantine(%s, 'delete')::text$$, pg_temp.k('q1'))) like 'ERR:PT400:INVALID_ACTION', 'unknown review action is rejected');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.admin_review_quarantine(999999999, ''request_replay'')::text') like 'ERR:PT404:QUARANTINE_NOT_FOUND', 'unknown quarantine id is rejected');

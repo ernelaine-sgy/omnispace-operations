@@ -171,8 +171,11 @@ select pg_temp.chk((select cost_reversal_php from reporting.v_daily_kpis where o
 -- ============ category map ============
 select pg_temp.chk((select count(*) from reporting.v_sales_lines where org_key = pg_temp.psg() and category = 'Unmapped') = 4,
                    'before mapping, the store''s labels sit under Unmapped');
-select pg_temp.chk(pg_temp.j('admin', $q$select api.admin_map_category('PSG','Footwear','Footwear')::text$q$) ->> 'error' like '%MFA_REQUIRED%',
-                   'mapping a category needs an MFA session');
+-- The MFA requirement this file once checked here was removed by migration 47 (see m2_auth.sql), so this checks a
+-- Super Admin call that must fail on its own merits; it holds with or without migration 47 (the rollback test runs
+-- this file on migrations 1 to 42).
+select pg_temp.chk(pg_temp.j('admin', $q$select api.admin_map_category('NOPE','Footwear','Footwear')::text$q$, 'aal2') ->> 'error' like '%UNKNOWN_ORGANIZATION%',
+                   'mapping a category for an unknown organization is refused');
 select pg_temp.chk(pg_temp.j('exec', $q$select api.admin_map_category('PSG','Footwear','Footwear')::text$q$, 'aal2') ->> 'error' like '%FORBIDDEN%',
                    'an Executive cannot change the category map');
 select pg_temp.chk((pg_temp.j('admin', $q$select api.admin_map_category('PSG','Footwear','Footwear')::text$q$, 'aal2') ->> 'products_moved')::int = 1
@@ -342,9 +345,9 @@ select pg_temp.chk((select val #>> '{}' from s where name = 'mr') = '5'
                    'marking all read touches only my own (3 insights and 2 status updates)');
 
 -- rule settings and conditions that go away
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', $q$select api.admin_set_insight_rule('margin_drop', null, '{"drop_pts":5}')::text$q$) like 'ERR:PT403%'
+select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal2', $q$select api.admin_set_insight_rule('margin_drop', null, '{"drop_pts":5}')::text$q$) like 'ERR:PT403%'
                and pg_temp.run_as(pg_temp.uid('admin'), 'aal2', $q$select api.admin_set_insight_rule('margin_drop', null, '{"nope":5}')::text$q$) like 'ERR:PT400%',
-                   'rule changes need MFA and known parameters');
+                   'rule changes need a Super Admin and known parameters');
 select pg_temp.run_as(pg_temp.uid('admin'), 'aal2', $q$select api.admin_set_insight_rule('margin_drop', null, '{"drop_pts":5}')::text$q$);
 select pg_temp.keep('ev4', pg_temp.j('admin', 'select api.admin_evaluate_insights()::text', 'aal2'));
 select pg_temp.chk((select status from decision.insight where rule_code = 'margin_drop') = 'cleared'
