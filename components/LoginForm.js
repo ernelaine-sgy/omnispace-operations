@@ -47,21 +47,21 @@ export default function LoginForm() {
             Centralized operations
           </span>
           <h1>
-            One view across <span className="login-gradient">every organization.</span>
+            Three organizations. <span className="login-gradient">One clear view.</span>
           </h1>
-          <p>One centralized system that manages and monitors all three organizations, with consolidated reports for the owner.</p>
+          <p>OmniSpace brings each organization&apos;s data into one warehouse, so the owner can see sales, margin and data health in one place.</p>
           <ul className="login-features">
             <li>
               <span className="login-feature-icon" aria-hidden="true"><ChartLine size={16} /></span>
-              Consolidated sales and margin across all three organizations
+              Sales and margin, consolidated across all three
             </li>
             <li>
               <span className="login-feature-icon" aria-hidden="true"><Database size={16} /></span>
-              Data warehouse checked on every sync
+              Data quality checked on every warehouse sync
             </li>
             <li>
               <span className="login-feature-icon" aria-hidden="true"><ListChecks size={16} /></span>
-              Action Center insights and the OLAP Explorer
+              Insights and OLAP analysis to guide decisions
             </li>
           </ul>
         </div>
