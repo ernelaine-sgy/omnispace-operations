@@ -1,0 +1,81 @@
+/* Glass components: utility classes for GlassCard, GlassButton, GlassInput, GlassModal and GlassNavbar.
+   The repo has no Tailwind, so these are plain CSS utilities in the same style (one job per class).
+   Surface values are fixed: blur(16px), rgba(255,255,255,0.1) background, 1px solid rgba(255,255,255,0.18) border.
+   Light glass is white-based, dark glass is black-based. Hover raises the background opacity. */
+
+/* Surfaces */
+.glass-light {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.glass-dark {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  background: rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+/* Hover: raise background opacity */
+.glass-light-hover,
+.glass-dark-hover {
+  transition: background-color var(--ease-ui, 180ms ease), border-color var(--ease-ui, 180ms ease);
+}
+.glass-light-hover:hover { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.28); }
+.glass-dark-hover:hover { background: rgba(0, 0, 0, 0.2); border-color: rgba(0, 0, 0, 0.28); }
+
+/* Focus (inputs) */
+.glass-light-focus:focus { outline: none; background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.4); }
+.glass-dark-focus:focus { outline: none; background: rgba(0, 0, 0, 0.2); border-color: rgba(0, 0, 0, 0.4); }
+.glass-focus-ring:focus-visible { outline: 2px solid var(--focus, #6366f1); outline-offset: 2px; }
+
+/* GlassCard */
+.glass-card { border-radius: 1rem; padding: 1.5rem; color: inherit; box-shadow: 0 8px 30px rgb(15 23 42 / 8%); }
+
+/* GlassButton */
+.glass-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border-radius: .75rem; font: inherit; font-weight: 500; color: inherit; cursor: pointer;
+}
+.glass-btn:active { transform: scale(.98); }
+.glass-btn:disabled { opacity: .5; pointer-events: none; }
+.glass-btn-sm { padding: .375rem .75rem; font-size: .875rem; }
+.glass-btn-md { padding: .625rem 1.25rem; }
+.glass-btn-lg { padding: .75rem 1.75rem; font-size: 1.125rem; }
+
+/* GlassInput */
+.glass-field { display: flex; flex-direction: column; gap: .375rem; }
+.glass-field-label { font-size: .875rem; opacity: .85; }
+.glass-input { border-radius: .75rem; padding: .625rem 1rem; font: inherit; color: inherit; }
+.glass-input::placeholder { color: inherit; opacity: .6; }
+
+/* GlassModal */
+.glass-modal-layer { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.glass-modal-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / 30%); }
+.glass-modal { position: relative; width: 100%; max-width: 32rem; border-radius: 1rem; padding: 1.5rem; color: inherit; box-shadow: 0 20px 50px rgb(15 23 42 / 25%); }
+.glass-modal-title { margin: 0 2.5rem 1rem 0; font-size: 1.25rem; font-weight: 600; }
+.glass-modal-close {
+  position: absolute; top: 1rem; right: 1rem; display: inline-flex; padding: .25rem;
+  border: 0; border-radius: .5rem; background: transparent; color: inherit; opacity: .7; cursor: pointer;
+}
+.glass-modal-close:hover { opacity: 1; }
+
+/* GlassNavbar */
+.glass-nav { margin: 1rem auto 0; width: calc(100% - 2rem); max-width: 72rem; border-radius: 1rem; padding: .75rem 1rem; color: inherit; }
+.glass-nav-sticky { position: sticky; top: 0; z-index: 40; }
+.glass-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.glass-nav-brand { font-weight: 600; }
+.glass-nav-links { display: flex; align-items: center; gap: .25rem; }
+.glass-nav-link { border-radius: .5rem; padding: .5rem .75rem; font-size: .875rem; color: inherit; text-decoration: none; border: 1px solid transparent; }
+.glass-nav-link-active.glass-light-hover { background: rgba(255, 255, 255, 0.2); }
+.glass-nav-link-active.glass-dark-hover { background: rgba(0, 0, 0, 0.2); }
+.glass-nav-toggle { display: none; padding: .25rem; border: 0; border-radius: .5rem; background: transparent; color: inherit; cursor: pointer; }
+.glass-nav-menu { display: flex; flex-direction: column; gap: .25rem; margin-top: .75rem; }
+@media (max-width: 767px) {
+  .glass-nav-links, .glass-nav-actions { display: none; }
+  .glass-nav-toggle { display: inline-flex; }
+}
+@media (min-width: 768px) {
+  .glass-nav-menu { display: none; }
+}
