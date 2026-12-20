@@ -880,14 +880,16 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
                     ))}
                   </select>
                 </label>
-                <label className="field inline-field">
-                  <span>Kind</span>
-                  <select value={filters.audience} onChange={(e) => setFilters({ ...filters, audience: e.target.value })}>
-                    <option value="all">All</option>
-                    <option value="business">Business</option>
-                    <option value="data">Data quality</option>
-                  </select>
-                </label>
+                {isAdmin ? (
+                  <label className="field inline-field">
+                    <span>Kind</span>
+                    <select value={filters.audience} onChange={(e) => setFilters({ ...filters, audience: e.target.value })}>
+                      <option value="all">All</option>
+                      <option value="business">Business</option>
+                      <option value="data">Data quality</option>
+                    </select>
+                  </label>
+                ) : null}
                 <span className="result-count muted small" aria-live="polite">
                   {shown.length} shown
                 </span>
@@ -1016,7 +1018,10 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
             </Dialog>
           ) : null}
           <p className="fine-print mt-3">
-            <SlidersHorizontal size={14} aria-hidden="true" /> Insights come from rules on warehouse data; they suggest where to look and never change anything in a store's systems.
+            <SlidersHorizontal size={14} aria-hidden="true" />{" "}
+            {isAdmin
+              ? "Insights come from rules on warehouse data; they suggest where to look and never change anything in a store's systems."
+              : "Business insights highlight where store performance needs attention and never alter store systems."}
           </p>
         </>
       ) : null}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
+import { useAuth } from "../lib/auth";
 import { Building2, ChartLine, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import { StoreMultiples } from "./ExecCharts";
@@ -30,6 +31,8 @@ import { createDemoStore } from "../lib/platformDemo";
 import { countFmt, dateTimeLabel, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
 
 export default function OrganizationsScreen({ initialOrg = "" }) {
+  const { role } = useAuth();
+  const isAdmin = role === "super_admin";
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
   const currency = "PHP";
@@ -201,17 +204,19 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
           </div>
           {activeOrg ? (
             <p className="store-meta">
-              <StatusBadge value={activeOrg.registry_status} />
+              {isAdmin ? <StatusBadge value={activeOrg.registry_status} /> : null}
               <span>
                 {activeOrg.org_code} · {activeOrg.industry || "Industry not set"} · {activeOrg.hq_city || "City not set"}
               </span>
-              <span>
-                {activeOrg.registry_status === "pending"
-                  ? "Waiting for approval, so it does not sync yet"
-                  : orgDetails?.conn?.last_success_at
-                    ? `Last good sync ${dateTimeLabel(orgDetails.conn.last_success_at)}`
-                    : "No successful sync yet"}
-              </span>
+              {isAdmin ? (
+                <span>
+                  {activeOrg.registry_status === "pending"
+                    ? "Waiting for approval, so it does not sync yet"
+                    : orgDetails?.conn?.last_success_at
+                      ? `Last good sync ${dateTimeLabel(orgDetails.conn.last_success_at)}`
+                      : "No successful sync yet"}
+                </span>
+              ) : null}
             </p>
           ) : null}
 
@@ -250,6 +255,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                     bounds={bounds}
                     orgDetails={orgDetails}
                     today={today}
+                    isAdmin={isAdmin}
                   />
                 ) : (
                   <>
