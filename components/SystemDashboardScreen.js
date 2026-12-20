@@ -126,8 +126,10 @@ export default function SystemDashboardScreen() {
         status={
           <>
             {view ? (
-              <Badge tone={view.headline.tone === "good" ? "success" : "warning"}>
-                {k.lastSuccessAt ? `Newest good sync ${agoLabel(k.lastSuccessAt, now)}` : "No successful sync yet"}
+              <Badge tone={k.breaches === 0 && k.lastSuccessAt ? "success" : "warning"}>
+                {k.lastSuccessAt
+                  ? `${k.breaches === 0 ? "Healthy · " : ""}Newest good sync ${agoLabel(k.lastSuccessAt, now)}`
+                  : "No successful sync yet"}
               </Badge>
             ) : null}
             <DataSourceBar source={source} setSource={setSource} note="" />
@@ -153,7 +155,13 @@ export default function SystemDashboardScreen() {
               tone="teal"
             />
             <Kpi label="Records held back, 7 days" value={countFmt(k.rejected)} note="Rejected by checks and waiting for review" icon={CircleAlert} tone="amber" />
-            <Kpi label="Stale organizations" value={countFmt(k.breaches)} note="No good sync in the last 6 hours" icon={Timer} tone="amber" />
+            <Kpi
+              label="Stale organizations"
+              value={countFmt(k.breaches)}
+              note={k.breaches === 0 ? "Healthy · all live orgs synced within 6 hours" : "No good sync in the last 6 hours"}
+              icon={Timer}
+              tone={k.breaches === 0 ? "teal" : "amber"}
+            />
           </div>
 
           <div className="dashboard-grid">
