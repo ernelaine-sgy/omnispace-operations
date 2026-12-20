@@ -360,3 +360,55 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .login-page::before { animation: none; }
 }
+
+/* 7. Login glass drops: floating frosted tiles around the sign-in card, each catching light on its top
+   and left edges, and pill-shaped fields and button. */
+.login-stage { position: relative; width: min(100%, 25rem); isolation: isolate; }
+.login-page .login-stage > .login-card { width: 100%; position: relative; z-index: 1; transition: transform 200ms ease, box-shadow 200ms ease; }
+.login-page .login-stage > .login-card:hover { transform: translateY(-3px); }
+:root .login-page .login-card {
+  border-color: rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.3);
+  border-left-color: rgba(255, 255, 255, 0.3);
+}
+.login-drop {
+  position: absolute;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.3);
+  border-left-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 10px 10px 60px -8px rgb(0 0 0 / 35%);
+  animation: login-drop-float 9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.login-drop-1 { width: 80px; height: 80px; top: -24px; left: -44px; z-index: 0; }
+.login-drop-2 { width: 80px; height: 80px; bottom: -32px; right: -14px; z-index: 2; animation-delay: -2s; }
+.login-drop-3 { width: 100px; height: 100px; bottom: 34%; right: -56px; z-index: 0; animation-delay: -4s; background: rgb(34 211 238 / 10%); }
+.login-drop-4 { width: 120px; height: 120px; top: -64px; right: -64px; z-index: 2; animation-delay: -6s; background: rgb(167 139 250 / 10%); }
+.login-drop-5 { width: 60px; height: 60px; bottom: 22%; left: -34px; z-index: 0; animation-delay: -3s; }
+@keyframes login-drop-float {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to { transform: translate3d(0, -10px, 0) rotate(4deg); }
+}
+.login-page .login-card input:not([type="checkbox"]) { border-radius: 999px; padding-left: 2.625rem; }
+.login-page .login-input-icon { left: 1rem; }
+.login-page .login-card button[type="submit"] { border-radius: 999px; }
+.login-page .form-error { border-radius: 14px; }
+@media (max-width: 560px) {
+  .login-drop-1, .login-drop-3, .login-drop-5 { display: none; }
+  .login-drop-4 { width: 84px; height: 84px; top: -40px; right: -16px; }
+  .login-drop-2 { right: 0; }
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .login-drop { background: rgb(255 255 255 / 10%); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .login-drop { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-drop { animation: none; }
+  .login-page .login-stage > .login-card:hover { transform: none; }
+}
