@@ -2,6 +2,7 @@
 
 import CategoryMapPanel from "./CategoryMapPanel";
 import CsvImportPanel from "./CsvImportPanel";
+import WorkflowsPanel from "./WorkflowsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Settings2 } from "lucide-react";
 import PageHeader from "./PageHeader";
@@ -24,6 +25,7 @@ const TABS = [
   { key: "reconciliation", label: "Reconciliation" },
   { key: "mapping", label: "Category Mapping" },
   { key: "csv", label: "CSV Import" },
+  { key: "workflows", label: "Automation Workflows" },
 ];
 
 export default function DataIntegrationScreen() {
@@ -720,6 +722,7 @@ export default function DataIntegrationScreen() {
           ) : null}
           {tab === "mapping" && source !== "demo" ? <CategoryMapPanel /> : null}
           {tab === "csv" && source !== "demo" ? <CsvImportPanel onImported={loadData} /> : null}
+          {tab === "workflows" && source !== "demo" ? <WorkflowsPanel /> : null}
         </>
       ) : null}
     </>
