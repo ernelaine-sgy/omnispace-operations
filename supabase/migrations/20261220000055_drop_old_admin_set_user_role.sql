@@ -1,0 +1,11 @@
+-- Remove the two-argument api.admin_set_user_role left behind by migration 43.
+--
+-- Migration 43 added api.admin_set_user_role(uuid, text, text default null) with "create or replace", but a different
+-- argument list makes a second function instead of replacing the first, so the original two-argument version from
+-- migration 12 stayed installed and callable. Effects:
+--   - the m1 test "authenticated can execute exactly the approved helper and api functions" fails (two functions under
+--     one approved name), which stopped every later test in CI;
+--   - a call with only p_user and p_role is ambiguous between the two (PostgREST cannot choose one).
+-- The three-argument version covers every case of the old one (p_org_code defaults to null, the same role checks,
+-- the same audit event), and the app already calls it with p_org_code. Dropping the old one changes no data.
+drop function if exists api.admin_set_user_role(uuid, text);

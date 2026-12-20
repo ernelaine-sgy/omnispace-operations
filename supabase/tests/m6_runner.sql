@@ -118,9 +118,10 @@ select pg_temp.chk(pg_temp.conf('PSG', 'https://abcdefghijklmnopqrst.supabase.co
 select pg_temp.chk(pg_temp.conf('PSG', 'http://evil.example.com', 'sb_publishable_abcdefghij123', 'sync@psg.test', pg_temp.pw()) like '%BAD_ENDPOINT%', 'a non-Supabase endpoint is refused');
 select pg_temp.chk(pg_temp.conf('PSG', 'https://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghij123', 'x''; drop table t; --@a.b', pg_temp.pw()) like '%BAD_SYNC_EMAIL%', 'a malformed e-mail is refused');
 select pg_temp.chk(pg_temp.conf('PSG', 'https://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghij123', 'sync@psg.test', 'short') like '%WEAK_SYNC_PASSWORD%', 'a short password is refused');
+-- Migration 47 removed the MFA requirement: without MFA the call passes the gate and reaches the checks.
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_configure_connection(%L,%L,%L,%L,%L)::text', 'PSG',
-                     'https://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghij123', 'sync@psg.test', pg_temp.pw())) like '%MFA_REQUIRED%',
-                   'configuring needs MFA');
+                     'http://not-supabase.example', 'sb_publishable_abcdefghij123', 'sync@psg.test', pg_temp.pw())) like '%BAD_ENDPOINT%',
+                   'configuring without MFA reaches the checks (migration 47)');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal2', format('select api.admin_configure_connection(%L,%L,%L,%L,%L)::text', 'PSG',
                      'https://abcdefghijklmnopqrst.supabase.co', 'sb_publishable_abcdefghij123', 'sync@psg.test', pg_temp.pw())) like '%FORBIDDEN%',
                    'an Executive cannot configure connections');

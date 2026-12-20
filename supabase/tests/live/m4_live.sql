@@ -97,8 +97,17 @@ select pg_temp.chk((select count(*) = 3 from org.organization o
                    'every organization has an Unknown customer and an Unmapped category (no empty fact keys)');
 select pg_temp.chk((select count(*) = 0 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                      where n.nspname = 'core' and c.relkind in ('r','p') and not c.relrowsecurity), 'every core table has RLS enabled');
+-- Approved exception (owner's decision, 20 Dec 2026): migration 54 lets the worker write the four Contract v1.4 tables
+-- directly, because loader/sync_v14.py loads them without a database function. Every other core table stays owner-only.
+-- To remove the exception later, load v1.4 through a SECURITY DEFINER function and revoke the worker's writes.
 select pg_temp.chk((select count(*) = 0 from information_schema.role_table_grants where grantee in ('anon','authenticated','omnispace_worker')
-                     and table_schema = 'core' and privilege_type <> 'SELECT'), 'nobody but the owner can write core tables directly');
+                     and table_schema = 'core' and privilege_type <> 'SELECT'
+                     and not (grantee = 'omnispace_worker'
+                              and table_name in ('dim_product_variant','fact_purchase_receipts','fact_inventory_movements','dim_promotion'))),
+                   'nobody but the owner can write core tables directly (except the worker on the four v1.4 tables)');
+select pg_temp.chk((select count(*) = 0 from information_schema.role_table_grants where grantee in ('anon','authenticated')
+                     and table_schema = 'core' and table_name in ('dim_product_variant','fact_purchase_receipts','fact_inventory_movements','dim_promotion')
+                     and privilege_type <> 'SELECT'), 'signed-in users cannot write the v1.4 tables');
 select pg_temp.chk(has_function_privilege('omnispace_worker', 'integration.load_page(uuid,jsonb)', 'execute')
                and not has_function_privilege('authenticated', 'integration.load_page(uuid,jsonb)', 'execute')
                and not has_function_privilege('anon', 'integration.load_page(uuid,jsonb)', 'execute'),
