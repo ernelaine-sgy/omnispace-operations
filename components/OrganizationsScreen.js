@@ -9,7 +9,7 @@ import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockSt
 import { StoreMultiples } from "./ExecCharts";
 import ProfitBridgePanel from "./ProfitBridgePanel";
 import StoreSevenTabs, { STORE_TABS } from "./StoreSevenTabs";
-import { daysBetween, recognizedRows } from "../lib/decision.js";
+import { daysBetween, monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/decision.js";
 import { dailySeriesByOrg, shortDay } from "../lib/executive.js";
 import { targetStatus } from "../lib/kpiMath.js";
 import {
@@ -59,7 +59,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
         return;
       }
       try {
-        const [organizations, connections, sourceSystems, checkpoints, dailyKpis, targetsVsActual, channelMonthly, inventory] =
+        // The target bars show the last three months; their actuals are counted after returns from these days.
+        const [organizations, connections, sourceSystems, checkpoints, dailyKpis, targetsVsActual, channelMonthly, inventory, targetDays] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
             apiSelect("v_org_connections", { order: "org_key", ascending: true }),
@@ -76,6 +77,14 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
             apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 120 }),
             apiSelect("v_channel_share_monthly", { order: "year_month", ascending: false, limit: 120 }),
             apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
+            apiSelectAll("v_daily_kpis", {
+              order: "full_date",
+              ascending: true,
+              filters: [
+                { op: "gte", col: "full_date", val: monthStartBack(today, 2) },
+                { op: "lte", col: "full_date", val: today },
+              ],
+            }),
           ]);
         if (!cancelled) {
           setState({
@@ -87,7 +96,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
               checkpoints,
               dailyKpis: recognizedRows(dailyKpis).rows,
               recognized: recognizedRows(dailyKpis).recognized,
-              targetsVsActual,
+              targetsVsActual: targetsAfterReturns(targetsVsActual, targetDays, today),
               channelMonthly,
               inventory,
             },

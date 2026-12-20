@@ -24,7 +24,7 @@ import {
   manilaToday,
   summarizeDailyKpis,
 } from "../lib/platform";
-import { recognizedRows } from "../lib/decision.js";
+import { monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/decision.js";
 import { createDemoStore } from "../lib/platformDemo";
 import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
 import { countFmt, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
@@ -85,7 +85,8 @@ export default function BiAnalyticsScreen() {
       }
 
       try {
-        const [organizations, dailyKpis, targetsVsActual, channelMonthly, inventory, catRes, payRes] =
+        // The target bars show this month and last month; their actuals are counted after returns from these days.
+        const [organizations, dailyKpis, targetsVsActual, channelMonthly, inventory, catRes, payRes, targetDays] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
             apiSelectAll("v_daily_kpis", {
@@ -101,6 +102,14 @@ export default function BiAnalyticsScreen() {
             apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
             apiRpc("olap", categoryReq),
             apiRpc("olap", paymentReq),
+            apiSelectAll("v_daily_kpis", {
+              order: "full_date",
+              ascending: true,
+              filters: [
+                { op: "gte", col: "full_date", val: monthStartBack(today, 1) },
+                { op: "lte", col: "full_date", val: today },
+              ],
+            }),
           ]);
         if (!cancelled) {
           setState({
@@ -109,7 +118,7 @@ export default function BiAnalyticsScreen() {
               organizations,
               dailyKpis: recognizedRows(dailyKpis).rows,
               recognized: recognizedRows(dailyKpis).recognized,
-              targetsVsActual,
+              targetsVsActual: targetsAfterReturns(targetsVsActual, targetDays, today),
               channelMonthly,
               inventory,
               categoryRows: catRes?.rows || [],

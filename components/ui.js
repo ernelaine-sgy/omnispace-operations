@@ -226,7 +226,7 @@ export function TargetBars({ rows, empty = "No monthly targets are set." }) {
           detail = `${r.money(r.t.actual)} of ${r.money(r.t.target_amount_php)}`;
           tone = s.attainment >= 1 ? "series-good" : "series-warn";
         }
-        return { key: r.key, label: r.label, value: s.attainment || 0, display, detail, tone, goal: (1 / top) * 100 };
+        return { key: r.key, label: r.label, value: Math.max(0, s.attainment || 0), display, detail, tone, goal: (1 / top) * 100 };
       })}
     />
   );

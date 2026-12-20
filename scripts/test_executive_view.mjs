@@ -29,6 +29,7 @@ import {
 import { HOME_PATH, NAV, groupOf, homeFor, navFor, navGroupsFor } from "../lib/config.js";
 import { buildAdminOverview, dailyRunOutcomes, manilaDay, runSummary } from "../lib/adminOverview.js";
 import { addDays } from "../lib/olap.js";
+import { monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/decision.js";
 
 let pass = 0;
 let fail = 0;
@@ -445,6 +446,34 @@ console.log("== F: System Dashboard");
   });
   check(items[0].level === "high" && /Store B: No sales data after 29 Nov, so its recent sales are missing/.test(items[0].text), "a data gap comes first, in plain words", JSON.stringify(items));
   check(items.some((i) => /Store A is heading for 80%/.test(i.text)) && items.some((i) => /Top \(Store A, 900 sold/.test(i.text)) && items.some((i) => /80% of its stock value/.test(i.text)), "targets behind pace, out-of-stock best sellers and idle stock are listed");
+}
+
+// Monthly target bars on BI Analytics and Organizations count net sales after returns, so they match the Executive
+// Dashboard's month vs target for the same store and month.
+{
+  const raw = [
+    { org_code: "Z", full_date: "2026-11-30", net_sales_php: 80, refund_php: 0, net_sales_after_returns_php: 80 },
+    { org_code: "Z", full_date: "2026-12-01", net_sales_php: 500, refund_php: 180, net_sales_after_returns_php: 320 },
+    { org_code: "Z", full_date: "2026-12-18", net_sales_php: 300, refund_php: 0, net_sales_after_returns_php: 300 },
+    { org_code: "Z", full_date: "2026-12-19", net_sales_php: 999, refund_php: 0, net_sales_after_returns_php: 999 },
+  ];
+  const view = [
+    { org_code: "Z", year_month: "2026-12", metric: "net_sales", target_amount_php: 1000, actual: 1799 },
+    { org_code: "Z", year_month: "2026-11", metric: "net_sales", target_amount_php: 100, actual: 80 },
+    { org_code: "Z", year_month: "2026-10", metric: "net_sales", target_amount_php: 100, actual: 50 },
+    { org_code: "Z", year_month: "2026-12", metric: "gross_profit", target_amount_php: 10, actual: 7 },
+  ];
+  const fixed = targetsAfterReturns(view, raw, "2026-12-19");
+  const dec = fixed.find((t) => t.year_month === "2026-12" && t.metric === "net_sales");
+  check(dec.actual === 620 && dec.actual_before_returns === 1799, "a target bar counts sales after returns, complete days only", JSON.stringify(dec));
+  const mtd = monthToDate(recognizedRows(raw).rows, view, "2026-12-19", { Z: "2026-12-18" }).find((x) => x.org_code === "Z");
+  check(mtd.actual === dec.actual && mtd.attainmentSoFar === dec.actual / dec.target_amount_php, "the target bar and the Executive Dashboard show the same attainment", JSON.stringify(mtd));
+  check(fixed.find((t) => t.year_month === "2026-11").actual === 80, "a past month counts all its days");
+  check(fixed.find((t) => t.year_month === "2026-10").actual === null, "a month with no daily rows reads as no data, never the view's before-returns figure");
+  check(fixed.find((t) => t.metric === "gross_profit").actual === 7, "other target metrics are left alone");
+  const old = targetsAfterReturns(view, [{ org_code: "Z", full_date: "2026-12-01", net_sales_php: 500 }], "2026-12-19");
+  check(old === view, "without an after-returns column (older database, demo) the targets are left as they are");
+  check(monthStartBack("2026-12-19", 1) === "2026-11-01" && monthStartBack("2026-01-05", 2) === "2025-11-01", "month starts count back across a year");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
