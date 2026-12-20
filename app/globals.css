@@ -1603,7 +1603,9 @@ body {
 .summary-strip,
 .scope-group,
 .profile-menu,
-.notifications {
+.notifications,
+.modal,
+.login-card {
   background: color-mix(in srgb, var(--surface) 74%, transparent);
   backdrop-filter: blur(16px) saturate(145%);
   -webkit-backdrop-filter: blur(16px) saturate(145%);
@@ -1613,13 +1615,19 @@ body {
     inset 0 1px 0 rgb(255 255 255 / 55%);
 }
 
-:root[data-theme="dark"] :is(.card, .kpi, .period-strip, .summary-strip, .scope-group, .profile-menu, .notifications),
-.theme-dark :is(.card, .kpi, .period-strip, .summary-strip, .scope-group, .profile-menu, .notifications) {
+:root[data-theme="dark"] :is(.card, .kpi, .period-strip, .summary-strip, .scope-group, .profile-menu, .notifications, .modal, .login-card),
+.theme-dark :is(.card, .kpi, .period-strip, .summary-strip, .scope-group, .profile-menu, .notifications, .modal, .login-card) {
   background: color-mix(in srgb, var(--surface) 68%, transparent);
   border-color: color-mix(in srgb, #ffffff 14%, var(--line));
   box-shadow:
     0 10px 32px rgb(0 0 0 / 38%),
     inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+.login-brand {
+  background: color-mix(in srgb, var(--sidebar) 76%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
 }
 
 .sidebar {
