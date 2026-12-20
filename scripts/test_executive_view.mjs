@@ -306,6 +306,7 @@ console.log("== E: store sales, landing page and sidebar groups");
   const adminGroups = navGroupsFor("super_admin").map((g) => g.label);
   check(eq(adminGroups, ["Overview", "Data engineering", "Business intelligence", "Administration"]), "Super Admin sections follow the portal design", JSON.stringify(adminGroups));
   check(!NAV.some((n) => n.href === "/dashboard"), "the old shared Dashboard (a repeat of both home pages) is gone");
+  check(!NAV.some((n) => n.href === "/governance"), "the Quality & Risk module is gone from the sidebar");
   const seen = [];
   for (const n of NAV) if (seen[seen.length - 1] !== n.group) seen.push(n.group);
   check(seen.length === new Set(seen).size, "each group's items sit together, so each label shows once", JSON.stringify(seen));
