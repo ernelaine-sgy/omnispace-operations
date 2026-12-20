@@ -102,6 +102,23 @@ export default function GovernanceScreen() {
     }
   }
 
+  async function updateRiskStatus(riskId, nextStatus) {
+    if (source === "demo") {
+      setState((s) => ({
+        ...s,
+        risks: s.risks.map((r) => (r.risk_id === riskId ? { ...r, status: nextStatus } : r)),
+      }));
+      return;
+    }
+    try {
+      await apiRpc("admin_update_risk_item", { p_risk_id: riskId, p_status: nextStatus });
+      setFeedback({ tone: "good", text: "Risk status updated." });
+      await loadData();
+    } catch (err) {
+      setFeedback({ tone: "bad", text: explainApiError(err, "Update risk")?.text || "Failed to update risk." });
+    }
+  }
+
   async function createRisk(e) {
     e.preventDefault();
     setBusy(true);
@@ -257,7 +274,27 @@ export default function GovernanceScreen() {
                         <div className="muted small">{r.category} · {r.mitigation_plan || "No mitigation yet"}</div>
                       </td>
                       <td><strong>{r.score}</strong> <span className="muted small">({r.likelihood}×{r.impact})</span></td>
-                      <td><StatusBadge value={r.status === "closed" ? "ok" : "warning"} label={r.status} /></td>
+                      <td>
+                        <StatusBadge value={r.status === "closed" ? "ok" : "warning"} label={r.status} />
+                        {isAdmin ? (
+                          <div className="olap-row mt-1" style={{ gap: "4px" }}>
+                            {r.status !== "mitigating" ? (
+                              <button type="button" className="ghost olap-small-btn" onClick={() => updateRiskStatus(r.risk_id, "mitigating")}>
+                                Mitigate
+                              </button>
+                            ) : null}
+                            {r.status !== "closed" ? (
+                              <button type="button" className="ghost olap-small-btn" onClick={() => updateRiskStatus(r.risk_id, "closed")}>
+                                Close
+                              </button>
+                            ) : (
+                              <button type="button" className="ghost olap-small-btn" onClick={() => updateRiskStatus(r.risk_id, "open")}>
+                                Reopen
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                      </td>
                     </tr>
                   ))}
                   {!state.risks.length ? <tr><td colSpan={4} className="muted">No risks registered.</td></tr> : null}
