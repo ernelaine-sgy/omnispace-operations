@@ -354,7 +354,7 @@ export default function ExecutiveScreen() {
           {/* 3. How sales moved, and how the stores compare. */}
           <div className="dashboard-grid">
             <section className="card trend-panel">
-              <CardHead title="Daily net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · thick line: 7-day average · each store on its own scale`} />
+              <CardHead title="Daily net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · compare stores together or view trends side-by-side`} />
               <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
             </section>
             <div className="dashboard-side">
