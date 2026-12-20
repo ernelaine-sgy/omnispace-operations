@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, ArrowUp, Bookmark, Download, FlaskConical, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUp, Bookmark, Download, FlaskConical, Pencil, Plus, Trash2, X } from "lucide-react";
 import PageHeader from "../PageHeader";
 import { DEMO_ENABLED } from "../../lib/config";
 import { getSupabase } from "../../lib/supabase";
@@ -165,6 +165,22 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
     try {
       await apiRpc("delete_olap_query", { p_query_id: id });
       setSavedQueries((q) => q.filter((x) => x.query_id !== id));
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleRenameSaved(item) {
+    const nextTitle = window.prompt("Rename saved query:", item.title || "");
+    if (!nextTitle || !nextTitle.trim() || nextTitle.trim() === item.title) return;
+    const trimmed = nextTitle.trim();
+    if (source === "demo") {
+      setSavedQueries((q) => q.map((x) => (x.query_id === item.query_id ? { ...x, title: trimmed } : x)));
+      return;
+    }
+    try {
+      await apiRpc("rename_olap_query", { p_query_id: item.query_id, p_title: trimmed });
+      setSavedQueries((q) => q.map((x) => (x.query_id === item.query_id ? { ...x, title: trimmed } : x)));
     } catch {
       // ignore
     }
@@ -432,6 +448,9 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
               {savedQueries.map((q) => (
                 <span key={q.query_id} className="olap-dim">
                   <button type="button" className="olap-link" onClick={() => applySavedQuery(q)}>{q.title}</button>
+                  <button type="button" className="olap-mini" aria-label={`Rename ${q.title}`} onClick={() => handleRenameSaved(q)}>
+                    <Pencil size={12} aria-hidden="true" />
+                  </button>
                   <button type="button" className="olap-mini" aria-label={`Delete ${q.title}`} onClick={() => handleDeleteSaved(q.query_id)}>
                     <Trash2 size={12} aria-hidden="true" />
                   </button>
