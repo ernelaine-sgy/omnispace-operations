@@ -1,5 +1,6 @@
 import "./globals.css";
 import "./glass.css";
+import "./glass-theme.css";
 import { AuthProvider } from "../lib/auth";
 import { APP_NAME } from "../lib/config";
 
