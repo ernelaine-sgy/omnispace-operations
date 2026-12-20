@@ -15,8 +15,17 @@ function withOther(list) {
 }
 
 
+const TREND_METRICS = [
+  { key: "net_sales_php", label: "Net sales", money: true },
+  { key: "gross_profit_php", label: "Gross profit", money: true },
+  { key: "refund_php", label: "Refunds", money: true },
+  { key: "expenses_php", label: "Expenses", money: true },
+  { key: "orders", label: "Orders", money: false },
+];
+
 export default function BiComparisonCharts({ organizations = [], dailyKpis = [], categoryRows = [], paymentRows = [], orgFilter = "ALL" }) {
-  const [compareMode, setCompareMode] = useState("grouped"); // grouped | trend
+  const [compareMode, setCompareMode] = useState("trend"); // trend | grouped
+  const [trendMetric, setTrendMetric] = useState("net_sales_php");
   const [shareBy, setShareBy] = useState("category"); // category | payment | store
 
   const orgMap = useMemo(() => {
@@ -42,24 +51,29 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
   const compareOption = useMemo(() => {
     if (!storeTotals.length) return null;
     if (compareMode === "trend") {
+      const metric = TREND_METRICS.find((m) => m.key === trendMetric) || TREND_METRICS[0];
       const dates = [...new Set(dailyKpis.map((r) => r.full_date))].sort();
       const codes = storeTotals.map((s) => s.code);
       const lookup = {};
       for (const r of dailyKpis) {
-        lookup[`${r.org_code}|${r.full_date}`] = Number(r.net_sales_php || 0);
+        const raw = r[metric.key];
+        lookup[`${r.org_code}|${r.full_date}`] = raw == null ? null : Number(raw);
       }
       return {
-        tooltip: { trigger: "axis", valueFormatter: (v) => displayMoney(v, { exact: true }) },
+        tooltip: {
+          trigger: "axis",
+          valueFormatter: (v) => (v == null ? "–" : metric.money ? displayMoney(v, { exact: true }) : Number(v).toLocaleString("en-PH")),
+        },
         legend: { top: 0, type: "scroll" },
         grid: { left: 56, right: 16, top: 36, bottom: 28 },
         xAxis: { type: "category", boundaryGap: false, data: dates.map((d) => d.slice(5)) },
-        yAxis: { type: "value", axisLabel: { formatter: (v) => `₱${compact(v)}` } },
+        yAxis: { type: "value", axisLabel: { formatter: (v) => (metric.money ? `₱${compact(v)}` : compact(v)) } },
         series: codes.map((code) => ({
           name: orgMap[code] || code,
           type: "line",
           smooth: 0.25,
           showSymbol: false,
-          data: dates.map((dt) => lookup[`${code}|${dt}`] ?? 0),
+          data: dates.map((dt) => lookup[`${code}|${dt}`] ?? null),
         })),
       };
     }
@@ -78,7 +92,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
         { name: "Expenses", type: "bar", data: storeTotals.map((s) => Number(s.exp.toFixed(2))) },
       ],
     };
-  }, [storeTotals, compareMode, dailyKpis, orgMap]);
+  }, [storeTotals, compareMode, trendMetric, dailyKpis, orgMap]);
 
   const shareOption = useMemo(() => {
     let items = [];
@@ -122,14 +136,25 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
       <section className="card">
         <CardHead
           title="Organization comparison"
-          subtitle={compareMode === "trend" ? "Daily net sales per organization" : "Net sales, gross profit, refunds and expenses per organization for the period"}
+          subtitle={
+            compareMode === "trend"
+              ? `Daily ${(TREND_METRICS.find((m) => m.key === trendMetric)?.label || "Net sales").toLowerCase()} per organization`
+              : "Net sales, gross profit, refunds and expenses per organization for the period"
+          }
           action={
-            <div className="olap-row" style={{ gap: "4px" }}>
-              <button type="button" className={compareMode === "grouped" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setCompareMode("grouped")}>
-                Grouped bars
-              </button>
+            <div className="olap-row" style={{ gap: "6px", flexWrap: "wrap" }}>
+              {compareMode === "trend" ? (
+                <select aria-label="Trend metric" value={trendMetric} onChange={(e) => setTrendMetric(e.target.value)} style={{ minWidth: "120px" }}>
+                  {TREND_METRICS.map((m) => (
+                    <option key={m.key} value={m.key}>{m.label}</option>
+                  ))}
+                </select>
+              ) : null}
               <button type="button" className={compareMode === "trend" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setCompareMode("trend")}>
                 Trend line
+              </button>
+              <button type="button" className={compareMode === "grouped" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setCompareMode("grouped")}>
+                Grouped bars
               </button>
             </div>
           }
