@@ -53,7 +53,7 @@ function MissingContractCard({ title, missingFields, reason, isAdmin }) {
 const STORE_CONFIG = {
   ZPU: {
     salesTitle: "Demand by Component Category",
-    salesSub: "Net sales & units across CPUs, GPUs, memory, storage and peripherals",
+    salesSub: "Sales before returns & units across CPUs, GPUs, memory, storage and peripherals",
     profitTitle: "Margin by Product (ZPU)",
     profitSub: "Identify high-volume, low-margin SKUs and cost coverage",
     invTitle: "Slow & Obsolete Stock (ZPU)",
@@ -65,7 +65,7 @@ const STORE_CONFIG = {
   },
   PSG: {
     salesTitle: "Category & Sport Demand (ProSportsGear)",
-    salesSub: "Net sales & orders by category",
+    salesSub: "Sales before returns & orders by category",
     profitTitle: "Category Margin & Markdowns (ProSportsGear)",
     profitSub: "Gross margin % vs discount erosion per category",
     invTitle: "Inventory & Sell-Through Exceptions (ProSportsGear)",
@@ -77,7 +77,7 @@ const STORE_CONFIG = {
   },
   KPOP: {
     salesTitle: "Album & Merchandise Sales (KpopHAVEN)",
-    salesSub: "Net sales & units by category and channel",
+    salesSub: "Sales before returns & units by category and channel",
     profitTitle: "Margin by Product & Category (KpopHAVEN)",
     profitSub: "Gross margin % and costed sales coverage",
     invTitle: "Available Stock & Allocation Risk (KpopHAVEN)",
@@ -333,7 +333,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     return (
       <>
         <section className="card">
-          <CardHead title={cfg.profitTitle} subtitle={`${orgName} · ${cfg.profitSub}`} />
+          <CardHead title={cfg.profitTitle} subtitle={`${orgName} · ${cfg.profitSub} · before returns`} />
           {olapState.status === "loading" ? <p className="muted">Loading profitability…</p> : null}
           {olapState.status === "error" ? <p className="error">{olapState.error?.text || "Could not load profitability."}</p> : null}
           {olapState.status === "ready" ? (
@@ -342,7 +342,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
                 <thead>
                   <tr>
                     <th>{orgCode === "ZPU" ? "Product" : "Category"}</th>
-                    <th className="r">Net sales</th>
+                    <th className="r">Sales before returns</th>
                     <th className="r">Discounts</th>
                     <th className="r">COGS</th>
                     <th className="r">Gross profit</th>
@@ -490,7 +490,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             <div className="scroll">
               <table>
                 <thead>
-                  <tr><th>Channel</th><th>Payment</th><th>Region</th><th className="r">Orders</th><th className="r">Net sales</th><th className="r">AOV</th></tr>
+                  <tr><th>Channel</th><th>Payment</th><th>Region</th><th className="r">Orders</th><th className="r">Sales before returns</th><th className="r">AOV</th></tr>
                 </thead>
                 <tbody>
                   {rows.slice(0, 30).map((r, idx) => (
@@ -510,7 +510,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           ) : null}
         </section>
         <section className="card">
-          <CardHead title="Payment Method Share" subtitle="Net sales by payment method" />
+          <CardHead title="Payment Method Share" subtitle="Sales before returns, by payment method" />
           {paymentData.length ? (
             <EChartBox
               height={260}

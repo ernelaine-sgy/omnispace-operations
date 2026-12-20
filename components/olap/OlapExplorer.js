@@ -100,7 +100,7 @@ function SourceBar({ source, setSource }) {
         </button>
       </div>
       ) : null}
-      <span className="muted small">Amounts in PHP · dates in Asia/Manila · completed sales, before returns</span>
+      <span className="muted small">Amounts in PHP · dates in Asia/Manila · completed sales after discounts, before returns</span>
     </div>
   );
 }

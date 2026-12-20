@@ -24,7 +24,7 @@ import {
   manilaToday,
   summarizeDailyKpis,
 } from "../lib/platform";
-import { recognizedRows } from "../lib/decision.js";
+import { monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/decision.js";
 import { createDemoStore } from "../lib/platformDemo";
 import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
 import { countFmt, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
@@ -85,7 +85,8 @@ export default function BiAnalyticsScreen() {
       }
 
       try {
-        const [organizations, dailyKpis, targetsVsActual, channelMonthly, inventory, catRes, payRes] =
+        // The target bars show this month and last month; their actuals are counted after returns from these days.
+        const [organizations, dailyKpis, targetsVsActual, channelMonthly, inventory, catRes, payRes, targetDays] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
             apiSelectAll("v_daily_kpis", {
@@ -101,6 +102,14 @@ export default function BiAnalyticsScreen() {
             apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
             apiRpc("olap", categoryReq),
             apiRpc("olap", paymentReq),
+            apiSelectAll("v_daily_kpis", {
+              order: "full_date",
+              ascending: true,
+              filters: [
+                { op: "gte", col: "full_date", val: monthStartBack(today, 1) },
+                { op: "lte", col: "full_date", val: today },
+              ],
+            }),
           ]);
         if (!cancelled) {
           setState({
@@ -109,7 +118,7 @@ export default function BiAnalyticsScreen() {
               organizations,
               dailyKpis: recognizedRows(dailyKpis).rows,
               recognized: recognizedRows(dailyKpis).recognized,
-              targetsVsActual,
+              targetsVsActual: targetsAfterReturns(targetsVsActual, targetDays, today),
               channelMonthly,
               inventory,
               categoryRows: catRes?.rows || [],
@@ -262,7 +271,7 @@ export default function BiAnalyticsScreen() {
       {state.status === "ready" && d ? (
         <>
           <div className="kpi-grid four">
-            <Kpi label="Total Revenue (Net sales)" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
+            <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
             <Kpi
               label="Gross margin"
               value={summary.gross_margin_pct == null ? "N/A" : pctValue(summary.gross_margin_pct, 1)}
@@ -308,7 +317,7 @@ export default function BiAnalyticsScreen() {
           {tab === "Sales" ? (
             <div className="grid-2">
               <section className="card">
-                <CardHead title="Payment mix" subtitle="Net sales by payment method" />
+                <CardHead title="Payment mix" subtitle="Sales before returns, by payment method" />
                 <Breakdown
                   rows={(d.paymentRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0)).map((r, i) => ({
                     key: `${r.payment_method}-${i}`,
@@ -317,12 +326,13 @@ export default function BiAnalyticsScreen() {
                     display: money(r.net_sales),
                     detail: `${countFmt(r.orders)} orders · ${displayMoney(r.avg_order_value)} per order`,
                     share: paymentTotal > 0 ? Number(r.net_sales || 0) / paymentTotal : null,
+                    shareOf: "sales before returns",
                   }))}
                   empty="No completed sales in this period."
                 />
               </section>
               <section className="card">
-                <CardHead title="Sales channels" subtitle={channelByStore.month ? `Share of each organization's net sales, ${monthLabel(channelByStore.month)}` : "Share of each organization's net sales"} />
+                <CardHead title="Sales channels" subtitle={channelByStore.month ? `Share of each organization's sales before returns, ${monthLabel(channelByStore.month)}` : "Share of each organization's sales before returns"} />
                 {channelByStore.stores.length ? (
                   <>
                     <div className="legend">
@@ -412,7 +422,7 @@ export default function BiAnalyticsScreen() {
 
           {tab === "Products" ? (
             <section className="card">
-              <CardHead title="Top categories" subtitle="Net sales by organization category, top 10; each organization keeps its own categories" action={<Link href="/olap-explorer?tab=reports" className="btn btn-ghost">Report Center</Link>} />
+              <CardHead title="Top categories" subtitle="Sales before returns by organization category, top 10; each organization keeps its own categories" action={<Link href="/olap-explorer?tab=reports" className="btn btn-ghost">Report Center</Link>} />
               <Breakdown
                 rows={categoryTop.slice(0, 10).map((r, i) => ({
                   key: `${r.category}-${r.organization}-${i}`,
@@ -422,6 +432,7 @@ export default function BiAnalyticsScreen() {
                   tone: seriesClass(orgIndex(r.organization)),
                   detail: `${countFmt(r.orders)} orders · margin ${r.gross_margin_pct != null ? pctValue(r.gross_margin_pct, 1) : "N/A"}`,
                   share: categoryTotal > 0 ? Number(r.net_sales || 0) / categoryTotal : null,
+                  shareOf: "sales before returns",
                 }))}
                 empty="No completed sales in this period."
               />
