@@ -86,8 +86,8 @@ def sync_org(cur, org_code: str) -> None:
     # 1. Purchase Receipts
     try:
         receipts = fetch_v14_all(url, key, token, "v14_purchase_receipts")
-        for r in receipts:
-            cur.execute(
+        if receipts:
+            cur.executemany(
                 """
                 insert into core.fact_purchase_receipts (
                   org_key, source_receipt_item_id, receipt_id, purchase_id, source_variant_id,
@@ -106,20 +106,23 @@ def sync_org(cur, org_code: str) -> None:
                   received_qty = excluded.received_qty,
                   damaged_or_returned_qty = excluded.damaged_or_returned_qty
                 """,
-                (
-                    org_key,
-                    str(r["source_receipt_item_id"]),
-                    r.get("receipt_id"),
-                    r.get("purchase_id"),
-                    r.get("source_variant_id"),
-                    r.get("supplier_id"),
-                    r.get("supplier_name") or "Unknown",
-                    r.get("promised_receipt_date"),
-                    r.get("actual_receipt_date"),
-                    r.get("received_at"),
-                    int(r.get("received_qty") or 0),
-                    r.get("damaged_or_returned_qty"),
-                ),
+                [
+                    (
+                        org_key,
+                        str(r["source_receipt_item_id"]),
+                        r.get("receipt_id"),
+                        r.get("purchase_id"),
+                        r.get("source_variant_id"),
+                        r.get("supplier_id"),
+                        r.get("supplier_name") or "Unknown",
+                        r.get("promised_receipt_date"),
+                        r.get("actual_receipt_date"),
+                        r.get("received_at"),
+                        int(r.get("received_qty") or 0),
+                        r.get("damaged_or_returned_qty"),
+                    )
+                    for r in receipts
+                ],
             )
         print(f"[{org_code}] v14_purchase_receipts: {len(receipts)} upserted.")
     except urllib.error.HTTPError as exc:
@@ -132,8 +135,8 @@ def sync_org(cur, org_code: str) -> None:
     # 2. Inventory Movements
     try:
         moves = fetch_v14_all(url, key, token, "v14_inventory_movements")
-        for m in moves:
-            cur.execute(
+        if moves:
+            cur.executemany(
                 """
                 insert into core.fact_inventory_movements (
                   org_key, source_movement_id, source_variant_id, movement_type,
@@ -148,17 +151,20 @@ def sync_org(cur, org_code: str) -> None:
                   receipt_id = excluded.receipt_id,
                   stock_receipt_date = excluded.stock_receipt_date
                 """,
-                (
-                    org_key,
-                    str(m["source_movement_id"]),
-                    m.get("source_variant_id"),
-                    m.get("movement_type") or "unknown",
-                    int(m.get("quantity_delta") or 0),
-                    m.get("movement_timestamp"),
-                    m.get("opening_units"),
-                    m.get("receipt_id"),
-                    m.get("stock_receipt_date"),
-                ),
+                [
+                    (
+                        org_key,
+                        str(m["source_movement_id"]),
+                        m.get("source_variant_id"),
+                        m.get("movement_type") or "unknown",
+                        int(m.get("quantity_delta") or 0),
+                        m.get("movement_timestamp"),
+                        m.get("opening_units"),
+                        m.get("receipt_id"),
+                        m.get("stock_receipt_date"),
+                    )
+                    for m in moves
+                ],
             )
         print(f"[{org_code}] v14_inventory_movements: {len(moves)} upserted.")
     except Exception as exc:
@@ -167,8 +173,8 @@ def sync_org(cur, org_code: str) -> None:
     # 3. Product Variants
     try:
         variants = fetch_v14_all(url, key, token, "v14_product_variants")
-        for v in variants:
-            cur.execute(
+        if variants:
+            cur.executemany(
                 """
                 insert into core.dim_product_variant (
                   org_key, source_product_id, source_variant_id, sku, product_name, category,
@@ -188,21 +194,24 @@ def sync_org(cur, org_code: str) -> None:
                   price_php = excluded.price_php,
                   updated_at = now()
                 """,
-                (
-                    org_key,
-                    str(v.get("source_product_id") or v["source_variant_id"]),
-                    str(v["source_variant_id"]),
-                    v.get("sku"),
-                    v.get("product_name"),
-                    v.get("category"),
-                    v.get("size"),
-                    v.get("color"),
-                    v.get("material"),
-                    v.get("sport_tag"),
-                    v.get("season"),
-                    v.get("audience"),
-                    v.get("price_php"),
-                ),
+                [
+                    (
+                        org_key,
+                        str(v.get("source_product_id") or v["source_variant_id"]),
+                        str(v["source_variant_id"]),
+                        v.get("sku"),
+                        v.get("product_name"),
+                        v.get("category"),
+                        v.get("size"),
+                        v.get("color"),
+                        v.get("material"),
+                        v.get("sport_tag"),
+                        v.get("season"),
+                        v.get("audience"),
+                        v.get("price_php"),
+                    )
+                    for v in variants
+                ],
             )
         print(f"[{org_code}] v14_product_variants: {len(variants)} upserted.")
     except Exception as exc:
