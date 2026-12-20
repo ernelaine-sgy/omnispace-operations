@@ -7,7 +7,7 @@ create or replace function omnispace_sync.get_v14_page(
   updated_since timestamptz default '1970-01-01T00:00:00Z',
   after_key text default null,
   updated_until timestamptz default null,
-  limit int default 100
+  "limit" int default 100
 ) returns jsonb
 language plpgsql
 stable
@@ -16,7 +16,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
-  v_limit int := least(greatest(coalesce(limit, 100), 1), 1000);
+  v_limit int := least(greatest(coalesce("limit", 100), 1), 1000);
   v_since timestamptz := coalesce(updated_since, '1970-01-01T00:00:00Z');
   v_until timestamptz := coalesce(updated_until, now());
   v_rows jsonb := '[]'::jsonb;
