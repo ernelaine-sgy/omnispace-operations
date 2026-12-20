@@ -1,13 +1,16 @@
 # Hourly warehouse load: runs loader/actions_sync.py on GitHub's servers, so no computer has to be on.
 #
 # Nothing runs on the schedule until the repository variable OMNISPACE_SYNC_ENABLED is set to true.
-# A manual run (Actions > warehouse-sync > Run workflow) works either way, and can be a read-only `check`.
+# A manual run (Actions > warehouse-sync > Run workflow) works either way, and can be a read-only `check`, or a
+# `replay` that reads the organizations named in replay_orgs again from replay_since (history that an earlier first
+# load skipped). A replay does not move the hourly watermark; central-sync copies what it stored afterwards.
 #
 # Settings > Secrets and variables > Actions
 #   Secrets:   OMNISPACE_WAREHOUSE_DSN, OMNISPACE_ZPU_URL, OMNISPACE_ZPU_PUBLISHABLE_KEY,
 #              OMNISPACE_ZPU_SYNC_EMAIL, OMNISPACE_ZPU_SYNC_PASSWORD  (KPOP and PSG: same names with KPOP / PSG)
 #   Variables: OMNISPACE_SYNC_ENABLED (true to start the hourly runs), OMNISPACE_ORGS (default ZPU),
-#              OMNISPACE_INITIAL_SINCE (first-load start, default 2026-11-30T16:00:00.000Z = 1 Dec 00:00 Manila),
+#              OMNISPACE_INITIAL_SINCE (first-load start, default 2023-11-30T16:00:00.000Z = 1 Dec 2023 00:00 Manila,
+#              so an organization's first load brings its whole history; only entities never loaded use it),
 #              OMNISPACE_FULL_LOGS (true shows the loader's full output, honoured only in a private repository),
 #              OMNISPACE_MAX_DB_MB (a sync loads nothing once the warehouse database is this big, default 400)
 # Use Supabase's Session pooler connection string for the DSN: GitHub's runners have no IPv6, which the direct
@@ -23,10 +26,18 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "sync loads new changes; check signs in and reads one page per entity, loading nothing"
+        description: "sync loads new changes; check signs in and reads one page per entity, loading nothing; replay reads replay_orgs again from replay_since"
         type: choice
-        options: [sync, check]
+        options: [sync, check, replay]
         default: sync
+      replay_orgs:
+        description: "replay only: organization codes, comma separated (each must be in OMNISPACE_ORGS), e.g. PSG"
+        required: false
+        default: ""
+      replay_since:
+        description: "replay only: read from this time (UTC), e.g. 2023-11-30T16:00:00.000Z = 1 Dec 2023 00:00 Manila"
+        required: false
+        default: "2023-11-30T16:00:00.000Z"
 
 permissions:
   contents: read
@@ -73,7 +84,9 @@ jobs:
         env:
           OMNISPACE_WAREHOUSE_DSN: ${{ secrets.OMNISPACE_WAREHOUSE_DSN }}
           OMNISPACE_ORGS: ${{ vars.OMNISPACE_ORGS || 'ZPU' }}
-          OMNISPACE_INITIAL_SINCE: ${{ vars.OMNISPACE_INITIAL_SINCE || '2026-11-30T16:00:00.000Z' }}
+          OMNISPACE_INITIAL_SINCE: ${{ vars.OMNISPACE_INITIAL_SINCE || '2023-11-30T16:00:00.000Z' }}
+          OMNISPACE_REPLAY_ORGS: ${{ inputs.replay_orgs || '' }}
+          OMNISPACE_REPLAY_SINCE: ${{ inputs.replay_since || '' }}
           OMNISPACE_FULL_LOGS: ${{ steps.logs.outputs.full }}
           OMNISPACE_RUN_TIMEOUT_S: "2400"
           OMNISPACE_MAX_DB_MB: ${{ vars.OMNISPACE_MAX_DB_MB || '400' }}

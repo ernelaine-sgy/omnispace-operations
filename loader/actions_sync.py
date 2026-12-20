@@ -3,6 +3,9 @@
 
   python3 loader/actions_sync.py sync     # incremental sync of every org in OMNISPACE_ORGS (the hourly run)
   python3 loader/actions_sync.py check    # read-only: sign in, meta and one page per entity; loads nothing
+  python3 loader/actions_sync.py replay   # read again from OMNISPACE_REPLAY_SINCE for the orgs in
+                                          # OMNISPACE_REPLAY_ORGS (history that a first load skipped);
+                                          # the hourly watermark is not moved
 
 Why a wrapper:
   * Missing secrets are listed by NAME before anything starts, so a run with a secret not yet added fails
@@ -44,7 +47,11 @@ HINTS = {
                       "SYNC_PASSWORD secrets.",
     "ACCESS_DENIED": "The store refused the sync user: it is not in the store's OmniSpace allow-list.",
     "WINDOW_EXPIRED": "A read window was older than the store keeps; it was discarded and not used as a checkpoint.",
+    "INVALID_SCHEMA": "The store's Data API does not expose the omnispace_sync schema. In the store's Supabase project, "
+                      "add omnispace_sync under Project Settings > Data API > Exposed schemas (the gateway script "
+                      "must be installed there too), then run the sync again.",
 }
+SINCE_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
 
 
 # Known causes of a failed warehouse connection. Matched against the loader's hidden output; only the fixed
@@ -88,6 +95,28 @@ def clean_env(environ) -> dict:
 
 def orgs_from_env(env) -> list[str]:
     return [o.strip().upper() for o in (env.get("OMNISPACE_ORGS") or "").split(",") if o.strip()]
+
+
+def replay_args(env) -> tuple[list[str] | None, str | None]:
+    """Loader arguments for `replay`, or a fixed sentence saying what is wrong. Only organizations that are also in
+    OMNISPACE_ORGS can be read again, because only those have their connection secrets checked."""
+    orgs = [o.strip().upper() for o in (env.get("OMNISPACE_REPLAY_ORGS") or "").split(",") if o.strip()]
+    since = env.get("OMNISPACE_REPLAY_SINCE") or ""
+    if not orgs:
+        return None, "Name the organization(s) to read again in OMNISPACE_REPLAY_ORGS, for example PSG."
+    if not all(ORG_RE.fullmatch(o) for o in orgs):
+        return None, "OMNISPACE_REPLAY_ORGS must be organization codes separated by commas, for example PSG,KPOP."
+    configured = orgs_from_env(env)
+    outside = [o for o in orgs if o not in configured]
+    if outside:
+        return None, ("Only organizations in OMNISPACE_ORGS can be read again; not in it: " + ", ".join(outside)
+                      + ".")
+    if not SINCE_RE.fullmatch(since):
+        return None, "OMNISPACE_REPLAY_SINCE must look like 2023-11-30T16:00:00.000Z."
+    args = ["replay-window"]
+    for o in orgs:
+        args += ["--org", o]
+    return args + ["--since", since], None
 
 
 def missing_settings(env) -> list[str]:
@@ -140,7 +169,8 @@ def summarize(output: str, command: str) -> list[str]:
         return summarize_check(output)
     for ln in lines:
         if m := _RUN.match(ln):
-            code = f" ({m[4]})" + (f". {HINTS[m[4]]}" if m[4] in HINTS else "") if m[4] else ""
+            hint_key = "INVALID_SCHEMA" if m[4] == "GATEWAY_ERROR" and "Invalid schema" in ln else m[4]
+            code = f" ({m[4]})" + (f". {HINTS[hint_key]}" if hint_key in HINTS else "") if m[4] else ""
             out.append(f"{m[1]}: run {m[2]} {m[3]}{code}")
         elif m := _BATCH.match(ln):
             out.append(f"  {m[1]} {m[2]}")
@@ -238,8 +268,8 @@ def github_summary(lines, code_meaning):
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else "sync"
-    if command not in ("sync", "check"):
-        print("usage: actions_sync.py sync|check")
+    if command not in ("sync", "check", "replay"):
+        print("usage: actions_sync.py sync|check|replay")
         return 1
     env = clean_env(os.environ)
     full = env.get("OMNISPACE_FULL_LOGS", "").lower() == "true"
@@ -253,7 +283,16 @@ def main(argv=None) -> int:
         github_summary(missing, "Not run: settings missing (names below).")
         return 1
 
-    if command == "sync":
+    loader_args = [command]
+    if command == "replay":
+        loader_args, why = replay_args(env)
+        if why:
+            print(why)
+            print("Not run: nothing was loaded.")
+            github_summary([why], "Not run: nothing was loaded.")
+            return 1
+
+    if command in ("sync", "replay"):
         limit = float(env.get("OMNISPACE_MAX_DB_MB") or 400)
         size, why = database_mb(env["OMNISPACE_WAREHOUSE_DSN"])
         if size is None:
@@ -270,7 +309,7 @@ def main(argv=None) -> int:
             github_summary([msg], "Stopped: database size limit reached.")
             return 1
 
-    cmd = [sys.executable, "-m", "omnispace_loader", command]
+    cmd = [sys.executable, "-m", "omnispace_loader", *loader_args]
     if full:
         cmd.append("-v")
     try:
@@ -284,7 +323,8 @@ def main(argv=None) -> int:
         print(f"The loader did not finish within {TIMEOUT_S} seconds and was stopped. "
               "The next run resumes from the last committed page.")
 
-    lines = mask(output, env).splitlines() if full else [mask(ln, env) for ln in summarize(output, command)]
+    shown_as = "sync" if command == "replay" else command  # a replay prints the same run and batch lines
+    lines = mask(output, env).splitlines() if full else [mask(ln, env) for ln in summarize(output, shown_as)]
     for ln in lines:
         print(ln)
 
