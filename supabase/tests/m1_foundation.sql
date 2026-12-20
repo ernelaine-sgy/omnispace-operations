@@ -115,7 +115,12 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
       'api.action_close','api.action_create','api.action_update','api.admin_evaluate_insights','api.admin_map_category',
       'api.admin_set_insight_rule','api.drill_lines_v1','api.insight_acknowledge','api.insight_dismiss','api.kpi_summary_v1',
       'api.notifications_mark_read','api.profit_bridge_v1','app.can_see_org',
-      'reporting.drill_dimensions','reporting.filter_sql','reporting.return_dimensions']) x
+      'reporting.drill_dimensions','reporting.filter_sql','reporting.return_dimensions',
+      -- Phase 2-6 & in-app forecast RPCs (migrations 43-46, 50)
+      'api.admin_create_dq_issue','api.admin_create_risk_item','api.admin_import_csv_rows','api.admin_list_account_monitoring',
+      'api.admin_update_dq_issue','api.create_collab_thread','api.create_data_request','api.delete_olap_query',
+      'api.generate_baseline_forecast','api.post_collab_message','api.review_reorder_recommendation','api.save_olap_query',
+      'api.update_data_request_status','app.can_access_org','app.user_org_key']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
              or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null)
@@ -129,6 +134,14 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
         and (x not in ('api.action_close','api.action_create','api.action_update','api.admin_evaluate_insights',
                        'api.admin_set_insight_rule','api.insight_acknowledge','api.insight_dismiss','api.notifications_mark_read')
              or to_regclass('decision.insight') is not null)
+        and (x not in ('api.admin_create_dq_issue','api.admin_create_risk_item','api.admin_list_account_monitoring',
+                       'api.admin_update_dq_issue','api.create_collab_thread','api.create_data_request',
+                       'api.post_collab_message','api.update_data_request_status','app.can_access_org','app.user_org_key')
+             or to_regprocedure('app.user_org_key()') is not null)
+        and (x not in ('api.save_olap_query','api.delete_olap_query') or to_regprocedure('api.save_olap_query(text,jsonb,boolean)') is not null)
+        and (x <> 'api.review_reorder_recommendation' or to_regprocedure('api.review_reorder_recommendation(bigint,text,text)') is not null)
+        and (x <> 'api.admin_import_csv_rows' or to_regprocedure('api.admin_import_csv_rows(text,text,jsonb,text)') is not null)
+        and (x <> 'api.generate_baseline_forecast' or to_regprocedure('api.generate_baseline_forecast(text,integer)') is not null)
       order by x collate "C")
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('authenticated',p.oid,'EXECUTE')),
