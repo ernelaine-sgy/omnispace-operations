@@ -13,6 +13,7 @@ import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from 
 import { createDemoStore } from "../lib/platformDemo";
 import { EXEC_RANGES, agoLabel, attentionItems, buildExecutiveView, execBounds, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
 import { StoreMultiples } from "./ExecCharts";
+import EChartBox from "./EChartBox";
 import ProfitBridgePanel from "./ProfitBridgePanel";
 import { recognizedRows } from "../lib/decision.js";
 import { Badge, Breakdown, CardHead, Kpi, MtdBars, PageTitle, PeriodPicker, PeriodStrip, seriesClass } from "./ui";
@@ -144,6 +145,7 @@ export default function ExecutiveScreen() {
   const [source, setSource] = useState("warehouse");
   const [rangeKey, setRangeKey] = useState("30d");
   const [sort, setSort] = useState("sales");
+  const [shareMetric, setShareMetric] = useState("sales"); // sales | profit
   const [state, setState] = useState({ status: "loading", data: null, error: null, at: null });
   const bounds = useMemo(() => execBounds(rangeKey, today), [rangeKey, today]);
 
@@ -308,7 +310,66 @@ export default function ExecutiveScreen() {
             </p>
           ) : null}
 
-          {/* 2. Are we on track this month, and what needs a decision. */}
+          {/* 2. Visual comparison: shared sales trend + store share donut. */}
+          <div className="dashboard-grid">
+            <section className="card trend-panel">
+              <CardHead title="Daily net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · compare stores together or view trends side-by-side`} />
+              <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
+            </section>
+            <div className="dashboard-side">
+              <section className="card">
+                <CardHead
+                  title="Store share"
+                  subtitle={shareMetric === "sales" ? "Share of net sales in the period" : "Share of gross profit in the period"}
+                  action={
+                    <div className="olap-row" style={{ gap: "4px" }}>
+                      <button type="button" className={shareMetric === "sales" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareMetric("sales")}>
+                        Sales
+                      </button>
+                      <button type="button" className={shareMetric === "profit" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareMetric("profit")}>
+                        Profit
+                      </button>
+                    </div>
+                  }
+                />
+                {live.length ? (
+                  <EChartBox
+                    height={260}
+                    ariaLabel="Store share donut chart"
+                    option={{
+                      color: ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b"],
+                      tooltip: {
+                        trigger: "item",
+                        formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
+                      },
+                      legend: { top: 0, type: "scroll" },
+                      series: [
+                        {
+                          name: shareMetric === "sales" ? "Net sales" : "Gross profit",
+                          type: "pie",
+                          radius: ["44%", "74%"],
+                          center: ["50%", "57%"],
+                          itemStyle: { borderRadius: 4, borderWidth: 2 },
+                          label: { formatter: "{b}: {d}%" },
+                          data: live
+                            .map((s) => ({
+                              name: s.org_name,
+                              value: Math.max(0, Number((shareMetric === "sales" ? s.sales?.net_sales_php : s.sales?.gross_profit_php) || 0)),
+                            }))
+                            .filter((d) => d.value > 0),
+                        },
+                      ],
+                    }}
+                  />
+                ) : (
+                  <p className="muted small">No store has sales in this period.</p>
+                )}
+                {total > 0 ? <p className="muted small mt-2">Total {displayMoney(total)}</p> : null}
+              </section>
+            </div>
+          </div>
+
+          {/* 3. Are we on track this month, and what needs a decision. */}
           <div className="dashboard-grid">
             <section className="card trend-panel">
               <CardHead
@@ -346,38 +407,10 @@ export default function ExecutiveScreen() {
             </div>
           </div>
 
-          {/* 2b. Why profit changed (diagnostic): only stores whose data covers both periods, as for growth. */}
+          {/* 3b. Why profit changed (diagnostic): only stores whose data covers both periods, as for growth. */}
           {source === "warehouse" && view.kpis.compared.length ? (
             <ProfitBridgePanel from={bounds.from} to={bounds.to} prevFrom={bounds.prevFrom} prevTo={bounds.prevTo} orgCodes={view.kpis.compared} />
           ) : null}
-
-          {/* 3. How sales moved, and how the stores compare. */}
-          <div className="dashboard-grid">
-            <section className="card trend-panel">
-              <CardHead title="Daily net sales by store" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · thick line: 7-day average · each store on its own scale`} />
-              <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
-            </section>
-            <div className="dashboard-side">
-              <section className="card">
-                <CardHead title="Store comparison" subtitle="Share of net sales in the period" />
-                <Breakdown
-                  scaleMax={1}
-                  rows={[...live]
-                    .sort((a, b) => b.sales.net_sales_php - a.sales.net_sales_php)
-                    .map((s) => ({
-                      key: s.org_code,
-                      label: s.org_name,
-                      value: s.sales.share || 0,
-                      display: s.sales.share == null ? "–" : `${(s.sales.share * 100).toFixed(1)}%`,
-                      detail: `${displayMoney(s.sales.net_sales_php)} · margin ${s.sales.gross_margin_pct == null ? "N/A" : pctValue(s.sales.gross_margin_pct)}`,
-                      tone: colour(s.org_code),
-                    }))}
-                  empty="No store has sales in this period."
-                />
-                {total > 0 ? <p className="muted small mt-3">Total {displayMoney(total)}</p> : null}
-              </section>
-            </div>
-          </div>
 
           {/* 4. The detail, one row per store. */}
           <section className="card">
