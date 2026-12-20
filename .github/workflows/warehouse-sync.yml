@@ -90,3 +90,22 @@ jobs:
           OMNISPACE_PSG_SYNC_EMAIL: ${{ secrets.OMNISPACE_PSG_SYNC_EMAIL }}
           OMNISPACE_PSG_SYNC_PASSWORD: ${{ secrets.OMNISPACE_PSG_SYNC_PASSWORD }}
         run: python -I loader/actions_sync.py "${{ inputs.command || 'sync' }}"
+
+      - name: Sync Contract v1.4 analytics (optional)
+        if: ${{ inputs.command != 'check' }}
+        env:
+          OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
+          OMNISPACE_ORGS: ${{ vars.OMNISPACE_ORGS || 'ZPU' }}
+          OMNISPACE_ZPU_URL: ${{ secrets.OMNISPACE_ZPU_URL }}
+          OMNISPACE_ZPU_PUBLISHABLE_KEY: ${{ secrets.OMNISPACE_ZPU_PUBLISHABLE_KEY }}
+          OMNISPACE_ZPU_SYNC_EMAIL: ${{ secrets.OMNISPACE_ZPU_SYNC_EMAIL }}
+          OMNISPACE_ZPU_SYNC_PASSWORD: ${{ secrets.OMNISPACE_ZPU_SYNC_PASSWORD }}
+          OMNISPACE_KPOP_URL: ${{ secrets.OMNISPACE_KPOP_URL }}
+          OMNISPACE_KPOP_PUBLISHABLE_KEY: ${{ secrets.OMNISPACE_KPOP_PUBLISHABLE_KEY }}
+          OMNISPACE_KPOP_SYNC_EMAIL: ${{ secrets.OMNISPACE_KPOP_SYNC_EMAIL }}
+          OMNISPACE_KPOP_SYNC_PASSWORD: ${{ secrets.OMNISPACE_KPOP_SYNC_PASSWORD }}
+          OMNISPACE_PSG_URL: ${{ secrets.OMNISPACE_PSG_URL }}
+          OMNISPACE_PSG_PUBLISHABLE_KEY: ${{ secrets.OMNISPACE_PSG_PUBLISHABLE_KEY }}
+          OMNISPACE_PSG_SYNC_EMAIL: ${{ secrets.OMNISPACE_PSG_SYNC_EMAIL }}
+          OMNISPACE_PSG_SYNC_PASSWORD: ${{ secrets.OMNISPACE_PSG_SYNC_PASSWORD }}
+        run: python -I loader/sync_v14.py
