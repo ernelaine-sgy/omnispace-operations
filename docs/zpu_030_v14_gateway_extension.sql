@@ -63,7 +63,24 @@ begin
          limit v_limit
       ) t;
 
-  elsif entity in ('v14_product_variants', 'v14_promotions') then
+  elsif entity = 'v14_product_variants' then
+    select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb),
+           max(t.source_updated_at),
+           (array_agg(t.source_variant_id order by t.source_updated_at desc, t.source_variant_id desc))[1]
+      into v_rows, v_last_ts, v_last_key
+      from (
+        select *
+          from omnispace_api.v14_product_variants v
+         where v.source_updated_at <= v_until
+           and (
+             v.source_updated_at > v_since
+             or (v.source_updated_at = v_since and after_key is not null and v.source_variant_id > after_key)
+           )
+         order by v.source_updated_at asc, v.source_variant_id asc
+         limit v_limit
+      ) t;
+
+  elsif entity = 'v14_promotions' then
     v_rows := '[]'::jsonb;
 
   else

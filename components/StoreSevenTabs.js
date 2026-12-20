@@ -91,7 +91,7 @@ const STORE_CONFIG = {
 
 export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bounds, orgDetails, today, isAdmin = false }) {
   const [olapState, setOlapState] = useState({ status: "idle", data: null, error: null });
-  const [v14State, setV14State] = useState({ suppliers: [], movements: [], variants: [] });
+  const [v14State, setV14State] = useState({ suppliers: [], movements: [], variants: [], fallbackCatalog: [] });
   const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
   const [reviewBusy, setReviewBusy] = useState(false);
   const [forecastBusy, setForecastBusy] = useState(false);
@@ -115,10 +115,20 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           filters: [{ op: "eq", col: "org_code", val: orgCode }],
           limit: 50,
         }).catch(() => []);
+        let fallbackCatalog = [];
+        if (activeTab === "sales" && (!rows || rows.length === 0)) {
+          fallbackCatalog = await apiSelect("v_inventory_current", {
+            filters: [{ op: "eq", col: "org_code", val: orgCode }],
+            order: "units_sold_30d",
+            ascending: false,
+            limit: 50,
+          }).catch(() => []);
+        }
         if (!cancelled) {
           setV14State((prev) => ({
             ...prev,
             [activeTab === "suppliers" ? "suppliers" : activeTab === "inventory" ? "movements" : "variants"]: rows || [],
+            ...(activeTab === "sales" ? { fallbackCatalog: fallbackCatalog || [] } : {}),
           }));
         }
         if (activeTab === "suppliers" || activeTab === "inventory") return;
@@ -247,18 +257,65 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
         </section>
         {v14State.variants.length ? (
           <section className="card">
-            <CardHead title="Product variants and attributes" subtitle={`${countFmt(v14State.variants.length)} tracked variants`} />
+            <CardHead title="Product variants and attributes" subtitle={`${countFmt(v14State.variants.length)} tracked variants (v1.4)`} />
             <div className="scroll">
               <table>
-                <thead><tr><th>Product</th><th>SKU</th><th>Size</th><th>Color</th><th>Sport / Tags</th></tr></thead>
+                {orgCode === "PSG" ? (
+                  <>
+                    <thead><tr><th>Product</th><th>SKU</th><th>Size</th><th>Color</th><th>Sport / Tags</th></tr></thead>
+                    <tbody>
+                      {v14State.variants.slice(0, 20).map((v) => (
+                        <tr key={v.source_variant_id}>
+                          <td><strong>{v.product_name}</strong><div className="muted small">{v.category || "–"}</div></td>
+                          <td>{v.sku || "–"}</td>
+                          <td>{v.size || "–"}</td>
+                          <td>{v.color || "–"}</td>
+                          <td>{Array.isArray(v.sport_tag) && v.sport_tag.length ? v.sport_tag.join(", ") : "–"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </>
+                ) : (
+                  <>
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>SKU</th>
+                        <th>Category</th>
+                        <th>{orgCode === "KPOP" ? "Version / Artist" : "Specs / Material"}</th>
+                        <th className="r">Price</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {v14State.variants.slice(0, 20).map((v) => (
+                        <tr key={v.source_variant_id}>
+                          <td><strong>{v.product_name}</strong></td>
+                          <td>{v.sku || "–"}</td>
+                          <td>{v.category || "–"}</td>
+                          <td>{v.material || v.size || v.color || (Array.isArray(v.sport_tag) && v.sport_tag.length ? v.sport_tag.join(", ") : "–")}</td>
+                          <td className="r">{v.price_php != null ? money(v.price_php) : "–"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </>
+                )}
+              </table>
+            </div>
+          </section>
+        ) : v14State.fallbackCatalog.length ? (
+          <section className="card">
+            <CardHead title="Product catalog and stock" subtitle={`${countFmt(v14State.fallbackCatalog.length)} tracked products (v1.3 catalog · awaiting v1.4 variant sync)`} />
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Product</th><th>SKU</th><th className="r">On Hand</th><th className="r">30d Sold</th><th>Status</th></tr></thead>
                 <tbody>
-                  {v14State.variants.slice(0, 20).map((v) => (
-                    <tr key={v.source_variant_id}>
-                      <td><strong>{v.product_name}</strong><div className="muted small">{v.category || "–"}</div></td>
-                      <td>{v.sku || "–"}</td>
-                      <td>{v.size || "–"}</td>
-                      <td>{v.color || "–"}</td>
-                      <td>{Array.isArray(v.sport_tag) && v.sport_tag.length ? v.sport_tag.join(", ") : "–"}</td>
+                  {v14State.fallbackCatalog.slice(0, 20).map((p) => (
+                    <tr key={p.product_key}>
+                      <td><strong>{p.product_name}</strong></td>
+                      <td>{p.sku || "–"}</td>
+                      <td className="r">{countFmt(p.quantity_on_hand)}</td>
+                      <td className="r">{countFmt(p.units_sold_30d)}</td>
+                      <td>{p.stock_status || "–"}</td>
                     </tr>
                   ))}
                 </tbody>
