@@ -106,20 +106,5 @@ end $$;
 revoke all on function integration.generate_automated_targets(numeric) from public, anon, authenticated;
 grant execute on function integration.generate_automated_targets(numeric) to omnispace_worker;
 
-create or replace function api.generate_automated_targets(p_growth_pct numeric default 5.0)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if not (app.has_role('super_admin') or app.has_role('executive')) then
-    raise exception 'FORBIDDEN' using errcode = 'PT403';
-  end if;
-  return integration.generate_automated_targets(p_growth_pct);
-end $$;
-
-grant execute on function api.generate_automated_targets(numeric) to authenticated;
-
 -- Seed automated targets now for any organization missing current/prior month targets
 select integration.generate_automated_targets(5.0);
