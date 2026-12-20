@@ -356,7 +356,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
                 height={220}
                 ariaLabel={`${orgName} stock health donut chart`}
                 option={{
-                  color: ["#10b981", "#f59e0b", "#ef4444"],
+                  color: ["#2f8f5b", "#c27a14", "#c2453d"],
                   tooltip: { trigger: "item", formatter: "{b}: {c} SKUs ({d}%)" },
                   legend: { top: 0 },
                   series: [
@@ -449,7 +449,6 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
               height={260}
               ariaLabel={`${orgName} payment method share donut chart`}
               option={{
-                color: ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899"],
                 tooltip: {
                   trigger: "item",
                   formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
@@ -503,7 +502,6 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
               height={260}
               ariaLabel={`${orgName} supplier received units chart`}
               option={{
-                color: ["#4f46e5"],
                 tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
                 grid: { left: 16, right: 24, top: 16, bottom: 20, containLabel: true },
                 xAxis: { type: "value" },
@@ -557,7 +555,6 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   const fPts = riskState.forecastPoints || [];
   const forecastOption = fPts.length
     ? {
-        color: ["#6366f1", "#0ea5e9", "#94a3b8"],
         tooltip: { trigger: "axis" },
         legend: { top: 0 },
         grid: { left: 56, right: 16, top: 36, bottom: 28 },

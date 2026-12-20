@@ -337,7 +337,6 @@ export default function ExecutiveScreen() {
                     height={260}
                     ariaLabel="Organization share donut chart"
                     option={{
-                      color: ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b"],
                       tooltip: {
                         trigger: "item",
                         formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
@@ -350,7 +349,7 @@ export default function ExecutiveScreen() {
                           radius: ["44%", "74%"],
                           center: ["50%", "57%"],
                           itemStyle: { borderRadius: 4, borderWidth: 2 },
-                          label: { formatter: "{b}: {d}%" },
+                          label: { formatter: "{d}%", fontSize: 12, fontWeight: 600 },
                           data: live
                             .map((s) => ({
                               name: s.org_name,

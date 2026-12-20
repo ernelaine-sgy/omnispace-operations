@@ -1206,10 +1206,10 @@ details > summary::-webkit-details-marker { display: none; }
   --brand-outline: #c9cff3;
   --active-ink: #3a46ad;
   --focus: #5866d8;
-  --chart-violet: #5664d2;
-  --chart-indigo: #2a9d8f;
-  --chart-blue: #b0569a;
-  --chart-cyan: #7a8699;
+  --chart-violet: #4552c4;
+  --chart-indigo: #0891b2;
+  --chart-blue: #7c3aed;
+  --chart-cyan: #2563eb;
   --chart-neutral: #8b95a5;
   --success: #2f8f5b;
   --warning: #c27a14;
@@ -1237,9 +1237,9 @@ details > summary::-webkit-details-marker { display: none; }
   --active-ink: #b4bcfa;
   --focus: #8c97ec;
   --chart-violet: #8c97ec;
-  --chart-indigo: #4fc1b3;
-  --chart-blue: #d488c2;
-  --chart-cyan: #9aa6b8;
+  --chart-indigo: #22d3ee;
+  --chart-blue: #a78bfa;
+  --chart-cyan: #60a5fa;
   --chart-neutral: #8b95a5;
   --elevation: none;
 }
