@@ -13,3 +13,8 @@ supabase/.branches/
 
 # Next.js build output
 .next/
+
+# Local AI agent skills
+.agents/
+skills/
+skills-lock.json
