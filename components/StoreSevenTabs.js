@@ -81,6 +81,7 @@ const STORE_CONFIG = {
 
 export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bounds, orgDetails, today, isAdmin = false }) {
   const [olapState, setOlapState] = useState({ status: "idle", data: null, error: null });
+  const [v14State, setV14State] = useState({ suppliers: [], movements: [], variants: [] });
   const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
   const [reviewBusy, setReviewBusy] = useState(false);
   const [forecastBusy, setForecastBusy] = useState(false);
@@ -89,10 +90,31 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   const money = (v) => displayMoney(v, "PHP");
 
   useEffect(() => {
-    if (activeTab === "overview" || activeTab === "suppliers") return;
+    if (activeTab === "overview") return;
     let cancelled = false;
 
     async function loadTab() {
+      if (source !== "demo" && (activeTab === "suppliers" || activeTab === "inventory" || activeTab === "sales")) {
+        const viewName =
+          activeTab === "suppliers"
+            ? "v_v14_supplier_receipts"
+            : activeTab === "inventory"
+            ? "v_v14_inventory_movements"
+            : "v_v14_product_variants";
+        const rows = await apiSelect(viewName, {
+          filters: [{ op: "eq", col: "org_code", val: orgCode }],
+          limit: 50,
+        }).catch(() => []);
+        if (!cancelled) {
+          setV14State((prev) => ({
+            ...prev,
+            [activeTab === "suppliers" ? "suppliers" : activeTab === "inventory" ? "movements" : "variants"]: rows || [],
+          }));
+        }
+        if (activeTab === "suppliers" || activeTab === "inventory") return;
+      } else if (activeTab === "suppliers" || activeTab === "inventory") {
+        return;
+      }
       if (activeTab === "forecasts") {
         if (source === "demo") {
           setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
@@ -213,7 +235,29 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             />
           ) : null}
         </section>
-        <MissingContractCard title="Store-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} isAdmin={isAdmin} />
+        {v14State.variants.length ? (
+          <section className="card">
+            <CardHead title="Product Variants & Attributes (v1.4)" subtitle={`${countFmt(v14State.variants.length)} tracked variants`} />
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Product</th><th>SKU</th><th>Size</th><th>Color</th><th>Sport / Tags</th></tr></thead>
+                <tbody>
+                  {v14State.variants.slice(0, 20).map((v) => (
+                    <tr key={v.source_variant_id}>
+                      <td><strong>{v.product_name}</strong><div className="muted small">{v.category || "–"}</div></td>
+                      <td>{v.sku || "–"}</td>
+                      <td>{v.size || "–"}</td>
+                      <td>{v.color || "–"}</td>
+                      <td>{Array.isArray(v.sport_tag) && v.sport_tag.length ? v.sport_tag.join(", ") : "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : (
+          <MissingContractCard title="Store-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} isAdmin={isAdmin} />
+        )}
       </div>
     );
   }
@@ -334,7 +378,28 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
               />
             </section>
           ) : null}
-          <MissingContractCard title="Store-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} isAdmin={isAdmin} />
+          {v14State.movements.length ? (
+            <section className="card">
+              <CardHead title="Inventory Movements (v1.4)" subtitle="Stock receipts and adjustments by movement type" />
+              <div className="scroll">
+                <table>
+                  <thead><tr><th>Movement type</th><th className="r">Events</th><th className="r">Net qty delta</th><th>Latest</th></tr></thead>
+                  <tbody>
+                    {v14State.movements.map((m) => (
+                      <tr key={m.movement_type}>
+                        <td><strong>{m.movement_type}</strong></td>
+                        <td className="r">{countFmt(m.movement_count)}</td>
+                        <td className="r">{countFmt(m.net_quantity_delta)}</td>
+                        <td>{m.latest_movement_at ? dateTimeLabel(m.latest_movement_at) : "–"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : (
+            <MissingContractCard title="Store-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} isAdmin={isAdmin} />
+          )}
         </div>
       </div>
     );
@@ -381,6 +446,46 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   }
 
   if (activeTab === "suppliers") {
+    if (v14State.suppliers.length) {
+      return (
+        <div className="grid-2" style={{ alignItems: "start" }}>
+          <section className="card">
+            <CardHead title={`Suppliers & Inbound Receipts (${orgName})`} subtitle={`${countFmt(v14State.suppliers.length)} active suppliers`} />
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Supplier</th><th className="r">Lines</th><th className="r">Received</th><th className="r">Damaged</th><th>Latest receipt</th></tr></thead>
+                <tbody>
+                  {v14State.suppliers.map((s) => (
+                    <tr key={s.supplier_name}>
+                      <td><strong>{s.supplier_name}</strong></td>
+                      <td className="r">{countFmt(s.receipt_lines)}</td>
+                      <td className="r">{countFmt(s.total_received_qty)}</td>
+                      <td className="r">{countFmt(s.total_damaged_qty)}</td>
+                      <td>{s.latest_receipt_date || "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="card">
+            <CardHead title="Units Received by Supplier" subtitle="Inbound volume distribution" />
+            <EChartBox
+              height={260}
+              ariaLabel={`${orgName} supplier received units chart`}
+              option={{
+                color: ["#4f46e5"],
+                tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+                grid: { left: 16, right: 24, top: 16, bottom: 20, containLabel: true },
+                xAxis: { type: "value" },
+                yAxis: { type: "category", inverse: true, data: v14State.suppliers.slice(0, 10).map((s) => s.supplier_name) },
+                series: [{ type: "bar", barMaxWidth: 22, data: v14State.suppliers.slice(0, 10).map((s) => s.total_received_qty) }],
+              }}
+            />
+          </section>
+        </div>
+      );
+    }
     return (
       <MissingContractCard
         title={`Suppliers & Inbound Fulfillment (${orgName})`}
