@@ -117,7 +117,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
       legend: { top: 0, type: "scroll" },
       series: [
         {
-          name: "Net Sales Share",
+          name: "Share of sales",
           type: "pie",
           radius: ["44%", "74%"],
           center: ["50%", "57%"],
@@ -164,8 +164,8 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
 
       <section className="card">
         <CardHead
-          title="Share of net sales"
-          subtitle={shareBy === "category" ? "By category name, all organizations together; top 7 and Other" : shareBy === "payment" ? "By payment method; top 7 and Other" : "By organization"}
+          title="Share of sales"
+          subtitle={shareBy === "category" ? "Sales before returns by category name, all organizations together; top 7 and Other" : shareBy === "payment" ? "Sales before returns by payment method; top 7 and Other" : "Net sales by organization"}
           action={
             <div className="olap-row" style={{ gap: "4px" }}>
               <button type="button" className={shareBy === "category" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareBy("category")}>

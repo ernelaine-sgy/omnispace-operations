@@ -138,7 +138,7 @@ export default function StrategyRiskPanel({ summary, targets, stock, orgLabel })
       {
         id: "R4",
         category: "Strategic",
-        title: "Monthly revenue target shortfall",
+        title: "Monthly net sales target shortfall",
         likelihood:
           scorecard.revAch == null ? 2 : scorecard.revAch >= 95 ? 1 : scorecard.revAch >= 80 ? 3 : 4,
         impact: 4,

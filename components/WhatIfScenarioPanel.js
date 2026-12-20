@@ -68,7 +68,7 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
       <section className="card">
         <CardHead
           title="What-If Scenario Calculator"
-          subtitle={`Test revenue and cost assumptions against ${orgLabel} baseline. ${(coverage * 100).toFixed(0)}% of sales have a product cost; the rest are costed at the same rate.`}
+          subtitle={`Test net sales and cost assumptions against ${orgLabel} baseline. ${(coverage * 100).toFixed(0)}% of sales have a product cost; the rest are costed at the same rate.`}
           action={
             <button
               type="button"
@@ -109,7 +109,7 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.875rem" }}>
               <span>
                 <SlidersHorizontal size={13} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "4px" }} />
-                Revenue change
+                Net sales change
               </span>
               <strong>{signedPct(revChange)}</strong>
             </div>
@@ -120,7 +120,7 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
               step={1}
               value={revChange}
               onChange={(e) => setRevChange(Number(e.target.value))}
-              aria-label="Revenue change percentage"
+              aria-label="Net sales change percentage"
             />
           </label>
 
@@ -160,7 +160,7 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
         <div className="mt-3" style={{ paddingTop: "0.75rem", borderTop: "1px solid var(--line)" }}>
           <MetricList
             rows={[
-              ["Projected net revenue", `${money(projected.revenue)} (baseline ${money(baseRevenue)})`],
+              ["Projected net sales", `${money(projected.revenue)} (baseline ${money(baseRevenue)})`],
               ["Projected COGS", `${money(projected.cogs)} (baseline ${money(baseCogs)})`],
               ["Projected gross profit", `${money(projected.grossProfit)} (${pctValue(projected.grossMargin, 1)})`],
               ["Projected operating expenses", `${money(projected.opex)} (baseline ${money(baseOpex)})`],
@@ -200,7 +200,7 @@ export default function WhatIfScenarioPanel({ summary, orgLabel }) {
             },
             legend: { top: 0 },
             grid: { left: 16, right: 16, top: 40, bottom: 24, containLabel: true },
-            xAxis: { type: "category", data: ["Net revenue", "COGS", "Gross profit", "Operating profit"] },
+            xAxis: { type: "category", data: ["Net sales", "COGS", "Gross profit", "Operating profit"] },
             yAxis: {
               type: "value",
               axisLabel: { formatter: (v) => displayMoney(v) },

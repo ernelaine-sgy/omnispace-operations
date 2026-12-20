@@ -272,7 +272,7 @@ export default function ExecutiveScreen() {
           {/* 1. The four numbers an executive reads first. */}
           <div className="kpi-grid four">
             <Kpi
-              label="Total Revenue (Net sales)"
+              label="Net sales"
               value={displayMoney(k.net_sales_php)}
               note={state.data?.recognized ? "Completed sales after discounts and returns" : "Completed sales after discounts"}
               hint={state.data?.recognized ? "Before tax and shipping. Refunds are taken off on the day of the return (KPI Dictionary)." : "Before tax and shipping. Refunds are shown separately, not taken off."}

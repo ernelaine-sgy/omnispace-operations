@@ -129,7 +129,8 @@ export function MetricList({ rows }) {
 }
 
 // Horizontal bars: one row per item, value on the right, a share line under the bar.
-// rows: [{ key, label, value, display, detail, tone, share }]; `share` (0–1) is printed when given.
+// rows: [{ key, label, value, display, detail, tone, share, shareOf }]; `share` (0–1) is printed when given, as a share
+// of `shareOf` (default "net sales"; say "sales before returns" when the rows come from sale lines).
 // Bars are scaled to `scaleMax` (default: the largest value) so the longest bar is the biggest item.
 export function Breakdown({ rows, scaleMax, empty = "Nothing to show for this period." }) {
   if (!rows.length) return <p className="muted small">{empty}</p>;
@@ -148,7 +149,7 @@ export function Breakdown({ rows, scaleMax, empty = "Nothing to show for this pe
           {r.detail || r.share != null ? (
             <div className="breakdown-meta">
               {r.detail ? <span>{r.detail}</span> : <span />}
-              {r.share != null ? <span className="breakdown-share">{(r.share * 100).toFixed(1)}% of net sales</span> : null}
+              {r.share != null ? <span className="breakdown-share">{(r.share * 100).toFixed(1)}% of {r.shareOf || "net sales"}</span> : null}
             </div>
           ) : null}
         </li>

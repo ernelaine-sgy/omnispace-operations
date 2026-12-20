@@ -341,7 +341,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   <section className="card">
                     <CardHead
                       title="Sales channels"
-                      subtitle={orgDetails.latestChanMonth ? `Share of net sales, ${monthLabel(orgDetails.latestChanMonth)}` : "Share of net sales"}
+                      subtitle={orgDetails.latestChanMonth ? `Share of sales before returns, ${monthLabel(orgDetails.latestChanMonth)}` : "Share of sales before returns"}
                     />
                     <Breakdown
                       scaleMax={100}
@@ -353,7 +353,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                           label: c.channel_type,
                           value: Number(c.net_sales_share_pct || 0),
                           display: money(c.net_sales_php),
-                          detail: `${countFmt(c.orders)} orders · ${pctValue(c.net_sales_share_pct, 1)} of net sales`,
+                          detail: `${countFmt(c.orders)} orders · ${pctValue(c.net_sales_share_pct, 1)} of sales before returns`,
                           tone: seriesClass(i),
                         }))}
                       empty="No channel data for this organization."
