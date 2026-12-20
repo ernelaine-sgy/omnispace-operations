@@ -118,8 +118,8 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
       'reporting.drill_dimensions','reporting.filter_sql','reporting.return_dimensions',
       -- Phase 2-6 & in-app forecast RPCs (migrations 43-46, 50)
       'api.admin_create_dq_issue','api.admin_create_risk_item','api.admin_import_csv_rows','api.admin_list_account_monitoring',
-      'api.admin_update_dq_issue','api.create_collab_thread','api.create_data_request','api.delete_olap_query',
-      'api.generate_baseline_forecast','api.post_collab_message','api.review_reorder_recommendation','api.save_olap_query',
+      'api.admin_update_dq_issue','api.admin_update_risk_item','api.create_collab_thread','api.create_data_request','api.delete_olap_query',
+      'api.generate_baseline_forecast','api.post_collab_message','api.rename_olap_query','api.review_reorder_recommendation','api.save_olap_query',
       'api.update_data_request_status','app.can_access_org','app.user_org_key']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
@@ -142,6 +142,8 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
         and (x <> 'api.review_reorder_recommendation' or to_regprocedure('api.review_reorder_recommendation(bigint,text,text)') is not null)
         and (x <> 'api.admin_import_csv_rows' or to_regprocedure('api.admin_import_csv_rows(text,text,jsonb,text)') is not null)
         and (x <> 'api.generate_baseline_forecast' or to_regprocedure('api.generate_baseline_forecast(text,integer)') is not null)
+        and (x <> 'api.admin_update_risk_item' or to_regprocedure('api.admin_update_risk_item(bigint,text,text)') is not null)
+        and (x <> 'api.rename_olap_query' or to_regprocedure('api.rename_olap_query(bigint,text)') is not null)
       order by x collate "C")
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('authenticated',p.oid,'EXECUTE')),

@@ -103,6 +103,40 @@ export default function UsersScreen() {
     }
   }
 
+  async function resetPassword(targetUser) {
+    const nextPassword = window.prompt(`Enter a new password for ${targetUser.email} (min 8 characters):`);
+    if (nextPassword === null) return;
+    if (nextPassword.length < 8) {
+      setFeedback({ tone: "bad", text: "Password must be at least 8 characters." });
+      return;
+    }
+    setBusyId(targetUser.id);
+    setFeedback({ tone: "", text: "" });
+    try {
+      if (source === "demo") {
+        setFeedback({ tone: "good", text: `Password reset for ${targetUser.email} (demo).` });
+      } else {
+        const { data: sess } = await getSupabase().auth.getSession();
+        const token = sess?.session?.access_token;
+        const res = await fetch("/api/admin/users", {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ userId: targetUser.id, password: nextPassword }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error || "Could not reset password.");
+        setFeedback({ tone: "good", text: `Password updated for ${targetUser.email}.` });
+      }
+    } catch (err) {
+      setFeedback({ tone: "bad", text: err?.message || "Could not reset password." });
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function handleCreateUser(e) {
     e.preventDefault();
     setCreating(true);
@@ -320,14 +354,24 @@ export default function UsersScreen() {
                         {isSelf ? (
                           <span className="muted small">Current session (cannot self-modify)</span>
                         ) : (
-                          <button
-                            type="button"
-                            className={u.is_active ? "ghost olap-small-btn" : "olap-small-btn"}
-                            disabled={busyId === u.id}
-                            onClick={() => toggleActive(u)}
-                          >
-                            {u.is_active ? "Deactivate" : "Activate"}
-                          </button>
+                          <div className="olap-row" style={{ gap: "6px" }}>
+                            <button
+                              type="button"
+                              className={u.is_active ? "ghost olap-small-btn" : "olap-small-btn"}
+                              disabled={busyId === u.id}
+                              onClick={() => toggleActive(u)}
+                            >
+                              {u.is_active ? "Deactivate" : "Activate"}
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost olap-small-btn"
+                              disabled={busyId === u.id}
+                              onClick={() => resetPassword(u)}
+                            >
+                              Reset password
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
