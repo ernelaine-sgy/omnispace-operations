@@ -6,6 +6,8 @@ import { useLiveTick } from "../lib/live";
 import { ChartLine, Percent, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, MetricList, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import BiComparisonCharts from "./BiComparisonCharts";
+import WhatIfScenarioPanel from "./WhatIfScenarioPanel";
+import StrategyRiskPanel from "./StrategyRiskPanel";
 import { targetStatus } from "../lib/kpiMath.js";
 import {
   DataSourceBar,
@@ -205,7 +207,7 @@ export default function BiAnalyticsScreen() {
   const categoryTop = (d?.categoryRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0));
   const categoryTotal = categoryTop.reduce((a, r) => a + Number(r.net_sales || 0), 0);
   const paymentTotal = (d?.paymentRows || []).reduce((a, r) => a + Number(r.net_sales || 0), 0);
-  const TABS = ["Sales", "Finance", "Products", "Inventory"];
+  const TABS = ["Sales", "Finance", "Products", "Inventory", "What-If Scenarios", "Scorecard & Risks"];
 
   return (
     <>
@@ -285,13 +287,15 @@ export default function BiAnalyticsScreen() {
             ))}
           </div>
 
-          <BiComparisonCharts
-            organizations={d.organizations}
-            dailyKpis={d.dailyKpis}
-            categoryRows={d.categoryRows}
-            paymentRows={d.paymentRows}
-            orgFilter={orgFilter}
-          />
+          {tab !== "What-If Scenarios" && tab !== "Scorecard & Risks" ? (
+            <BiComparisonCharts
+              organizations={d.organizations}
+              dailyKpis={d.dailyKpis}
+              categoryRows={d.categoryRows}
+              paymentRows={d.paymentRows}
+              orgFilter={orgFilter}
+            />
+          ) : null}
 
           {tab === "Sales" ? (
             <div className="grid-2">
@@ -445,6 +449,19 @@ export default function BiAnalyticsScreen() {
                 ) : null}
               </section>
             </div>
+          ) : null}
+
+          {tab === "What-If Scenarios" ? (
+            <WhatIfScenarioPanel summary={summary} orgLabel={orgFilter === "ALL" ? "All stores" : orgName(orgFilter)} />
+          ) : null}
+
+          {tab === "Scorecard & Risks" ? (
+            <StrategyRiskPanel
+              summary={summary}
+              targets={targets}
+              stock={stock}
+              orgLabel={orgFilter === "ALL" ? "All stores" : orgName(orgFilter)}
+            />
           ) : null}
         </>
       ) : null}
