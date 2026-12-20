@@ -255,9 +255,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
               </table>
             </div>
           </section>
-        ) : (
-          <MissingContractCard title="Organization-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} isAdmin={isAdmin} />
-        )}
+        ) : null}
       </div>
     );
   }
