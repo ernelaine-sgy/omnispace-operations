@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import EChartBox from "./EChartBox";
 import { CardHead } from "./ui";
 import { compact, displayMoney } from "../lib/format";
+import { comparisonPanels, shortDay } from "../lib/executive.js";
 
 
 // Top 7 slices plus "Other", so every percentage is a share of ALL net sales, not of the slices shown.
@@ -23,7 +24,15 @@ const TREND_METRICS = [
   { key: "orders", label: "Orders", money: false },
 ];
 
-export default function BiComparisonCharts({ organizations = [], dailyKpis = [], categoryRows = [], paymentRows = [], orgFilter = "ALL" }) {
+// Trend layout (QA review, Dec 2026): one small panel per organization, each on its own scale over a shared date
+// axis, because the stores differ about 100 times in size (ZPU sells a few orders a day, the others hundreds).
+// Lines are straight (a smoothed curve dips below the real values), each organization keeps its colour on every
+// chart, and days after an organization's newest synced day are a gap marked "No data synced", never zero.
+const PANEL_H = 96;
+const PANEL_GAP = 34;
+const PANELS_TOP = 34;
+
+export default function BiComparisonCharts({ organizations = [], dailyKpis = [], categoryRows = [], paymentRows = [], orgFilter = "ALL", from = null, to = null }) {
   const [compareMode, setCompareMode] = useState("trend"); // trend | grouped
   const [trendMetric, setTrendMetric] = useState("net_sales_php");
   const [shareBy, setShareBy] = useState("category"); // category | payment | store
@@ -32,6 +41,12 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     const m = {};
     for (const o of organizations) m[o.org_code] = o.org_name;
     return m;
+  }, [organizations]);
+  // An organization's place in the organization order sets its colour, the same as seriesClass on the other charts.
+  const orgIndex = useMemo(() => {
+    const m = {};
+    organizations.forEach((o, i) => (m[o.org_code] = i));
+    return (code) => (code in m ? m[code] : organizations.length);
   }, [organizations]);
 
   const storeTotals = useMemo(() => {
@@ -52,29 +67,61 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     if (!storeTotals.length) return null;
     if (compareMode === "trend") {
       const metric = TREND_METRICS.find((m) => m.key === trendMetric) || TREND_METRICS[0];
-      const dates = [...new Set(dailyKpis.map((r) => r.full_date))].sort();
-      const codes = storeTotals.map((s) => s.code);
-      const lookup = {};
-      for (const r of dailyKpis) {
-        const raw = r[metric.key];
-        lookup[`${r.org_code}|${r.full_date}`] = raw == null ? null : Number(raw);
-      }
+      const known = [...new Set(dailyKpis.map((r) => r.full_date))].sort();
+      const start = from || known[0];
+      const end = to || known[known.length - 1];
+      if (!start || !end) return null;
+      const codes = storeTotals.map((s) => s.code).sort((a, b) => orgIndex(a) - orgIndex(b));
+      const { dates, panels } = comparisonPanels(dailyKpis, codes, start, end, metric.key);
+      const labels = dates.length > 366 ? dates : dates.map((d) => d.slice(5)); // MM-DD repeats across years
+      const fmtValue = (v) => (v == null ? "No data synced" : metric.money ? displayMoney(v, { exact: true }) : Number(v).toLocaleString("en-PH"));
+      const fmtAxis = (v) => (metric.money ? `₱${compact(v)}` : compact(v));
+      const n = panels.length;
+      const topOf = (i) => PANELS_TOP + i * (PANEL_H + PANEL_GAP) + 18;
       return {
-        tooltip: {
-          trigger: "axis",
-          valueFormatter: (v) => (v == null ? "–" : metric.money ? displayMoney(v, { exact: true }) : Number(v).toLocaleString("en-PH")),
-        },
-        legend: { top: 0, type: "scroll" },
-        grid: { left: 56, right: 16, top: 36, bottom: 28 },
-        xAxis: { type: "category", boundaryGap: false, data: dates.map((d) => d.slice(5)) },
-        yAxis: { type: "value", axisLabel: { formatter: (v) => (metric.money ? `₱${compact(v)}` : compact(v)) } },
-        series: codes.map((code) => ({
-          name: orgMap[code] || code,
-          type: "line",
-          smooth: 0.25,
-          showSymbol: false,
-          data: dates.map((dt) => lookup[`${code}|${dt}`] ?? null),
+        tooltip: { trigger: "axis", valueFormatter: fmtValue },
+        axisPointer: { link: [{ xAxisIndex: "all" }] },
+        legend: { top: 0, type: "scroll", selectedMode: false },
+        title: panels.map((p, i) => ({
+          left: 0,
+          top: topOf(i) - 20,
+          text: `${orgMap[p.org_code] || p.org_code}${p.empty ? " · no data synced in this period" : p.through ? ` · no data synced after ${shortDay(p.through)}` : ""}`,
+          textStyle: { fontSize: 12, fontWeight: 500 },
         })),
+        grid: panels.map((p, i) => ({ left: 56, right: 16, top: topOf(i), height: PANEL_H - 18 })),
+        xAxis: panels.map((p, i) => ({
+          type: "category",
+          gridIndex: i,
+          boundaryGap: false,
+          data: labels,
+          axisLabel: { show: i === n - 1 },
+          axisTick: { show: i === n - 1 },
+        })),
+        yAxis: panels.map((p, i) => ({ type: "value", gridIndex: i, splitNumber: 2, axisLabel: { formatter: fmtAxis } })),
+        series: panels.map((p, i) => {
+          const gapFrom = p.empty ? 0 : p.through ? dates.indexOf(p.through) + 1 : -1;
+          return {
+            name: orgMap[p.org_code] || p.org_code,
+            type: "line",
+            smooth: false,
+            xAxisIndex: i,
+            yAxisIndex: i,
+            colorIndex: orgIndex(p.org_code),
+            showSymbol: dates.length <= 35,
+            symbolSize: 4,
+            connectNulls: false,
+            data: p.points,
+            markArea:
+              gapFrom >= 0 && gapFrom < dates.length
+                ? {
+                    silent: true,
+                    itemStyle: { color: "rgba(148, 163, 184, 0.12)" },
+                    label: { show: true, position: "inside", color: "#94a3b8", formatter: "No data synced" },
+                    data: [[{ xAxis: gapFrom }, { xAxis: dates.length - 1 }]], // category indexes
+                  }
+                : undefined,
+          };
+        }),
       };
     }
 
@@ -92,7 +139,9 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
         { name: "Expenses", type: "bar", data: storeTotals.map((s) => Number(s.exp.toFixed(2))) },
       ],
     };
-  }, [storeTotals, compareMode, trendMetric, dailyKpis, orgMap]);
+  }, [storeTotals, compareMode, trendMetric, dailyKpis, orgMap, orgIndex, from, to]);
+
+  const compareHeight = compareMode === "trend" ? PANELS_TOP + Math.max(1, storeTotals.length) * (PANEL_H + PANEL_GAP) + 10 : 300;
 
   const shareOption = useMemo(() => {
     let items = [];
@@ -106,7 +155,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     } else if (shareBy === "payment") {
       items = withOther(paymentRows.map((r) => ({ name: r.payment_method || "Not recorded", value: Math.max(0, Number(r.net_sales || 0)) })));
     } else {
-      items = storeTotals.map((s) => ({ name: orgMap[s.code] || s.code, value: Math.max(0, Number(s.net.toFixed(2))) }));
+      items = storeTotals.map((s) => ({ name: orgMap[s.code] || s.code, value: Math.max(0, Number(s.net.toFixed(2))), colorIndex: orgIndex(s.code) }));
     }
     if (!items.length) return null;
     return {
@@ -127,7 +176,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
         },
       ],
     };
-  }, [shareBy, categoryRows, paymentRows, storeTotals, orgMap]);
+  }, [shareBy, categoryRows, paymentRows, storeTotals, orgMap, orgIndex]);
 
   if (!compareOption && !shareOption) return null;
 
@@ -159,7 +208,11 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
             </div>
           }
         />
-        {compareOption ? <EChartBox option={compareOption} height={300} ariaLabel="Organization comparison chart" /> : <p className="muted small">No data in range.</p>}
+        {compareOption ? (
+          <EChartBox option={compareOption} height={compareHeight} ariaLabel="Organization comparison chart" />
+        ) : (
+          <p className="muted small">No data in range.</p>
+        )}
       </section>
 
       <section className="card">

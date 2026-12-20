@@ -120,6 +120,9 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
     [orgs, selectedOrg]
   );
 
+  // Every organization in the organization order, so the one shown keeps the colour it has on the other screens.
+  const orgNamesInOrder = useMemo(() => Object.fromEntries(orgs.map((o) => [o.org_code, o.org_name || o.org_code])), [orgs]);
+
   const orgDetails = useMemo(() => {
     if (!d || !activeOrg) return null;
     const code = activeOrg.org_code;
@@ -318,7 +321,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                     title="Daily net sales"
                     subtitle={`${activeOrg.org_name} · PHP · days without a sale count as zero${orgDetails.lastSalesDay ? `; no data after ${shortDay(orgDetails.lastSalesDay)}` : ""}`}
                   />
-                  <StoreMultiples byOrg={orgDetails.byOrg} names={{ [activeOrg.org_code]: activeOrg.org_name }} wide />
+                  <StoreMultiples byOrg={orgDetails.byOrg} names={orgNamesInOrder} wide />
                 </section>
 
                 {/* Why this store's gross profit changed: the period ends at the store's own newest sales day, so a store

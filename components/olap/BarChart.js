@@ -12,6 +12,7 @@ import { cellText, dimLabel, formatMeasure, isSubtotalRow, measureInfo, measureL
 //   dimension with every period shown, instead of a bar per row cut at 24 rows.
 // - Stacked bars and donuts only for measures that add up (money and counts), never for a percentage or an average,
 //   and never with the pivot's Total column in the stack.
+// - Lines are straight: a smoothed curve dips below or above the real values between points.
 
 const TIME_DIMS = ["year", "quarter", "month", "day"];
 const MAX_LINES = 8;
@@ -64,7 +65,7 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
         series: cols.map((c) => ({
           name: c.label,
           type: isLine ? "line" : "bar",
-          smooth: isLine ? 0.25 : undefined,
+          smooth: false,
           stack: chartType === "stacked" ? "total" : undefined,
           data: detail.map((r) => (r.cells[c.key] == null ? null : Number(r.cells[c.key]))),
         })),
@@ -106,7 +107,7 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
         series: lines.map((l) => ({
           name: l.name,
           type: isLine ? "line" : "bar",
-          smooth: isLine ? 0.25 : undefined,
+          smooth: false,
           showSymbol: periods.length <= 24,
           connectNulls: false,
           stack: chartType === "stacked" ? "total" : undefined,
@@ -147,7 +148,7 @@ export default function BarChart({ series, measure, data, dims = [], mode = "gro
         grid: { left: 72, right: 20, top: shape.drawn.length > 1 ? 38 : 16, bottom: 48 },
         xAxis: { type: "category", boundaryGap: false, data: labels, axisLabel: { rotate: labels.some((l) => l.length > 10) ? 25 : 0 } },
         yAxis: { type: "value", axisLabel: { formatter: fmtAxis(m0) } },
-        series: shape.drawn.map((m) => ({ name: measureLabel(m), type: "line", smooth: 0.25, data: valuesOf(m) })),
+        series: shape.drawn.map((m) => ({ name: measureLabel(m), type: "line", smooth: false, data: valuesOf(m) })),
       };
     }
 
