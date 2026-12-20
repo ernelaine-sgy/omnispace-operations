@@ -156,7 +156,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
         subtitle="One organization in depth: its connection, sales, targets, channels and stock."
         actions={
           <Link href="/olap-explorer" className="btn btn-secondary">
-            <Table2 size={16} aria-hidden="true" /> Explore in OLAP
+            <Table2 size={16} aria-hidden="true" /> Open OLAP Explorer
           </Link>
         }
       />

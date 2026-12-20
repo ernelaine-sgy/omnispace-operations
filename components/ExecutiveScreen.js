@@ -238,7 +238,7 @@ export default function ExecutiveScreen() {
               <FileText size={16} aria-hidden="true" /> Report Center
             </Link>
             <Link className="btn btn-primary" href="/olap-explorer">
-              <LayoutGrid size={16} aria-hidden="true" /> Explore OLAP
+              <LayoutGrid size={16} aria-hidden="true" /> Open OLAP Explorer
             </Link>
           </>
         }

@@ -33,7 +33,7 @@ export default function BiAnalyticsScreen() {
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
   const [tab, setTab] = useState("Sales");
-  const [rangeKey, setRangeKey] = useState("90d");
+  const [rangeKey, setRangeKey] = useState("30d"); // same default as the Executive Dashboard and Organizations
   const [customRange, setCustomRange] = useState(() => ({ from: "2021-12-01", to: today }));
   const [orgFilter, setOrgFilter] = useState("ALL");
   const [state, setState] = useState({ status: "loading", data: null, error: null });
@@ -216,7 +216,7 @@ export default function BiAnalyticsScreen() {
         subtitle="Sales, finance, products and stock across the organizations, for the period you pick."
         actions={
           <Link href="/olap-explorer" className="btn btn-secondary">
-            <Table2 size={16} aria-hidden="true" /> Build your own view in OLAP
+            <Table2 size={16} aria-hidden="true" /> Open OLAP Explorer
           </Link>
         }
       />
@@ -294,7 +294,8 @@ export default function BiAnalyticsScreen() {
             ))}
           </div>
 
-          {tab !== "What-If Scenarios" && tab !== "Scorecard & Risks" ? (
+          {/* The comparison charts belong to sales; on the other tabs they only repeated themselves. */}
+          {tab === "Sales" ? (
             <BiComparisonCharts
               organizations={d.organizations}
               dailyKpis={d.dailyKpis}
@@ -402,7 +403,7 @@ export default function BiAnalyticsScreen() {
                     ["Gross profit", summary.gross_profit_php == null ? "Not sent" : money(summary.gross_profit_php)],
                     ["Operating expenses", money(summary.expenses_php)],
                     ["Operating profit", summary.operating_profit_php == null ? "Needs product costs" : money(summary.operating_profit_php)],
-                    ["Refunds (not taken off net sales)", money(summary.refund_php)],
+                    [d?.recognized ? "Refunds (already taken off net sales)" : "Refunds (not taken off net sales)", money(summary.refund_php)],
                   ]}
                 />
               </section>
@@ -411,7 +412,7 @@ export default function BiAnalyticsScreen() {
 
           {tab === "Products" ? (
             <section className="card">
-              <CardHead title="Top categories" subtitle="Net sales by organization category, top 10; each organization keeps its own categories" action={<Link href="/olap-explorer?tab=reports" className="btn btn-ghost">Ready reports</Link>} />
+              <CardHead title="Top categories" subtitle="Net sales by organization category, top 10; each organization keeps its own categories" action={<Link href="/olap-explorer?tab=reports" className="btn btn-ghost">Report Center</Link>} />
               <Breakdown
                 rows={categoryTop.slice(0, 10).map((r, i) => ({
                   key: `${r.category}-${r.organization}-${i}`,

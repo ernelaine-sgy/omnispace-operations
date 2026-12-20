@@ -47,13 +47,15 @@ const MEASURE_GROUPS = [
 ];
 const DIM_GROUPS = [...new Set(DIMENSIONS.map((d) => d.group))];
 
+// Ranges end yesterday (Asia/Manila), like the dashboards: a half-finished today would make the numbers differ.
 export function defaultState(today) {
+  const end = addDays(today, -1);
   return {
     dimensions: ["organization", "month"],
     measures: ["net_sales", "orders"],
     mode: "group",
-    dateFrom: addDays(today, -364),
-    dateTo: today,
+    dateFrom: addDays(end, -364),
+    dateTo: end,
     filters: {},
     limit: 1000,
   };
@@ -98,7 +100,7 @@ function SourceBar({ source, setSource }) {
         </button>
       </div>
       ) : null}
-      <span className="muted small">Amounts in PHP · dates in Asia/Manila · Completed sales only</span>
+      <span className="muted small">Amounts in PHP · dates in Asia/Manila · completed sales, before returns</span>
     </div>
   );
 }
@@ -118,6 +120,7 @@ function DemoBanner() {
 
 export default function OlapExplorer({ initialTab = "explorer" }) {
   const today = useMemo(() => manilaToday(), []);
+  const yesterday = addDays(today, -1);
   const [tab, setTab] = useState(initialTab === "reports" ? "reports" : "explorer");
   const [source, setSource] = useState("warehouse");
   const run = useOlapRunner(source, today);
@@ -293,7 +296,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
           Explorer
         </button>
         <button type="button" role="tab" aria-selected={tab === "reports"} className={tab === "reports" ? "on" : ""} onClick={() => setTab("reports")}>
-          Ready-made reports
+          Report Center
         </button>
       </div>
 
@@ -408,11 +411,12 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
                   </label>
                 </div>
                 <div className="olap-row">
-                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(today, -29), dateTo: today }))}>Last 30 days</button>
-                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(today, -364), dateTo: today }))}>Last 12 months</button>
-                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${today.slice(0, 4)}-01-01`, dateTo: today }))}>This year</button>
-                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: "2000-01-01", dateTo: today }))}>All time</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -29), dateTo: yesterday }))}>Last 30 days</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -364), dateTo: yesterday }))}>Last 12 months</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${yesterday.slice(0, 4)}-01-01`, dateTo: yesterday }))}>This year</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -(LIMITS.days - 1)), dateTo: yesterday }))}>Last 5 years</button>
                 </div>
+                <p className="muted small">Complete days only, ending yesterday, as on the dashboards.</p>
               </div>
               <div className="olap-field">
                 <h2>5. Filters</h2>

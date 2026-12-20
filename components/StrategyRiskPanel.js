@@ -24,8 +24,9 @@ export default function StrategyRiskPanel({ summary, targets, stock, orgLabel })
   const scorecard = useMemo(() => {
     const latestMonth = (targets || []).map((t) => t.year_month).sort().pop();
     const latestTargets = (targets || []).filter((t) => t.year_month === latestMonth);
-    const actualRev = latestTargets.reduce((a, t) => a + Number(t.actual_value || 0), 0);
-    const goalRev = latestTargets.reduce((a, t) => a + Number(t.target_value || 0), 0);
+    // v_target_vs_actual sends `actual` and `target_amount_php` (migration 27).
+    const actualRev = latestTargets.reduce((a, t) => a + Number(t.actual || 0), 0);
+    const goalRev = latestTargets.reduce((a, t) => a + Number(t.target_amount_php || 0), 0);
     const revAch = goalRev > 0 ? (actualRev / goalRev) * 100 : null;
 
     const netSales = Number(summary?.net_sales_php || 0);
@@ -187,7 +188,7 @@ export default function StrategyRiskPanel({ summary, targets, stock, orgLabel })
         <section className="card">
           <CardHead
             title="Balanced Scorecard"
-            subtitle={`Strategic objectives across financial, customer, and process perspectives · ${orgLabel}`}
+            subtitle={`${orgLabel} · the sales goal is the monthly target; the other goals are illustrative benchmarks, not targets set by the business`}
             action={<Target size={18} aria-hidden="true" className="muted" />}
           />
           <div className="table-wrap">
@@ -233,7 +234,7 @@ export default function StrategyRiskPanel({ summary, targets, stock, orgLabel })
         </section>
 
         <section className="card">
-          <CardHead title="Goal Achievement (%)" subtitle="100% indicates meeting or beating the strategic benchmark" />
+          <CardHead title="Goal Achievement (%)" subtitle="100% means meeting the goal; goals other than the sales target are illustrative benchmarks" />
           {achSeries.length ? (
             <EChartBox
               height={280}

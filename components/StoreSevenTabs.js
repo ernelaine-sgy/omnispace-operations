@@ -21,13 +21,23 @@ export const STORE_TABS = [
   { key: "forecasts", label: "Forecasts & Risks" },
 ];
 
+// A view whose data the organization does not send yet. Super Admins see which fields are missing and why;
+// executives see one plain line, without contract versions or field lists (QA review, Dec 2026).
 function MissingContractCard({ title, missingFields, reason, isAdmin }) {
+  if (!isAdmin) {
+    return (
+      <section className="card">
+        <CardHead title={title} />
+        <p className="muted small">This organization does not send this data yet.</p>
+      </section>
+    );
+  }
   return (
     <section className="card" style={{ borderLeft: "4px solid var(--warning, #d97706)" }}>
-      <CardHead title={title} subtitle={isAdmin ? "Awaiting Contract v1.4 data from organization" : "Expanded organization feed pending"} />
+      <CardHead title={title} subtitle="Awaiting Contract v1.4 data from organization" />
       <p className="small">
         <Info size={15} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "6px" }} />
-        {isAdmin ? reason : reason.replace(/in Contract v1\.4|Contract v1\.4 attributes|Contract v1\.4 fields|Contract v1\.4/gi, "expanded organization data").replace(/customer-grain OLAP aggregation/gi, "customer-level purchase history")}
+        {reason}
       </p>
       <div className="olap-row mt-2" style={{ flexWrap: "wrap", gap: "6px" }}>
         {missingFields.map((f) => (
@@ -237,7 +247,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
         </section>
         {v14State.variants.length ? (
           <section className="card">
-            <CardHead title="Product Variants & Attributes (v1.4)" subtitle={`${countFmt(v14State.variants.length)} tracked variants`} />
+            <CardHead title="Product variants and attributes" subtitle={`${countFmt(v14State.variants.length)} tracked variants`} />
             <div className="scroll">
               <table>
                 <thead><tr><th>Product</th><th>SKU</th><th>Size</th><th>Color</th><th>Sport / Tags</th></tr></thead>
@@ -378,7 +388,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           ) : null}
           {v14State.movements.length ? (
             <section className="card">
-              <CardHead title="Inventory Movements (v1.4)" subtitle="Stock receipts and adjustments by movement type" />
+              <CardHead title="Inventory movements" subtitle="Stock receipts and adjustments by movement type" />
               <div className="scroll">
                 <table>
                   <thead><tr><th>Movement type</th><th className="r">Events</th><th className="r">Net qty delta</th><th>Latest</th></tr></thead>
