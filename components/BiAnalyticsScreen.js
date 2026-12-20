@@ -87,10 +87,9 @@ export default function BiAnalyticsScreen() {
         const [organizations, dailyKpis, targetsVsActual, channelMonthly, inventory, catRes, payRes] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
-            apiSelect("v_daily_kpis", {
+            apiSelectAll("v_daily_kpis", {
               order: "full_date",
               ascending: true,
-              limit: 2000,
               filters: [
                 { op: "gte", col: "full_date", val: bounds.from },
                 { op: "lte", col: "full_date", val: bounds.to },

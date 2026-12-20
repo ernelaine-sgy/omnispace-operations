@@ -64,10 +64,9 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
             apiSelect("v_org_connections", { order: "org_key", ascending: true }),
             apiSelect("v_source_systems", { order: "source_system_key", ascending: true }),
             apiSelect("v_sync_checkpoints", { order: "last_success_at", ascending: false }),
-            apiSelect("v_daily_kpis", {
+            apiSelectAll("v_daily_kpis", {
               order: "full_date",
               ascending: true,
-              limit: 2000,
               filters: [
                 { op: "gte", col: "full_date", val: bounds.from },
                 { op: "lte", col: "full_date", val: bounds.to },
