@@ -15,7 +15,6 @@ import { movingAverage, shortDay } from "../lib/executive.js";
 import { seriesClass } from "./ui";
 import EChartBox from "./EChartBox";
 
-const ECHART_PALETTE = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899"];
 
 // Round a maximum up to a readable axis top (1, 2, 2.5, 5 × 10^n) and give evenly spaced ticks.
 export function niceAxis(max, steps = 4) {
@@ -157,7 +156,6 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
     if (!series.length || (series.length > 1 && chartMode === "separate")) return null;
     const isIndexed = series.length > 1 && chartMode === "indexed";
     return {
-      color: ECHART_PALETTE,
       tooltip: {
         trigger: "axis",
         valueFormatter: (val) =>
