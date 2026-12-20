@@ -21,7 +21,6 @@ import { countFmt, dateTimeLabel, dayLabel, moneyExact } from "../lib/format";
 const TABS = [
   { key: "connections", label: "Connections & Sync" },
   { key: "batches", label: "Batches & Logs" },
-  { key: "quarantine", label: "Quarantine Review" },
   { key: "reconciliation", label: "Reconciliation" },
   { key: "mapping", label: "Category Mapping" },
   { key: "csv", label: "CSV Import" },
