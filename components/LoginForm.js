@@ -42,14 +42,10 @@ export default function LoginForm() {
           <img className="brand-dark" src="/omnispace-official.svg" alt="" />
         </div>
         <div className="login-copy">
-          <span className="badge badge-info">
-            <span className="badge-dot" />
-            Centralized operations
-          </span>
           <h1>
             Three organizations. <span className="login-gradient">One clear view.</span>
           </h1>
-          <p>OmniSpace brings each organization&apos;s data into one warehouse, so the owner can see sales, margin and data health in one place.</p>
+          <p>Centralized operations for all three organizations. OmniSpace brings their data into one warehouse, so the owner can see sales, margin and data health in one place.</p>
           <ul className="login-features">
             <li>
               <span className="login-feature-icon" aria-hidden="true"><ChartLine size={16} /></span>

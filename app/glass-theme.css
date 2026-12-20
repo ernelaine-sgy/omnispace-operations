@@ -412,3 +412,6 @@ body {
   .login-drop { animation: none; }
   .login-page .login-stage > .login-card:hover { transform: none; }
 }
+
+/* 8. Login logo centred above the story */
+.login-page .login-brand > .brand { justify-self: center; margin-inline: auto; }
