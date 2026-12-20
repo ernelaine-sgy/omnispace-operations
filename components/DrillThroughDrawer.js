@@ -88,7 +88,7 @@ export default function DrillThroughDrawer({ query, onClose }) {
       }
       const header = [
         [`# OmniSpace drill-through (${kind})`],
-        [`# Period ${query.from} to ${query.to}; stores ${query.orgCodes?.join(" ") || "all you can see"}; ${describeFilters(query.filters)}`],
+        [`# Period ${query.from} to ${query.to}; organizations ${query.orgCodes?.join(" ") || "all you can see"}; ${describeFilters(query.filters)}`],
         ["# Amounts in PHP. Customer identifiers are masked."],
       ];
       const cols = rows.length ? Object.keys(rows[0]).filter((c) => c !== "batch_id") : [];
@@ -115,7 +115,7 @@ export default function DrillThroughDrawer({ query, onClose }) {
         <div>
           <h2 id="drill-title">{query.title || "Transactions behind this number"}</h2>
           <p className="small muted">
-            {dayLabel(query.from)} – {dayLabel(query.to)} · {query.orgCodes?.length ? query.orgCodes.join(", ") : "all stores you can see"} ·{" "}
+            {dayLabel(query.from)} – {dayLabel(query.to)} · {query.orgCodes?.length ? query.orgCodes.join(", ") : "all organizations you can see"} ·{" "}
             {describeFilters(query.filters)}
           </p>
         </div>
@@ -201,7 +201,7 @@ export default function DrillThroughDrawer({ query, onClose }) {
                   {kind === "sales" ? (
                     <tr>
                       <th scope="col">Date</th>
-                      <th scope="col">Store</th>
+                      <th scope="col">Organization</th>
                       <th scope="col">Order</th>
                       <th scope="col">Product</th>
                       <th scope="col">Channel</th>
@@ -215,7 +215,7 @@ export default function DrillThroughDrawer({ query, onClose }) {
                   ) : (
                     <tr>
                       <th scope="col">Date</th>
-                      <th scope="col">Store</th>
+                      <th scope="col">Organization</th>
                       <th scope="col">Return</th>
                       <th scope="col">Product</th>
                       <th scope="col">Reason</th>

@@ -24,10 +24,10 @@ export const STORE_TABS = [
 function MissingContractCard({ title, missingFields, reason, isAdmin }) {
   return (
     <section className="card" style={{ borderLeft: "4px solid var(--warning, #d97706)" }}>
-      <CardHead title={title} subtitle={isAdmin ? "Awaiting Contract v1.4 data from store" : "Expanded store feed pending"} />
+      <CardHead title={title} subtitle={isAdmin ? "Awaiting Contract v1.4 data from organization" : "Expanded organization feed pending"} />
       <p className="small">
         <Info size={15} aria-hidden="true" style={{ verticalAlign: "text-bottom", marginRight: "6px" }} />
-        {isAdmin ? reason : reason.replace(/in Contract v1\.4|Contract v1\.4 attributes|Contract v1\.4 fields|Contract v1\.4/gi, "expanded store data").replace(/customer-grain OLAP aggregation/gi, "customer-level purchase history")}
+        {isAdmin ? reason : reason.replace(/in Contract v1\.4|Contract v1\.4 attributes|Contract v1\.4 fields|Contract v1\.4/gi, "expanded organization data").replace(/customer-grain OLAP aggregation/gi, "customer-level purchase history")}
       </p>
       <div className="olap-row mt-2" style={{ flexWrap: "wrap", gap: "6px" }}>
         {missingFields.map((f) => (
@@ -201,7 +201,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
           if (!cancelled) setOlapState({ status: "ready", data: res?.rows || [], error: null });
         }
       } catch (err) {
-        if (!cancelled) setOlapState({ status: "error", data: null, error: explainApiError(err, "Store Analytics") });
+        if (!cancelled) setOlapState({ status: "error", data: null, error: explainApiError(err, "Organization Analytics") });
       }
     }
 
@@ -256,7 +256,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             </div>
           </section>
         ) : (
-          <MissingContractCard title="Store-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} isAdmin={isAdmin} />
+          <MissingContractCard title="Organization-Specific Sales Curves" missingFields={cfg.salesMissing} reason={cfg.salesMissingReason} isAdmin={isAdmin} />
         )}
       </div>
     );
@@ -398,7 +398,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
               </div>
             </section>
           ) : (
-            <MissingContractCard title="Store-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} isAdmin={isAdmin} />
+            <MissingContractCard title="Organization-Specific Inventory Views" missingFields={cfg.invMissing} reason={cfg.invMissingReason} isAdmin={isAdmin} />
           )}
         </div>
       </div>
@@ -548,7 +548,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
       <section className="card">
         <CardHead
           title={`Active Risks & Alerts (${orgName})`}
-          subtitle={isAdmin ? "Live Decision Support rules & Phase 2 Data Quality issues" : "Active business alerts for this store"}
+          subtitle={isAdmin ? "Live Decision Support rules & Phase 2 Data Quality issues" : "Active business alerts for this organization"}
         />
         {riskState.status === "loading" ? <p className="muted">Loading risks and alerts…</p> : null}
         {riskState.status === "ready" ? (

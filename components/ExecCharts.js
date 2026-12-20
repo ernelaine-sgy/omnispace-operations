@@ -218,7 +218,7 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
       )}
       <details className="chart-values">
         <summary>View exact daily values</summary>
-        <div className="table-wrap" role="region" aria-label="Daily net sales by store" tabIndex={0}>
+        <div className="table-wrap" role="region" aria-label="Daily net sales by organization" tabIndex={0}>
           <table>
             <thead>
               <tr>

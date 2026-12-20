@@ -120,7 +120,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     <div className="grid-2 mb-4" style={{ alignItems: "start" }}>
       <section className="card">
         <CardHead
-          title="Store & Metric Comparison"
+          title="Organization & Metric Comparison"
           subtitle="Compare organizations and financial measures side-by-side"
           action={
             <div className="olap-row" style={{ gap: "4px" }}>
@@ -133,13 +133,13 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
             </div>
           }
         />
-        {compareOption ? <EChartBox option={compareOption} height={300} ariaLabel="Store comparison chart" /> : <p className="muted small">No data in range.</p>}
+        {compareOption ? <EChartBox option={compareOption} height={300} ariaLabel="Organization comparison chart" /> : <p className="muted small">No data in range.</p>}
       </section>
 
       <section className="card">
         <CardHead
           title="Net Sales Share (Donut)"
-          subtitle="Part-to-whole breakdown across categories, payments, or stores"
+          subtitle="Part-to-whole breakdown across categories, payments, or organizations"
           action={
             <div className="olap-row" style={{ gap: "4px" }}>
               <button type="button" className={shareBy === "category" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareBy("category")}>
@@ -149,7 +149,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
                 Payment
               </button>
               <button type="button" className={shareBy === "store" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setShareBy("store")}>
-                Store
+                Organization
               </button>
             </div>
           }

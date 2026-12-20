@@ -185,9 +185,9 @@ const ORG = (org_code, extra = {}) => ({ org_key: 1, org_code, org_name: `${org_
   check(eq(mm, { Z: { count: 2, oldest: "2023-12-15", newest: "2023-12-17" } }), "mismatch summary counts only mismatches (live 'match' and demo 'matched' both ignored)", JSON.stringify(mm));
   check(mismatchesByOrg(null) === null, "no reconciliation access gives null, not an empty pass");
 
-  check(headline([ok]).text === "All 1 live store is healthy." && headline([ok]).tone === "good", "headline when all is well");
-  check(headline([ok, stale, pending]).text === "1 of 2 live stores needs attention. 1 more is not live yet.", "headline counts only live stores", headline([ok, stale, pending]).text);
-  check(headline([pending]).text === "No store is sending data yet. 1 more is not live yet.", "headline with nothing live");
+  check(headline([ok]).text === "All 1 live organization is healthy." && headline([ok]).tone === "good", "headline when all is well");
+  check(headline([ok, stale, pending]).text === "1 of 2 live organizations needs attention. 1 more is not live yet.", "headline counts only live stores", headline([ok, stale, pending]).text);
+  check(headline([pending]).text === "No organization is sending data yet. 1 more is not live yet.", "headline with nothing live");
 }
 
 // ======================================================== C: numbers
@@ -264,11 +264,11 @@ console.log("== D: whole page with a live-like situation");
     },
     { bounds: b, today: TODAY, now: NOW },
   );
-  check(view.headline.text === "3 of 3 live stores need attention. 1 more is not live yet.", "headline matches the live state", view.headline.text);
+  check(view.headline.text === "3 of 3 live organizations need attention. 1 more is not live yet.", "headline matches the live state", view.headline.text);
   const by = Object.fromEntries(view.health.map((s) => [s.org_code, s]));
   check(by.PSG.reasons.some((r) => /22,458 records are held/.test(r)), "PSG says how many records are held", JSON.stringify(by.PSG.reasons));
   check(by.KPOP.reasons.some((r) => /No sales data after 1 Dec/.test(r)), "KPOP says when its sales data stops", JSON.stringify(by.KPOP.reasons));
-  check(by.ZPU.reasons.some((r) => /7 days' totals don't match the store \(from 15 Dec 2023\)/.test(r)), "ZPU names its 7 old mismatches", JSON.stringify(by.ZPU.reasons));
+  check(by.ZPU.reasons.some((r) => /7 days' totals don't match the organization \(from 15 Dec 2023\)/.test(r)), "ZPU names its 7 old mismatches", JSON.stringify(by.ZPU.reasons));
   check(by.NEW.state === "not_live" && view.health[view.health.length - 1].org_code === "NEW", "pending store is listed last as not live");
   check(view.freshness.state === "fresh", "warehouse fresh when any store synced within 3 h");
   check(eq(view.kpis.compared, ["ZPU"]), "only stores whose data covers both periods are compared", JSON.stringify(view.kpis.compared));
