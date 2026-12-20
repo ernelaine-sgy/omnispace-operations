@@ -14,10 +14,10 @@ function readPalette(el) {
     muted: v("--muted", "#56657b"),
     line: v("--line", "#e2e8f0"),
     surface: v("--surface", "#ffffff"),
-    total: v("--chart-indigo", "#4f46e5"),
+    total: v("--chart-violet", "#4f46e5"),
     up: v("--success", "#16a34a"),
     down: v("--error", "#dc2626"),
-    accent: v("--chart-cyan", "#087f97"),
+    accent: v("--chart-indigo", "#087f97"),
     font: css.fontFamily || "Inter, system-ui, sans-serif",
   };
 }

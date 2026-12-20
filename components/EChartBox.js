@@ -88,7 +88,7 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
       backgroundColor: "transparent",
       textStyle: { color: ink, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" },
       ...option,
-      color: seriesPalette(isDark),
+      color: option.color || seriesPalette(isDark),
       legend: option.legend ? { textStyle: { color: ink }, ...option.legend } : undefined,
       tooltip: option.tooltip
         ? {
@@ -99,6 +99,13 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
             ...option.tooltip,
           }
         : undefined,
+      // Labels drawn on the chart use the page's text colour with no dark outline, so they stay readable on glass.
+      series: (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []).map((sr) => ({
+        ...sr,
+        label: sr.label || sr.type === "pie" ? { color: ink, textBorderWidth: 0, textShadowBlur: 0, ...(sr.label || {}) } : sr.label,
+        labelLine: sr.type === "pie" ? { lineStyle: { color: muted }, ...(sr.labelLine || {}) } : sr.labelLine,
+        itemStyle: sr.type === "pie" ? { borderColor: isDark ? "#161b25" : "#ffffff", ...(sr.itemStyle || {}) } : sr.itemStyle,
+      })),
       xAxis: Array.isArray(option.xAxis) ? option.xAxis.map(patchAxis) : patchAxis(option.xAxis),
       yAxis: Array.isArray(option.yAxis) ? option.yAxis.map(patchAxis) : patchAxis(option.yAxis),
     };
