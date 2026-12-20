@@ -407,6 +407,15 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
 
   if (activeTab === "customers") {
     const rows = (olapState.data || []).slice().sort((a, b) => Number(b.net_sales || 0) - Number(a.net_sales || 0));
+    const byPayment = rows.reduce((acc, r) => {
+      const k = r.payment_method || "Other";
+      acc[k] = (acc[k] || 0) + Number(r.net_sales || 0);
+      return acc;
+    }, {});
+    const paymentData = Object.entries(byPayment)
+      .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
+      .filter((d) => d.value > 0)
+      .sort((a, b) => b.value - a.value);
     return (
       <div className="grid-2" style={{ alignItems: "start" }}>
         <section className="card">
@@ -435,12 +444,34 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
             </div>
           ) : null}
         </section>
-        <MissingContractCard
-          title="Repeat Cohorts & Basket Affinity"
-          missingFields={["Repeat Customer Cohorts", "Basket Co-occurrence"]}
-          reason="Repeat-purchase cohorts and basket affinity require customer-grain OLAP aggregation (planned alongside Contract v1.4)."
-          isAdmin={isAdmin}
-        />
+        <section className="card">
+          <CardHead title="Payment Method Share" subtitle="Net sales by payment method" />
+          {paymentData.length ? (
+            <EChartBox
+              height={260}
+              ariaLabel={`${orgName} payment method share donut chart`}
+              option={{
+                color: ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ec4899"],
+                tooltip: {
+                  trigger: "item",
+                  formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
+                },
+                legend: { top: 0, type: "scroll" },
+                series: [
+                  {
+                    type: "pie",
+                    radius: ["45%", "74%"],
+                    center: ["50%", "58%"],
+                    label: { formatter: "{b}: {d}%" },
+                    data: paymentData,
+                  },
+                ],
+              }}
+            />
+          ) : (
+            <p className="muted small">No payment data in this period.</p>
+          )}
+        </section>
       </div>
     );
   }
