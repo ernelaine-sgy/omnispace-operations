@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ArrowRight, ChartLine, Database, ListChecks, Lock, Mail } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { getSupabase } from "../lib/supabase";
 import { APP_NAME, DEMO_ENABLED, homeFor } from "../lib/config";
@@ -45,8 +46,24 @@ export default function LoginForm() {
             <span className="badge-dot" />
             Centralized operations
           </span>
-          <h1>One view across every store.</h1>
+          <h1>
+            One view across <span className="login-gradient">every store.</span>
+          </h1>
           <p>Sales, data health and reports from every connected store, in one place.</p>
+          <ul className="login-features">
+            <li>
+              <span className="login-feature-icon" aria-hidden="true"><ChartLine size={16} /></span>
+              Sales, margin and stock from every connected store
+            </li>
+            <li>
+              <span className="login-feature-icon" aria-hidden="true"><Database size={16} /></span>
+              Data quality checks on every sync
+            </li>
+            <li>
+              <span className="login-feature-icon" aria-hidden="true"><ListChecks size={16} /></span>
+              Action Center insights and the OLAP Explorer
+            </li>
+          </ul>
         </div>
       </div>
       <main className="login-panel">
@@ -61,11 +78,15 @@ export default function LoginForm() {
           <form onSubmit={onSubmit}>
             <label className="field">
               <span>Email address</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+              <span className="login-input">
+                <span className="login-input-icon" aria-hidden="true"><Mail size={16} /></span>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+              </span>
             </label>
             <label className="field">
               <span>Password</span>
               <span className="password-input">
+                <span className="login-input-icon" aria-hidden="true"><Lock size={16} /></span>
                 <input
                   type={show ? "text" : "password"}
                   value={password}
@@ -81,6 +102,7 @@ export default function LoginForm() {
             {error ? <div className="form-error">{error}</div> : null}
             <button type="submit" className="btn btn-primary full" disabled={busy}>
               {busy ? "Signing in…" : "Sign in"}
+              {busy ? null : <ArrowRight size={16} aria-hidden="true" />}
             </button>
           </form>
 
