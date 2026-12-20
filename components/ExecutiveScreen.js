@@ -332,38 +332,44 @@ export default function ExecutiveScreen() {
                     </div>
                   }
                 />
-                {live.length ? (
-                  <EChartBox
-                    height={260}
-                    ariaLabel="Organization share donut chart"
-                    option={{
-                      tooltip: {
-                        trigger: "item",
-                        formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
-                      },
-                      legend: { top: 0, type: "scroll" },
-                      series: [
-                        {
-                          name: shareMetric === "sales" ? "Net sales" : "Gross profit",
-                          type: "pie",
-                          radius: ["44%", "74%"],
-                          center: ["50%", "57%"],
-                          itemStyle: { borderRadius: 4, borderWidth: 2 },
-                          label: { formatter: "{d}%", fontSize: 12, fontWeight: 600 },
-                          data: live
-                            .map((s) => ({
-                              name: s.org_name,
-                              value: Math.max(0, Number((shareMetric === "sales" ? s.sales?.net_sales_php : s.sales?.gross_profit_php) || 0)),
-                            }))
-                            .filter((d) => d.value > 0),
-                        },
-                      ],
-                    }}
-                  />
-                ) : (
-                  <p className="muted small">No organization has sales in this period.</p>
-                )}
-                {total > 0 ? <p className="muted small mt-2">Total {displayMoney(total)}</p> : null}
+                {(() => {
+                  const shareData = live
+                    .map((s) => ({
+                      name: s.org_name,
+                      value: Math.max(0, Number((shareMetric === "sales" ? s.sales?.net_sales_php : s.sales?.gross_profit_php) || 0)),
+                    }))
+                    .filter((d) => d.value > 0);
+                  const shareTotal = shareData.reduce((acc, d) => acc + d.value, 0);
+                  return shareData.length ? (
+                    <>
+                      <EChartBox
+                        height={260}
+                        ariaLabel="Organization share donut chart"
+                        option={{
+                          tooltip: {
+                            trigger: "item",
+                            formatter: (p) => `${p.name}: ${displayMoney(p.value, { exact: true })} (${p.percent}%)`,
+                          },
+                          legend: { top: 0, type: "scroll" },
+                          series: [
+                            {
+                              name: shareMetric === "sales" ? "Net sales" : "Gross profit",
+                              type: "pie",
+                              radius: ["44%", "74%"],
+                              center: ["50%", "57%"],
+                              itemStyle: { borderRadius: 4, borderWidth: 2 },
+                              label: { formatter: "{d}%", fontSize: 12, fontWeight: 600 },
+                              data: shareData,
+                            },
+                          ],
+                        }}
+                      />
+                      {shareTotal > 0 ? <p className="muted small mt-2">Total {displayMoney(shareTotal)}</p> : null}
+                    </>
+                  ) : (
+                    <p className="muted small">No {shareMetric === "sales" ? "sales" : "gross profit"} data in this period.</p>
+                  );
+                })()}
               </section>
             </div>
           </div>
