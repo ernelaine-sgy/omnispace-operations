@@ -213,7 +213,7 @@ export default function BiAnalyticsScreen() {
     <>
       <PageTitle
         title="BI Analytics"
-        subtitle="Sales, finance, products and stock across the stores, for the period you pick."
+        subtitle="Sales, finance, products and stock across the organizations, for the period you pick."
         actions={
           <Link href="/olap-explorer" className="btn btn-secondary">
             <Table2 size={16} aria-hidden="true" /> Build your own view in OLAP
@@ -226,9 +226,9 @@ export default function BiAnalyticsScreen() {
         status={<DataSourceBar source={source} setSource={setSource} note="" />}
       >
         <label className="field">
-          <span>Store</span>
+          <span>Organization</span>
           <select value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}>
-            <option value="ALL">All stores</option>
+            <option value="ALL">All organizations</option>
             {(d?.organizations || []).map((o) => (
               <option key={o.org_code} value={o.org_code}>
                 {o.org_name}
@@ -314,7 +314,7 @@ export default function BiAnalyticsScreen() {
                 />
               </section>
               <section className="card">
-                <CardHead title="Sales channels" subtitle={channelByStore.month ? `Share of each store's net sales, ${monthLabel(channelByStore.month)}` : "Share of each store's net sales"} />
+                <CardHead title="Sales channels" subtitle={channelByStore.month ? `Share of each organization's net sales, ${monthLabel(channelByStore.month)}` : "Share of each organization's net sales"} />
                 {channelByStore.stores.length ? (
                   <>
                     <div className="legend">
@@ -345,7 +345,7 @@ export default function BiAnalyticsScreen() {
                     </ul>
                   </>
                 ) : (
-                  <p className="muted small">No channel data for this store.</p>
+                  <p className="muted small">No channel data for this organization.</p>
                 )}
               </section>
               <section className="card">
@@ -366,7 +366,7 @@ export default function BiAnalyticsScreen() {
           {tab === "Finance" ? (
             <div className="grid-2">
               <section className="card">
-                <CardHead title="Store comparison" subtitle="Net sales, with gross margin and how much of the sales have a cost" />
+                <CardHead title="Organization comparison" subtitle="Net sales, with gross margin and how much of the sales have a cost" />
                 <Breakdown
                   rows={orgScorecard
                     .filter(({ kpi }) => kpi.net_sales_php > 0)
@@ -386,7 +386,7 @@ export default function BiAnalyticsScreen() {
                 />
               </section>
               <section className="card">
-                <CardHead title="Profit components" subtitle="For the selected stores and period" />
+                <CardHead title="Profit components" subtitle="For the selected organizations and period" />
                 <MetricList
                   rows={[
                     ["Net sales", money(summary.net_sales_php)],
@@ -404,7 +404,7 @@ export default function BiAnalyticsScreen() {
 
           {tab === "Products" ? (
             <section className="card">
-              <CardHead title="Top categories" subtitle="Net sales by store category, top 10; each store keeps its own categories" action={<Link href="/olap-explorer?tab=reports" className="btn btn-ghost">Ready reports</Link>} />
+              <CardHead title="Top categories" subtitle="Net sales by organization category, top 10; each organization keeps its own categories" action={<Link href="/olap-explorer?tab=reports" className="btn btn-ghost">Ready reports</Link>} />
               <Breakdown
                 rows={categoryTop.slice(0, 10).map((r, i) => ({
                   key: `${r.category}-${r.organization}-${i}`,
@@ -423,7 +423,7 @@ export default function BiAnalyticsScreen() {
           {tab === "Inventory" ? (
             <div className="grid-2">
               <section className="card">
-                <CardHead title="Current stock status" subtitle="Latest stock snapshot from each store, independent of the period" />
+                <CardHead title="Current stock status" subtitle="Latest stock snapshot from each organization, independent of the period" />
                 <StockStatus counts={stock.counts} />
               </section>
               <section className="card">
@@ -440,7 +440,7 @@ export default function BiAnalyticsScreen() {
                 )}
                 {stock.exceptions.length > 12 ? (
                   <p className="muted small mt-3">
-                    Showing 12 of {countFmt(stock.exceptions.length)}. Open a store in{" "}
+                    Showing 12 of {countFmt(stock.exceptions.length)}. Open an organization in{" "}
                     <Link className="table-link" href="/organizations">
                       Organizations
                     </Link>{" "}
@@ -452,7 +452,7 @@ export default function BiAnalyticsScreen() {
           ) : null}
 
           {tab === "What-If Scenarios" ? (
-            <WhatIfScenarioPanel summary={summary} orgLabel={orgFilter === "ALL" ? "All stores" : orgName(orgFilter)} />
+            <WhatIfScenarioPanel summary={summary} orgLabel={orgFilter === "ALL" ? "All organizations" : orgName(orgFilter)} />
           ) : null}
 
           {tab === "Scorecard & Risks" ? (
@@ -460,7 +460,7 @@ export default function BiAnalyticsScreen() {
               summary={summary}
               targets={targets}
               stock={stock}
-              orgLabel={orgFilter === "ALL" ? "All stores" : orgName(orgFilter)}
+              orgLabel={orgFilter === "ALL" ? "All organizations" : orgName(orgFilter)}
             />
           ) : null}
         </>

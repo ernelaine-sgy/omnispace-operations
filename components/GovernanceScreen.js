@@ -34,7 +34,7 @@ export default function GovernanceScreen() {
         ],
         controls: [
           { control_id: 1, control_code: "MFA_SUPER_ADMIN", title: "Require TOTP MFA (aal2) for Super Admin writes", status: "pass", evidence: "Enforced via app.admin_gate().", last_checked_at: new Date().toISOString() },
-          { control_id: 2, control_code: "TENANT_RLS", title: "Database-enforced store isolation (RLS)", status: "pass", evidence: "Enforced via app.can_access_org().", last_checked_at: new Date().toISOString() },
+          { control_id: 2, control_code: "TENANT_RLS", title: "Database-enforced organization isolation (RLS)", status: "pass", evidence: "Enforced via app.can_access_org().", last_checked_at: new Date().toISOString() },
         ],
         summary: { total_controls: 2, passed_controls: 2, warning_controls: 0, failed_controls: 0, compliance_score_pct: 100 },
         error: null,

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PageTitle, Badge } from "./ui";
 import { apiSelect, explainApiError } from "../lib/platform";
 
-const ADDITIVITY = { additive: "Adds up across stores and days", semi_additive: "Adds up across products, not across days", non_additive: "Recomputed from totals, never added or averaged" };
+const ADDITIVITY = { additive: "Adds up across organizations and days", semi_additive: "Adds up across products, not across days", non_additive: "Recomputed from totals, never added or averaged" };
 
 export default function KpiDictionaryScreen() {
   const [state, setState] = useState({ status: "loading" });
@@ -43,7 +43,7 @@ export default function KpiDictionaryScreen() {
           </div>
           <p className="fine-print">
             Proposed definitions apply now and stay marked until Finance approves them (specification 07). Ratios are always worked out from summed
-            amounts, never by averaging the stores' own percentages.
+            amounts, never by averaging the organizations' own percentages.
           </p>
           <div className="dictionary">
             {rows.map((r) => (
@@ -52,7 +52,7 @@ export default function KpiDictionaryScreen() {
                   <h2>{r.metric_name}</h2>
                   <span className="insight-badges">
                     <Badge tone={r.status === "approved" ? "success" : "warning"}>{r.status === "approved" ? "Approved" : "Proposed"}</Badge>
-                    {!r.available ? <Badge tone="neutral">Waiting for store data</Badge> : null}
+                    {!r.available ? <Badge tone="neutral">Waiting for organization data</Badge> : null}
                     <Badge tone="info">{r.unit}</Badge>
                   </span>
                 </header>

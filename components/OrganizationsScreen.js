@@ -153,7 +153,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
     <>
       <PageTitle
         title="Organizations"
-        subtitle="One store in depth: its connection, sales, targets, channels and stock."
+        subtitle="One organization in depth: its connection, sales, targets, channels and stock."
         actions={
           <Link href="/olap-explorer" className="btn btn-secondary">
             <Table2 size={16} aria-hidden="true" /> Explore in OLAP
@@ -183,9 +183,9 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
       {state.status === "ready" && d ? (
         <>
-          <div className="scope-group mb-4" role="group" aria-label="Choose a store">
+          <div className="scope-group mb-4" role="group" aria-label="Choose an organization">
             <span className="scope-label" aria-hidden="true">
-              <Building2 size={17} /> Store
+              <Building2 size={17} /> Organization
             </span>
             {orgs.map((o) => {
               const isSelected = activeOrg?.org_code === o.org_code;
@@ -225,13 +225,13 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
               <section className="card">
                 <CardHead title={activeOrg.org_name} subtitle={`${activeOrg.org_code} · waiting for approval`} action={<StatusBadge value={activeOrg.registry_status} />} />
                 <p className="small">
-                  This store stays switched off until its organization code and data mappings are approved. Nothing is
+                  This organization stays switched off until its organization code and data mappings are approved. Nothing is
                   connected or synced until then.
                 </p>
               </section>
             ) : (
               <>
-                <div className="olap-tabs mb-4" role="tablist" aria-label="Store intelligence tabs">
+                <div className="olap-tabs mb-4" role="tablist" aria-label="Organization intelligence tabs">
                   {STORE_TABS.map((t) => (
                     <button
                       key={t.key}
@@ -349,14 +349,14 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                           detail: `${countFmt(c.orders)} orders · ${pctValue(c.net_sales_share_pct, 1)} of net sales`,
                           tone: seriesClass(i),
                         }))}
-                      empty="No channel data for this store."
+                      empty="No channel data for this organization."
                     />
                   </section>
                 </div>
 
                 <div className="grid-2">
                   <section className="card">
-                    <CardHead title="Current stock status" subtitle="Latest stock snapshot sent by the store, independent of the period" />
+                    <CardHead title="Current stock status" subtitle="Latest stock snapshot sent by the organization, independent of the period" />
                     <StockStatus counts={orgDetails.stock} />
                   </section>
                   <section className="card">

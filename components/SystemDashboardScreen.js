@@ -113,7 +113,7 @@ export default function SystemDashboardScreen() {
     <>
       <PageTitle
         title="System Dashboard"
-        subtitle="Whether every store's data is arriving on time and clean. This page reads sync records only, never sales."
+        subtitle="Whether every organization's data is arriving on time and clean. This page reads sync records only, never sales."
         actions={
           <Link className="btn btn-primary" href="/data-integration">
             <Database size={16} aria-hidden="true" /> Data Integration
@@ -122,7 +122,7 @@ export default function SystemDashboardScreen() {
       />
       <PeriodStrip
         title="Sync health"
-        note={`Runs of the last 7 days · a store is stale after 6 hours without a good sync${state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}`}
+        note={`Runs of the last 7 days · an organization is stale after 6 hours without a good sync${state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}`}
         status={
           <>
             {view ? (
@@ -143,7 +143,7 @@ export default function SystemDashboardScreen() {
       {view ? (
         <>
           <div className="kpi-grid four">
-            <Kpi label="Connected stores" value={`${k.connected.value} of ${k.connected.of}`} note="Switched on and synced at least once" icon={Building2} />
+            <Kpi label="Connected organizations" value={`${k.connected.value} of ${k.connected.of}`} note="Switched on and synced at least once" icon={Building2} />
             <Kpi
               label="Run success, 7 days"
               value={k.runSuccess == null ? "N/A" : pctValue(k.runSuccess * 100, 1)}
@@ -153,7 +153,7 @@ export default function SystemDashboardScreen() {
               tone="teal"
             />
             <Kpi label="Records held back, 7 days" value={countFmt(k.rejected)} note="Rejected by checks and waiting for review" icon={CircleAlert} tone="amber" />
-            <Kpi label="Stale stores" value={countFmt(k.breaches)} note="No good sync in the last 6 hours" icon={Timer} tone="amber" />
+            <Kpi label="Stale organizations" value={countFmt(k.breaches)} note="No good sync in the last 6 hours" icon={Timer} tone="amber" />
           </div>
 
           <div className="dashboard-grid">
@@ -175,7 +175,7 @@ export default function SystemDashboardScreen() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="small">Nothing open. Every connected store synced recently with no held records or mismatched days.</p>
+                  <p className="small">Nothing open. Every connected organization synced recently with no held records or mismatched days.</p>
                 )}
                 {view.incidents.length > 8 ? <p className="muted small mt-3">{view.incidents.length - 8} more on Data Integration.</p> : null}
               </section>
@@ -184,19 +184,19 @@ export default function SystemDashboardScreen() {
 
           <section className="card">
             <CardHead
-              title="Stores and datasets"
-              subtitle="Each store's datasets with the time of their last good sync"
+              title="Organizations and datasets"
+              subtitle="Each organization's datasets with the time of their last good sync"
               action={
                 <Link className="btn btn-ghost" href="/data-integration">
                   Open Data Integration
                 </Link>
               }
             />
-            <div className="table-wrap" role="region" aria-label="Stores and datasets" tabIndex={0}>
+            <div className="table-wrap" role="region" aria-label="Organizations and datasets" tabIndex={0}>
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Store</th>
+                    <th scope="col">Organization</th>
                     <th scope="col">Status</th>
                     <th scope="col">Datasets (last good sync)</th>
                     <th scope="col" className="r">Held for review</th>

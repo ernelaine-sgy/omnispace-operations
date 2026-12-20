@@ -19,7 +19,7 @@ export const BRIDGE_GROUPS = [
   ["subcategory", "Subcategory"],
   ["brand", "Brand"],
   ["channel", "Channel"],
-  ["organization", "Store"],
+  ["organization", "Organization"],
   ["product", "Product"],
 ];
 

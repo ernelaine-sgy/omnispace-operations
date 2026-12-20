@@ -143,7 +143,7 @@ export default function StrategyRiskPanel({ summary, targets, stock, orgLabel })
         impact: 4,
         evidence:
           scorecard.revAch == null ? "No active monthly target" : `${pctValue(scorecard.revAch, 1)} of monthly target`,
-        mitigation: "Reallocate promo budget and track store pace weekly.",
+        mitigation: "Reallocate promo budget and track organization pace weekly.",
       },
       {
         id: "R5",
