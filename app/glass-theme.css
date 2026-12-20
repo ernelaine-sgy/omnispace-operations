@@ -16,6 +16,7 @@
   --glass-rim-tint: color-mix(in srgb, var(--core-indigo) 55%, transparent);
   --glass-pointer: rgb(255 255 255 / 70%);
   --glass-pointer-edge: rgb(255 255 255 / 95%);
+  --glass-current: rgb(255 255 255 / 85%);
   --spring-easing: linear(0, 0.0018, 0.0069 1.15%, 0.026 2.3%, 0.0637, 0.1135 5.18%, 0.2229 7.78%, 0.5977 15.84%, 0.7014, 0.7904, 0.8641, 0.9228, 0.9676 28.8%, 1.0032 31.68%, 1.0225, 1.0352 36.29%, 1.0431 38.88%, 1.046 42.05%, 1.0448 44.35%, 1.0407 47.23%, 1.0118 61.63%, 1.0025 69.41%, 0.9981 80.35%, 0.9992 99.94%);
 }
 :root[data-theme="dark"],
@@ -29,6 +30,7 @@
   --glass-rim-tint: color-mix(in srgb, #818cf8 70%, transparent);
   --glass-pointer: rgb(255 255 255 / 12%);
   --glass-pointer-edge: rgb(255 255 255 / 40%);
+  --glass-current: rgb(255 255 255 / 20%);
 }
 
 /* 1. Ambient backdrop */
@@ -103,7 +105,6 @@ body {
     pointer-events: none;
     opacity: 0;
   }
-  .sidebar-nav:has(.nav-link.active, .nav-link:hover)::after { opacity: 1; }
   .sidebar-nav .nav-link.active::before { display: none; }
   .sidebar-nav .nav-link.active { color: var(--active-ink); }
 }
@@ -428,10 +429,14 @@ body {
   box-shadow: inset 0 0 0 1px var(--glass-pointer-edge), 0 3px 10px rgb(15 23 42 / 12%);
   background:
     radial-gradient(80% 120% at 50% 100%, transparent 55%, rgb(255 255 255 / 35%)),
-    var(--glass-pointer);
+    var(--glass-current);
 }
 .sidebar-nav .nav-link.active::before { display: none; }
 @supports (anchor-name: --a) {
-  /* while the pointer sits on the current link, it draws the pill; when it moves away, the link draws its own */
-  .sidebar-nav:not(:has(.nav-link:hover:not(.active))) .nav-link.active { box-shadow: none; background: transparent; }
+  /* the current link always draws its own, slightly stronger pill; the pointer shows only on the way to another link */
+  .sidebar-nav::after { opacity: 0; transition: top .8s var(--spring-easing), left .8s var(--spring-easing), width .8s var(--spring-easing), height .8s var(--spring-easing), opacity .25s ease; }
+  .sidebar-nav:has(.nav-link:hover:not(.active))::after { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-nav::after { transition: none; }
 }
