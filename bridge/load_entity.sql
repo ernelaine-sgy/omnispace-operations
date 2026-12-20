@@ -60,6 +60,26 @@ update bridge_pages p set move_cursor = p.last_t is not null and p.last_k is not
    where c.source_system_key = :ssk and c.entity = :'entity'
      and (p.last_t::timestamptz, p.last_k collate "C") <= (c.cursor_updated_at, c.cursor_key collate "C"));
 
+-- A batch left 'running' for this source and entity (a run that crashed, or a row written by hand) blocks every new
+-- batch through sync_batch_one_active_idx, so this load would fail. The bridge runs in the warehouse-sync concurrency
+-- group and a sync-runner page call is far shorter than this, so one still running after 30 minutes is abandoned:
+-- close it as failed (no checkpoint moves) and say so in the sync log.
+begin;
+set local role omnispace_worker;
+with stale as (
+  select batch_id from integration.sync_batch
+   where source_system_key = :ssk and entity = :'entity' and status = 'running'
+     and started_at < now() - interval '30 minutes'
+), closed as (
+  select batch_id, integration.finish_batch(batch_id, 'STALE_BATCH', false) from stale
+)
+insert into integration.sync_log (org_key, batch_id, level, event, message, details)
+select :org_key, batch_id, 'warning', 'sync.batch_closed_stale',
+       :'entity' || ': a batch left running for over 30 minutes was closed as failed (warehouse bridge)',
+       jsonb_build_object('entity', :'entity', 'source', 'warehouse_bridge', 'failure_code', 'STALE_BATCH')
+  from closed;
+commit;
+
 begin;
 set local role omnispace_worker;
 select integration.open_batch(:org_key::smallint, :ssk::smallint, :'entity', :'run_type', :'bridge_since'::timestamptz,

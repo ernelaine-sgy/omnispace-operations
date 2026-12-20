@@ -131,6 +131,25 @@ check("a crash shows only the exception type and a hint",
 masked = W.mask("x " + full["OMNISPACE_WAREHOUSE_DSN"] + " db-host.example.test " + WH_PASSWORD, full)
 check("mask hides the DSN, its host and its password", not leaks(masked, WH_PASSWORD, "db-host.example.test"), masked)
 
+kpop406 = "KPOP: run 7 failed (GATEWAY_ERROR: KPOP: HTTP 406 Invalid schema: omnispace_sync)"
+lines = W.summarize(kpop406, "sync")
+check("a store whose Data API does not expose omnispace_sync gets the Exposed schemas hint",
+      any("(GATEWAY_ERROR)" in ln and "Exposed schemas" in ln for ln in lines), lines)
+replay_env = dict(full, OMNISPACE_ORGS="ZPU,PSG")
+args, why = W.replay_args(dict(replay_env, OMNISPACE_REPLAY_ORGS="psg", OMNISPACE_REPLAY_SINCE="2023-11-30T16:00:00.000Z"))
+check("replay: builds a replay-window call for the named organization from the given time",
+      args == ["replay-window", "--org", "PSG", "--since", "2023-11-30T16:00:00.000Z"] and why is None, (args, why))
+for label, over in [("no organization named", {}),
+                    ("an organization outside OMNISPACE_ORGS", {"OMNISPACE_REPLAY_ORGS": "KPOP"}),
+                    ("a malformed organization code", {"OMNISPACE_REPLAY_ORGS": "PSG;drop"}),
+                    ("a malformed start time", {"OMNISPACE_REPLAY_ORGS": "PSG", "OMNISPACE_REPLAY_SINCE": "2023-12-01"})]:
+    over.setdefault("OMNISPACE_REPLAY_SINCE", "2023-11-30T16:00:00.000Z")
+    args, why = W.replay_args(dict(replay_env, **over))
+    check(f"replay refuses {label}", args is None and bool(why), (args, why))
+rc, out = wrapper("replay", dict(full, OMNISPACE_REPLAY_ORGS="KPOP", OMNISPACE_REPLAY_SINCE="2023-11-30T16:00:00.000Z"))
+check("replay with a bad request: exit 1 before connecting, nothing loaded",
+      rc == 1 and "Not run: nothing was loaded." in out and "Warehouse database:" not in out, out)
+
 # ---------------------------------------------------------------------------------------------- end to end
 print("\n-- end to end against a made-up store and a throwaway warehouse")
 admin(f"drop database if exists {DB}")
@@ -190,6 +209,16 @@ try:
     check("after that the warehouse watermark ignores OMNISPACE_INITIAL_SINCE (as documented: first sync only)",
           wq("select watermark > %s from omnispace_wh.sync_state where org_code='PSG' and entity='order_lines'",
              (since,))[0][0] is True)
+
+    wm = lambda: wq("select watermark from omnispace_wh.sync_state where org_code='PSG' and entity='order_lines'")[0][0]
+    wm_before = wm()
+    rc, out = wrapper("replay", dict(env, OMNISPACE_REPLAY_ORGS="PSG", OMNISPACE_REPLAY_SINCE=iso(now - timedelta(days=1))))
+    got3 = {r[0] for r in wq("select source_order_line_id from omnispace_wh.order_line where org_code='PSG'")}
+    check("replay: reads again from OMNISPACE_REPLAY_SINCE and loads the history the first load skipped",
+          rc == 0 and {r["source_order_line_id"] for r in old} <= got3 and len(got3) == 8, (rc, sorted(got3), out))
+    check("replay: the hourly watermark does not move", wm() == wm_before, (wm_before, wm()))
+    check("replay log shows status only: no counts, figures or secrets",
+          "PSG: run" in out and "received" not in out and not leaks(out, "2900.00", *secrets), out)
 
     rc, out = wrapper("sync", env)
     check("reconciliation difference (new line, old control total): warning, exit 0, no figures",

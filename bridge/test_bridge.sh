@@ -206,6 +206,39 @@ check "KPOP and PSG lines, which carry no label, keep none" \
 check "ZPU's connection shows a successful sync" \
   "$(q $C "select c.status from org.org_connection c join org.organization o using (org_key) where o.org_code = 'ZPU'")" ok
 
+# ---------------------------------------------------------------- a batch left running blocks nothing for long
+# Like the ones written by hand on 20 Dec 2026: status running, no pages, made-up counts, inserted with the batch
+# guard trigger switched off (session_replication_role). A recent one is left alone.
+$P -d $C >/dev/null <<'SQL'
+set session_replication_role = replica;
+insert into integration.sync_batch (batch_id, org_key, source_system_key, entity, run_type, status, updated_since,
+  updated_until, records_received, records_accepted, records_processed, queued_at, started_at)
+select '11111111-2024-4000-8000-000000000001', o.org_key, s.source_system_key, 'order_lines', 'backfill', 'running',
+       '2024-01-01', '2026-12-20 23:59:59', 59329, 59329, 59329, now() - interval '2 hours', now() - interval '2 hours'
+  from org.organization o join org.source_system s using (org_key) where o.org_code = 'PSG';
+insert into integration.sync_batch (batch_id, org_key, source_system_key, entity, run_type, status, updated_since,
+  updated_until, queued_at, started_at)
+select '22222222-2024-4000-8000-000000000001', o.org_key, s.source_system_key, 'order_lines', 'backfill', 'running',
+       '2024-01-01', '2026-12-20 23:59:59', now() - interval '5 minutes', now() - interval '5 minutes'
+  from org.organization o join org.source_system s using (org_key) where o.org_code = 'KPOP';
+SQL
+$P -d $WH >/dev/null <<'SQL'
+update omnispace_wh.order_line set quantity = 9, loaded_at = now(),
+  record = record || jsonb_build_object('quantity', 9, 'source_updated_at', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),
+  source_updated_at = now() where org_code = 'PSG' and source_order_line_id = '1004';
+SQL
+out=$(OMNISPACE_BRIDGE_ORGS="PSG" bash bridge/central_sync.sh); code=$?
+check "a run with a batch left running for two hours still loads (exit 0)" "$code" 0
+check "the abandoned batch is closed as failed with STALE_BATCH" \
+  "$(q $C "select status || ' ' || failure_code from integration.sync_batch where batch_id = '11111111-2024-4000-8000-000000000001'")" "failed STALE_BATCH"
+check "the closing is written to the sync log as a warning" \
+  "$(q $C "select count(*) from integration.sync_log where event = 'sync.batch_closed_stale' and level = 'warning'")" 1
+check "the new change behind it is loaded" \
+  "$(q $C "select quantity from core.fact_sales_line where source_order_line_id = '1004' and org_key = (select org_key from org.organization where org_code = 'PSG')")" 9
+check "a batch running for only five minutes is left alone" \
+  "$(q $C "select status from integration.sync_batch where batch_id = '22222222-2024-4000-8000-000000000001'")" running
+$P -d $C -c "update integration.sync_batch set status = 'cancelled', finished_at = now() where batch_id = '22222222-2024-4000-8000-000000000001'" >/dev/null
+
 # ---------------------------------------------------------------- failures say what is wrong without leaking
 out=$(OMNISPACE_CENTRAL_DSN="host=/nonexistent dbname=x" bash bridge/central_sync.sh); code=$?
 check "an unreachable central database fails the run" "$code" 1
