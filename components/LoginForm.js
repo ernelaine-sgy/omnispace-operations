@@ -47,17 +47,17 @@ export default function LoginForm() {
             Centralized operations
           </span>
           <h1>
-            One view across <span className="login-gradient">every store.</span>
+            One view across <span className="login-gradient">every organization.</span>
           </h1>
-          <p>Sales, data health and reports from every connected store, in one place.</p>
+          <p>One centralized system that manages and monitors all three organizations, with consolidated reports for the owner.</p>
           <ul className="login-features">
             <li>
               <span className="login-feature-icon" aria-hidden="true"><ChartLine size={16} /></span>
-              Sales, margin and stock from every connected store
+              Consolidated sales and margin across all three organizations
             </li>
             <li>
               <span className="login-feature-icon" aria-hidden="true"><Database size={16} /></span>
-              Data quality checks on every sync
+              Data warehouse checked on every sync
             </li>
             <li>
               <span className="login-feature-icon" aria-hidden="true"><ListChecks size={16} /></span>
@@ -80,7 +80,7 @@ export default function LoginForm() {
             </div>
             <p className="eyebrow">Welcome back</p>
             <h2>Sign in to {APP_NAME}</h2>
-            <p>Use your organization account.</p>
+            <p>For Super Admins and Executives.</p>
             <form onSubmit={onSubmit}>
               <label className="field">
                 <span>Email address</span>
