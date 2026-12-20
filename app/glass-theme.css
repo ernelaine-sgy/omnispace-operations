@@ -420,3 +420,18 @@ body {
 
 /* 8. Login logo centred above the story */
 .login-page .login-brand > .brand { justify-self: center; margin-inline: auto; }
+
+/* 9. Sidebar links share the pointer's pill shape. The current link keeps that pill (never the old outlined
+   rectangle) while the pointer moves to another link on hover. */
+.sidebar-nav .nav-link { border-radius: 999px; }
+.sidebar-nav .nav-link.active {
+  box-shadow: inset 0 0 0 1px var(--glass-pointer-edge), 0 3px 10px rgb(15 23 42 / 12%);
+  background:
+    radial-gradient(80% 120% at 50% 100%, transparent 55%, rgb(255 255 255 / 35%)),
+    var(--glass-pointer);
+}
+.sidebar-nav .nav-link.active::before { display: none; }
+@supports (anchor-name: --a) {
+  /* while the pointer sits on the current link, it draws the pill; when it moves away, the link draws its own */
+  .sidebar-nav:not(:has(.nav-link:hover:not(.active))) .nav-link.active { box-shadow: none; background: transparent; }
+}
