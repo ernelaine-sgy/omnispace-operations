@@ -835,7 +835,7 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
             {[
               ["insights", "Insights"],
               ["actions", "Actions"],
-              ["rules", "Rules"],
+              ...(isAdmin ? [["rules", "Rules"]] : []),
             ].map(([k, l]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn ${tab === k ? "btn-primary" : "btn-outline"}`} onClick={() => setTab(k)}>
                 {l}
@@ -995,7 +995,7 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
             </section>
           ) : null}
 
-          {tab === "rules" ? <RulesPanel rules={state.rules || []} isAdmin={isAdmin} onChanged={() => load(true)} /> : null}
+          {isAdmin && tab === "rules" ? <RulesPanel rules={state.rules || []} isAdmin={isAdmin} onChanged={() => load(true)} /> : null}
 
           {insightOpen ? (
             <InsightDetail insight={insightOpen} people={state.people || []} today={today} me={userId} onChanged={() => load(true)} onClose={() => setOpenInsight(null)} />
