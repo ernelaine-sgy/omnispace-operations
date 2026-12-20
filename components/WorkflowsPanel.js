@@ -101,9 +101,11 @@ export default function WorkflowsPanel() {
 
       {state.status === "ready" && !state.configured ? (
         <div className="info-banner mb-3">
-          <strong>Setup required to trigger from this screen:</strong> Add a server-side environment variable{" "}
-          <code>GITHUB_ACTIONS_TOKEN</code> (a GitHub Fine-Grained PAT with <em>Actions: Read and write</em> on{" "}
-          <code>{state.repo}</code>) to <code>.env.local</code> and Vercel Environment Variables, then redeploy.
+          <span>
+            <strong>Setup required to trigger from this screen:</strong> Add a server-side environment variable{" "}
+            <code>GITHUB_ACTIONS_TOKEN</code> (a GitHub Fine-Grained PAT with <em>Actions: Read and write</em> on{" "}
+            <code>{state.repo}</code>) to <code>.env.local</code> and Vercel Environment Variables, then redeploy.
+          </span>
         </div>
       ) : null}
 
