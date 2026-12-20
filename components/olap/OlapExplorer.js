@@ -51,7 +51,7 @@ export function defaultState(today) {
   return {
     dimensions: ["organization", "month"],
     measures: ["net_sales", "orders"],
-    mode: "rollup",
+    mode: "group",
     dateFrom: addDays(today, -364),
     dateTo: today,
     filters: {},
@@ -286,7 +286,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
 
   return (
     <>
-      <PageHeader title="OLAP Explorer" subtitle="Pivot, roll-up, drill-down, slice and dice over Completed sales" />
+      <PageHeader title="OLAP Explorer" subtitle="Build custom sales reports — pick your metrics, how to group them, and a date range" />
 
       <div className="olap-tabs" role="tablist" aria-label="OLAP Explorer">
         <button type="button" role="tab" aria-selected={tab === "explorer"} className={tab === "explorer" ? "on" : ""} onClick={() => setTab("explorer")}>
@@ -306,7 +306,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
         <>
           <section className="card olap-builder" aria-label="Query">
             <div className="olap-field">
-              <h2>Measures</h2>
+              <h2>1. Measures <span className="muted small" style={{ fontWeight: 400 }}>— what numbers to calculate</span></h2>
               {MEASURE_GROUPS.map((g) => (
                 <div key={g.label} className="olap-chipgroup">
                   <span className="muted small">{g.label}</span>
@@ -329,7 +329,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
             </div>
 
             <div className="olap-field">
-              <h2>Dimensions</h2>
+              <h2>2. Dimensions <span className="muted small" style={{ fontWeight: 400 }}>— how to group rows (drag-swap or roll up levels)</span></h2>
               <div className="olap-dims">
                 {dims.length === 0 ? <span className="muted small">None: one row for the whole company.</span> : null}
                 {dims.map((d, i) => (
@@ -376,19 +376,29 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
 
             <div className="olap-grid3">
               <div className="olap-field">
-                <h2>Mode</h2>
-                <div className="olap-seg" role="radiogroup" aria-label="Mode">
-                  {MODES.map((m) => (
-                    <button key={m.key} type="button" role="radio" aria-checked={state.mode === m.key} title={m.hint}
-                      className={state.mode === m.key ? "on" : ""} onClick={() => edit((s) => ({ ...s, mode: m.key }))}>
-                      {m.label}
-                    </button>
-                  ))}
+                <h2>3. Subtotals (Mode)</h2>
+                <div className="olap-seg" role="radiogroup" aria-label="Subtotals mode">
+                  {MODES.map((m) => {
+                    const label = m.key === "group" ? "None" : m.key === "rollup" ? "Roll-up" : "All (Cube)";
+                    return (
+                      <button key={m.key} type="button" role="radio" aria-checked={state.mode === m.key} title={m.hint}
+                        disabled={showPivot}
+                        className={state.mode === m.key ? "on" : ""} onClick={() => edit((s) => ({ ...s, mode: m.key }))}>
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="muted small">{MODES.find((m) => m.key === state.mode)?.hint}</p>
+                <p className="muted small">
+                  {showPivot
+                    ? "Pivot view always includes all row & column subtotals."
+                    : state.mode === "group"
+                      ? "Detail rows only (cleanest view)."
+                      : `${MODES.find((m) => m.key === state.mode)?.hint} (affects table rows below, not the chart).`}
+                </p>
               </div>
               <div className="olap-field">
-                <h2>Dates</h2>
+                <h2>4. Dates</h2>
                 <div className="olap-row">
                   <label className="olap-inline">From
                     <input type="date" value={state.dateFrom} max={state.dateTo} onChange={(e) => edit((s) => ({ ...s, dateFrom: e.target.value }))} />
@@ -401,10 +411,11 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(today, -29), dateTo: today }))}>Last 30 days</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(today, -364), dateTo: today }))}>Last 12 months</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${today.slice(0, 4)}-01-01`, dateTo: today }))}>This year</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: "2000-01-01", dateTo: today }))}>All time</button>
                 </div>
               </div>
               <div className="olap-field">
-                <h2>Filters</h2>
+                <h2>5. Filters</h2>
                 <div className="olap-dims">
                   {Object.keys(state.filters).length === 0 ? <span className="muted small">No filters: every value counts.</span> : null}
                   {Object.entries(state.filters).map(([d, vals]) => (
