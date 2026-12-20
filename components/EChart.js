@@ -38,7 +38,25 @@ export default function EChart({ option, height = 300, summary, onSelect, label 
         const echarts = await import("echarts");
         if (disposed || !box.current) return;
         chart.current = echarts.init(box.current, null, { renderer: "svg" });
-        const draw = () => chart.current && chart.current.setOption(option(readPalette(box.current)), true);
+        const draw = () => {
+          if (!chart.current || !box.current) return;
+          const pal = readPalette(box.current);
+          const opt = option(pal);
+          const isDark =
+            document.documentElement.getAttribute("data-theme") === "dark" ||
+            Boolean(document.querySelector(".theme-dark"));
+          const tipOpt = opt?.tooltip
+            ? {
+                backgroundColor: isDark ? "rgba(15, 23, 42, 0.78)" : "rgba(255, 255, 255, 0.80)",
+                borderColor: isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(255, 255, 255, 0.65)",
+                textStyle: { color: pal.ink },
+                extraCssText:
+                  "backdrop-filter: blur(14px) saturate(145%); -webkit-backdrop-filter: blur(14px) saturate(145%); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);",
+                ...opt.tooltip,
+              }
+            : undefined;
+          chart.current.setOption({ ...opt, tooltip: tipOpt }, true);
+        };
         draw();
         chart.current.on("click", (params) => selectRef.current && selectRef.current(params));
         observer = new ResizeObserver(() => chart.current && chart.current.resize());

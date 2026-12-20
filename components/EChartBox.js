@@ -51,8 +51,10 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
     const ink = isDark ? "#e2e8f0" : "#334155";
     const muted = isDark ? "#94a3b8" : "#64748b";
     const split = isDark ? "rgba(148,163,184,0.16)" : "rgba(15,23,42,0.08)";
-    const tipBg = isDark ? "#1e293b" : "#ffffff";
-    const tipBorder = isDark ? "#334155" : "#e2e8f0";
+    const tipBg = isDark ? "rgba(15, 23, 42, 0.78)" : "rgba(255, 255, 255, 0.80)";
+    const tipBorder = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(255, 255, 255, 0.65)";
+    const tipCss =
+      "backdrop-filter: blur(14px) saturate(145%); -webkit-backdrop-filter: blur(14px) saturate(145%); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);";
 
     const patchAxis = (ax) =>
       ax
@@ -74,6 +76,7 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
             backgroundColor: tipBg,
             borderColor: tipBorder,
             textStyle: { color: ink },
+            extraCssText: tipCss,
             ...option.tooltip,
           }
         : undefined,
