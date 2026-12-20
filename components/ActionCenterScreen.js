@@ -746,7 +746,15 @@ export default function ActionCenterScreen({ initialInsight = null, initialActio
   const today = useMemo(() => manilaToday(), []);
   const [tab, setTab] = useState(initialAction ? "actions" : initialTab);
   const [state, setState] = useState({ status: "loading" });
-  const [filters, setFilters] = useState({ status: "active", severity: "all", org: "all", audience: "all" });
+  const [filters, setFilters] = useState(() => ({
+    status: "active",
+    severity: "all",
+    org: "all",
+    audience: role === "executive" ? "business" : "all",
+  }));
+  useEffect(() => {
+    if (role === "executive") setFilters((f) => (f.audience === "all" ? { ...f, audience: "business" } : f));
+  }, [role]);
   const [openInsight, setOpenInsight] = useState(null);
   const [openAction, setOpenAction] = useState(null);
   const [newAction, setNewAction] = useState(false);
