@@ -20,4 +20,5 @@ $P -d $DB -f supabase/tests/m32_key_counters.sql
 $P -d $DB -f supabase/tests/m33_approve_zpu.sql
 $P -d $DB -f supabase/tests/m35_store_push.sql
 $P -d $DB -f supabase/tests/m40_decision.sql
-echo "ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35 AND 40 TO 42 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m57_financial_kpis.sql
+echo "ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35 AND 40 TO 42 AND 57 CHECKS PASSED"
