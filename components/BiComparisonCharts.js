@@ -7,6 +7,7 @@ import { bucketLabel, bucketSeries, grainNoun, resolveGrain, sameYearOf } from "
 import { daysBetween } from "../lib/olap.js";
 import { compact, displayMoney } from "../lib/format";
 import { comparisonPanels, shortDay } from "../lib/executive.js";
+import { financialDailyRow } from "../lib/finance.js";
 
 
 // Top 7 slices plus "Other", so every percentage is a share of ALL net sales, not of the slices shown.
@@ -20,7 +21,7 @@ function withOther(list) {
 
 const TREND_METRICS = [
   { key: "gross_php", label: "Total sales", money: true },
-  { key: "revenue_php", label: "Revenue", money: true },
+  { key: "revenue_php", label: "Total revenue", money: true },
   { key: "net_sales_php", label: "Net sales", money: true },
   { key: "gross_profit_php", label: "Gross profit", money: true },
   { key: "refund_php", label: "Refunds", money: true },
@@ -28,8 +29,9 @@ const TREND_METRICS = [
   { key: "orders", label: "Orders", money: false },
 ];
 
-// Revenue per day: net sales plus the shipping fees charged (see summarizeDailyKpis in lib/kpiMath.js).
-const withRevenue = (rows) => rows.map((r) => ({ ...r, revenue_php: Number(r.net_sales_php || 0) + Number(r.shipping_php || 0) }));
+// Total revenue per day (net sales plus other operating revenue), with refunds and expenses left empty for an
+// organization that does not send them (lib/finance.js financialDailyRow).
+const withRevenue = (rows) => rows.map((r) => financialDailyRow(r));
 
 // Trend layout (Dec 2026, the user's call): every organization on one chart so they can be compared directly.
 // Lines are straight (a smoothed curve dips below the real values), each organization keeps its colour on every

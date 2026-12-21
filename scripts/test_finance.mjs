@@ -17,6 +17,8 @@ import {
 } from "../lib/finance.js";
 import { summarizeDailyKpis } from "../lib/kpiMath.js";
 import { recognizedRows } from "../lib/decision.js";
+import { executiveFinance, periodTargets, thresholdsFor } from "../lib/executive.js";
+import { financialDailyRow } from "../lib/finance.js";
 
 let passed = 0;
 let failed = 0;
@@ -79,7 +81,7 @@ check(cur.other_operating_revenue_php === 350 && cur.total_revenue_php === 61150
 check(cur.vat_collected_php === 7080 && cur.total_revenue_php < cur.total_collected_php, "VAT is collected but never revenue");
 check(cur.cogs_php === 44500 && cur.gross_profit_php === 12600, "COGS 44,500 and gross profit 12,600 after returns");
 check(cur.costed_revenue_php === 57100 && near(cur.gross_margin_pct, 22.0665, 0.001), "margin 12,600 ÷ 57,100 = 22.07%");
-check(near(cur.cost_coverage_pct, 93.377, 0.001), "cost coverage 93.4% of total revenue");
+check(near(cur.cost_coverage_pct, 93.914, 0.001), "cost coverage 57,100 ÷ 60,800 = 93.9% of net sales");
 check(cur.completed_orders === 9 && near(cur.avg_order_value_php, 6855.556, 0.001), "AOV = order-day net 61,700 ÷ 9 orders");
 check(cur.allowances_php === null && cur.net_profit_php === null, "allowances and net profit are unavailable, not zero");
 check(cur.availability.returns.status === "partial" && cur.availability.returns.missing.join() === "KPOP", "returns marked partial: KpopHAVEN missing");
@@ -186,6 +188,40 @@ const fall = financialInsights([{ code: "PSG", name: "PSG", comparable: true, cu
 check(fall.some((i) => i.code === "revenue_decline"), "insight: an organization's revenue fell");
 check(financialInsights([{ code: "PSG", name: "PSG", comparable: false, cur: psg, prev: financialTotals(PREVIOUS.slice(0, 1)) }])
   .every((i) => !["revenue_up_margin_down", "revenue_decline", "orders_up_aov_down"].includes(i.code)), "no growth insight without a fair comparison");
+
+// ---------------------------------------------------------------- E. the Executive Dashboard wiring
+const nov = { from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-02", prevTo: "2026-10-31" };
+const kt = [
+  { scope: "ZPU", kpi_code: "net_sales", target_month: "2026-11-01", target_value: 60000 },
+  { scope: "ALL", kpi_code: "total_revenue", target_month: "2026-11-01", target_value: 60000 },
+  { scope: "ALL", kpi_code: "gross_margin_pct", target_month: "2026-11-01", target_value: 25 },
+];
+const half = periodTargets(kt, [], "ZPU", { from: "2026-11-01", to: "2026-11-15" });
+check(half.targets.net_sales === 30000, "additive targets are prorated by days (half of November = 30,000)");
+const twoMonths = periodTargets(kt, [], "ZPU", { from: "2026-11-01", to: "2026-12-31" });
+check(twoMonths.targets.net_sales === undefined, "no target when a month of the period has none");
+const st = periodTargets([], [{ org_code: "PSG", metric: "net_sales", year_month: "2026-11", target_amount_php: 9000 }], "PSG", nov);
+check(st.targets.net_sales === 9000 && st.basis.net_sales === "organization", "net sales fall back to the organization's own target, marked");
+const th = thresholdsFor([{ scope: "*", kpi_code: "inventory_turnover", kind: "range", warning_value: 0.8 },
+  { scope: "ZPU", kpi_code: "inventory_turnover", kind: "range", warning_value: 0.8, range_low: 0.4, range_high: 1 }], "ZPU");
+check(th.inventory_turnover.low === 0.4 && thresholdsFor([], "PSG").net_sales.kind === "attainment", "thresholds: own row, else default");
+const ef = executiveFinance(
+  { dailyKpis: [...CURRENT, ...PREVIOUS], kpiTargets: kt, kpiThresholds: [], inventoryDaily: snaps, targets: [] },
+  nov, ["KPOP", "PSG", "ZPU"], { PSG: "ProSportsGear", ZPU: "ZPU Computers", KPOP: "KpopHAVEN" },
+);
+const g = Object.fromEntries(ef.kpis.map((x) => [x.code, x]));
+check(g.total_revenue.value === 61150 && g.total_revenue.status === "success", "dashboard: group revenue 61,150 meets its target");
+check(near(g.net_sales_growth_pct.value, 24.08, 0.005), "dashboard: growth 24.08% over the compared organizations");
+check(ef.orgs.ZPU.find((x) => x.code === "net_sales").status === "failure", "dashboard: ZPU below its net sales target");
+check(near(g.inventory_turnover.value, 0.4045, 0.0001), "dashboard: turnover from the daily stock values");
+check(ef.insights.some((i) => i.code === "missed_target" && i.org === "ZPU"), "dashboard: the missed target becomes an insight");
+const onlyZpu = executiveFinance({ dailyKpis: [...CURRENT, ...PREVIOUS] }, nov, ["ZPU"], {});
+const og = Object.fromEntries(onlyZpu.kpis.map((x) => [x.code, x]));
+check(og.total_revenue.value === 61150 && near(og.net_sales_growth_pct.value, 25, 0.0001), "growth uses compared organizations only (ZPU 40,000 → 50,000)");
+check(og.inventory_turnover.value === null, "no stock history (database update 57 not applied): turnover N/A");
+check(executiveFinance({ dailyKpis: CURRENT }, { ...nov, noPrevious: true }, [], {}).kpis.every((x) => x.change == null), "all time: nothing compared");
+const fr = financialDailyRow(CURRENT[3]);
+check(fr.revenue_php === 2850 && fr.refund_php === null && fr.expenses_php === null, "chart rows: KpopHAVEN refunds and expenses are gaps, not zero");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -142,8 +142,9 @@ select pg_temp.refresh();
 
 -- ============ KPI dictionary ============
 select pg_temp.chk((select count(*) from reporting.metric_definition) >= 20 and
-                   (select count(*) from reporting.metric_definition where not available and missing_data is not null) = 3,
-                   'the KPI dictionary lists every spec measure; the three the stores cannot feed yet say what is missing');
+                   (select count(*) from reporting.metric_definition where not available and missing_data is not null)
+                     = case when to_regclass('reporting.financial_policy') is null then 3 else 5 end,   -- migration 57 adds allowances and net profit
+                   'the KPI dictionary lists every spec measure; the ones the stores cannot feed yet say what is missing');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('exec'), 'aal1', 'select count(*)::text from api.v_metric_definitions') =
                    (select count(*)::text from reporting.metric_definition), 'Executives read the dictionary');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('pending'), 'aal1', 'select count(*)::text from api.v_metric_definitions') = '0',

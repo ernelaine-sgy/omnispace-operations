@@ -120,7 +120,10 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
       'api.admin_create_dq_issue','api.admin_create_risk_item','api.admin_import_csv_rows','api.admin_list_account_monitoring',
       'api.admin_update_dq_issue','api.admin_update_risk_item','api.create_collab_thread','api.create_data_request','api.delete_olap_query',
       'api.generate_baseline_forecast','api.post_collab_message','api.rename_olap_query','api.review_reorder_recommendation','api.save_olap_query',
-      'api.update_data_request_status','app.can_access_org','app.user_org_key']) x
+      'api.update_data_request_status','app.can_access_org','app.user_org_key',
+      -- Migration 57 (financial calculation layer)
+      'api.admin_set_financial_policy','api.admin_set_kpi_target','api.admin_set_kpi_threshold','api.financial_kpis_v1',
+      'reporting.kpi_status']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
              or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null)
@@ -144,6 +147,8 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
         and (x <> 'api.generate_baseline_forecast' or to_regprocedure('api.generate_baseline_forecast(text,integer)') is not null)
         and (x <> 'api.admin_update_risk_item' or to_regprocedure('api.admin_update_risk_item(bigint,text,text)') is not null)
         and (x <> 'api.rename_olap_query' or to_regprocedure('api.rename_olap_query(bigint,text)') is not null)
+        and (x not in ('api.admin_set_financial_policy','api.admin_set_kpi_target','api.admin_set_kpi_threshold',
+                       'api.financial_kpis_v1','reporting.kpi_status') or to_regclass('reporting.financial_policy') is not null)
       order by x collate "C")
     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in ('app','org','audit','api','integration','core','reporting','decision') and has_function_privilege('authenticated',p.oid,'EXECUTE')),

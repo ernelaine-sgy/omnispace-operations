@@ -365,7 +365,7 @@ begin
            c.cogs, c.gp, c.costed, c.orders, c.units, case when c.sr then c.ret_units end as ret_units,
            case when c.se then c.opex end as opex,
            round(100 * c.gp / nullif(c.costed, 0), 2) as gpm,
-           round(100 * least(c.costed, c.rev) / nullif(c.rev, 0), 1) as coverage,
+           round(100 * least(c.costed, c.net) / nullif(c.net, 0), 1) as coverage,   -- costed share of product net sales
            round(c.net_before / nullif(c.orders, 0), 2) as aov,
            -- previous period and growth: per organization only when comparable; the group over comparable ones
            case when c.org_code = 'ALL' then (select net from allcmp where per = 'p')
@@ -461,7 +461,7 @@ begin
     'rules', jsonb_build_array(
       'net sales = gross sales - discounts - returns (on the return day) - allowances; corrections are listed',
       'total revenue = net sales + other operating revenue (shipping fees charged, by each organization''s policy); VAT is never revenue',
-      'gross profit margin = gross profit / the revenue that has a recorded cost; cost coverage says how much that is',
+      'gross profit margin = gross profit / the revenue that has a recorded cost; cost coverage = its share of net sales',
       'average order value = order-day net sales of completed orders / completed orders',
       'ratios come from summed amounts, never averaged across organizations',
       'growth compares only organizations whose data covers both periods',

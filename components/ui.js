@@ -158,7 +158,8 @@ export function Badge({ tone = "neutral", children, title }) {
   );
 }
 
-export function Kpi({ label, value, note, noteTone, icon: Icon, tone = "", hint, action }) {
+// badge: { tone, text } (a target status); onOpen: shows a Details button that opens the KPI's detail panel.
+export function Kpi({ label, value, note, noteTone, icon: Icon, tone = "", hint, action, badge, onOpen }) {
   const long = String(value ?? "").length > 12;
   return (
     <section className="card kpi" title={hint}>
@@ -173,7 +174,19 @@ export function Kpi({ label, value, note, noteTone, icon: Icon, tone = "", hint,
       <div className="kpi-main">
         <strong className={long ? "kpi-value-long" : undefined}>{value}</strong>
         {note ? <small className={noteTone || undefined}>{note}</small> : null}
+        {badge ? (
+          <span className="mt-2">
+            <Badge tone={badge.tone} title={badge.title}>{badge.text}</Badge>
+          </span>
+        ) : null}
       </div>
+      {onOpen ? (
+        <div className="mt-2">
+          <button type="button" className="btn btn-ghost" onClick={onOpen} aria-label={`${label}: details`}>
+            Details
+          </button>
+        </div>
+      ) : null}
       {action ? (
         <div className="mt-2">
           <Link className="btn btn-ghost" href={action.href}>

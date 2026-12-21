@@ -12,7 +12,7 @@
 --   gross 63,000; discounts 1,300; returns 900 (PSG only); net sales = 9,000-900 + 50,000 + 2,700 = 60,800
 --   other operating revenue = shipping 200 + 0 + 150 = 350; total revenue 61,150 (VAT 7,080 is not revenue)
 --   cogs = 5,000-500 + 40,000 = 44,500; gross profit = 3,000-900+500 + 10,000 = 12,600
---   revenue with a cost = 8,000-900 + 50,000 = 57,100 -> margin 22.07%, cost coverage 93.4% of total revenue
+--   revenue with a cost = 8,000-900 + 50,000 = 57,100 -> margin 22.07%, cost coverage 93.9% of net sales
 --   orders 9; AOV = order-day net 61,700 / 9 = 6,855.56 (refunds of other days do not count)
 -- Previous (group): PSG 2 orders net 8,000 costed (gp 4,000) shipping 100; ZPU 1 order net 40,000 (gp 10,000);
 --   KPOP 1 order net 1,000 shipping 50 -> net 49,000, revenue 49,150, margin 14,000/48,000 = 29.17%, AOV 12,250
@@ -140,7 +140,7 @@ select pg_temp.chk((select count(*) from kr) = 4, 'one row per organization and 
 select pg_temp.chk(pg_temp.kv('ALL', 'total_revenue', 'value')::numeric = 61150, 'group total revenue 61,150');
 select pg_temp.chk(pg_temp.kv('ALL', 'net_sales', 'value')::numeric = 60800, 'group net sales 60,800 (after PSG returns)');
 select pg_temp.chk(pg_temp.kv('ALL', 'gross_margin_pct', 'value')::numeric = 22.07, 'group margin 22.07% from sums');
-select pg_temp.chk(pg_temp.sv('ALL', 'cost_coverage_pct')::numeric = 93.4, 'cost coverage 93.4% of total revenue');
+select pg_temp.chk(pg_temp.sv('ALL', 'cost_coverage_pct')::numeric = 93.9, 'cost coverage 57,100 / 60,800 = 93.9% of net sales');
 select pg_temp.chk(pg_temp.kv('ALL', 'completed_orders', 'value')::numeric = 9, '9 completed orders');
 select pg_temp.chk(pg_temp.kv('ALL', 'avg_order_value', 'value')::numeric = 6855.56, 'AOV 6,855.56: order-day net sales / orders');
 select pg_temp.chk(pg_temp.kv('ALL', 'net_sales_growth_pct', 'value')::numeric = 24.08, 'net sales growth 24.08%');

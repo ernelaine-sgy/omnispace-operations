@@ -1,6 +1,7 @@
 "use client";
 
 import CategoryMapPanel from "./CategoryMapPanel";
+import FinancialGovernancePanel from "./FinancialGovernancePanel";
 import CsvImportPanel from "./CsvImportPanel";
 import WorkflowsPanel from "./WorkflowsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -23,6 +24,7 @@ const TABS = [
   { key: "batches", label: "Batches & Logs" },
   { key: "reconciliation", label: "Reconciliation" },
   { key: "mapping", label: "Category Mapping" },
+  { key: "finance", label: "Financial Data & KPIs" },
   { key: "csv", label: "CSV Import" },
   { key: "workflows", label: "Automation Workflows" },
 ];
@@ -716,6 +718,7 @@ export default function DataIntegrationScreen() {
             </section>
           ) : null}
           {tab === "mapping" && source !== "demo" ? <CategoryMapPanel /> : null}
+          {tab === "finance" && source !== "demo" ? <FinancialGovernancePanel organizations={d?.organizations || []} /> : null}
           {tab === "csv" && source !== "demo" ? <CsvImportPanel onImported={loadData} /> : null}
           {tab === "workflows" && source !== "demo" ? <WorkflowsPanel /> : null}
         </>
