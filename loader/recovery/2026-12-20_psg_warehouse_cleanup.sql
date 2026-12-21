@@ -1,6 +1,7 @@
 -- Warehouse clean-up (omnispace_wh): removes ProGear's practice rows loaded on 14 Dec, before ProGear's real store
 -- was connected, so the warehouse holds only ProGear's real records. Real rows (loaded from 20 Dec on) stay.
 -- Safe to run twice: a second run finds nothing older than 15 Dec.
+set statement_timeout = 0;
 do $$
 declare n int;
 begin
