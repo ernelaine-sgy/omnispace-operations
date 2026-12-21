@@ -178,6 +178,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
   const [showAllStock, setShowAllStock] = useState(false);
   const money = (v) => displayMoney(v, { currency });
+  const moneyOrNA = (v) => (v == null ? "N/A" : money(v)); // not sent by the organization: never ₱0
 
   return (
     <>
@@ -297,7 +298,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                     icon={ShoppingBag}
                   />
                   <Kpi
-                    label="Revenue"
+                    label="Total revenue"
                     value={money(orgDetails.summary.revenue_php)}
                     note={`Net sales plus ${money(orgDetails.summary.shipping_php)} shipping fees charged`}
                     icon={Banknote}
@@ -306,7 +307,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   <Kpi
                     label="Net sales"
                     value={money(orgDetails.summary.net_sales_php)}
-                    note={`${countFmt(orgDetails.summary.orders)} orders · ${countFmt(orgDetails.summary.units)} units${d?.recognized ? " · after returns" : ""}`}
+                    note={`${countFmt(orgDetails.summary.orders)} orders · ${countFmt(orgDetails.summary.units)} units · after discounts and returns`}
                     icon={ChartLine}
                   />
                   <Kpi
@@ -322,18 +323,20 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   />
                   <Kpi
                     label="Refunds"
-                    value={money(orgDetails.summary.refund_php)}
-                    note={`${countFmt(orgDetails.summary.returned_units)} units returned · ${d?.recognized ? "already taken off net sales" : "not taken off net sales"}`}
+                    value={moneyOrNA(orgDetails.summary.refund_php)}
+                    note={orgDetails.summary.refund_php == null ? "This organization sends no returns, so refunds are unknown" : `${countFmt(orgDetails.summary.returned_units)} units returned · already taken off net sales`}
                     icon={Undo2}
                     tone="amber"
                   />
                   <Kpi
                     label="Operating expenses"
-                    value={money(orgDetails.summary.expenses_php)}
+                    value={moneyOrNA(orgDetails.summary.expenses_php)}
                     note={
-                      orgDetails.summary.operating_profit_php != null && orgDetails.summary.cost_coverage_pct
-                        ? `Operating profit ${money(orgDetails.summary.operating_profit_php)}`
-                        : "Operating profit needs product costs"
+                      orgDetails.summary.expenses_php == null
+                        ? "This organization sends no operating expenses"
+                        : orgDetails.summary.operating_profit_php != null && orgDetails.summary.cost_coverage_pct
+                          ? `Operating profit ${money(orgDetails.summary.operating_profit_php)}`
+                          : "Operating profit needs product costs"
                     }
                     icon={Wallet}
                     tone="purple"

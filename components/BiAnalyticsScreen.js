@@ -210,6 +210,7 @@ export default function BiAnalyticsScreen() {
   }, [d]);
 
   const money = (v) => displayMoney(v);
+  const moneyOrNA = (v) => (v == null ? "N/A" : money(v)); // not sent by the organization: never ₱0
   const orgName = (code) => (d?.organizations || []).find((o) => o.org_code === code)?.org_name || code;
   const orgIndex = (code) => Math.max(0, (d?.organizations || []).findIndex((o) => o.org_code === code));
   const categoryTop = (d?.categoryRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0));
@@ -271,14 +272,14 @@ export default function BiAnalyticsScreen() {
               icon={ShoppingBag}
             />
             <Kpi
-              label="Revenue"
+              label="Total revenue"
               value={money(summary.revenue_php)}
               note={`Net sales plus ${money(summary.shipping_php)} shipping fees charged`}
               hint="Net sales plus the shipping fees customers paid. The sales tax collected is left out, because it goes to the government."
               icon={Banknote}
               tone="teal"
             />
-            <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
+            <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders · after discounts and returns`} icon={ChartLine} />
             <Kpi
               label="Gross margin"
               value={summary.gross_margin_pct == null ? "N/A" : pctValue(summary.gross_margin_pct, 1)}
@@ -289,14 +290,14 @@ export default function BiAnalyticsScreen() {
             <Kpi
               label="Return rate"
               value={summary.return_rate_pct == null ? "N/A" : pctValue(summary.return_rate_pct, 1)}
-              note={`${countFmt(summary.returned_units)} units returned ÷ units sold`}
+              note={summary.returned_units == null ? "The selected organizations send no returns" : `${countFmt(summary.returned_units)} units returned ÷ units sold`}
               icon={Undo2}
               tone="amber"
             />
             <Kpi
               label="Expense ratio"
-              value={summary.net_sales_php > 0 ? pctValue((summary.expenses_php * 100) / summary.net_sales_php, 1) : "N/A"}
-              note={`${money(summary.expenses_php)} operating expenses ÷ net sales`}
+              value={summary.net_sales_php > 0 && summary.expenses_php != null ? pctValue((summary.expenses_php * 100) / summary.net_sales_php, 1) : "N/A"}
+              note={summary.expenses_php == null ? "The selected organizations send no operating expenses" : `${money(summary.expenses_php)} operating expenses ÷ net sales${summary.finance?.availability.expenses.status === "partial" ? " (only organizations that send expenses)" : ""}`}
               icon={Wallet}
               tone="teal"
             />
@@ -417,12 +418,12 @@ export default function BiAnalyticsScreen() {
                 <MetricList
                   rows={[
                     ["Net sales", money(summary.net_sales_php)],
-                    ["Net sales that have a cost", `${money(summary.net_sales_costed_php)} (${pctValue(summary.cost_coverage_pct, 0)})`],
+                    ["Revenue that has a cost", `${money(summary.net_sales_costed_php)} (${pctValue(summary.cost_coverage_pct, 0)} of net sales)`],
                     ["Cost of goods sold", summary.cogs_php == null ? "Not sent" : money(summary.cogs_php)],
                     ["Gross profit", summary.gross_profit_php == null ? "Not sent" : money(summary.gross_profit_php)],
-                    ["Operating expenses", money(summary.expenses_php)],
-                    ["Operating profit", summary.operating_profit_php == null ? "Needs product costs" : money(summary.operating_profit_php)],
-                    [d?.recognized ? "Refunds (already taken off net sales)" : "Refunds (not taken off net sales)", money(summary.refund_php)],
+                    ["Operating expenses", moneyOrNA(summary.expenses_php)],
+                    ["Operating profit", summary.operating_profit_php == null ? "Needs costs and expenses from every organization" : money(summary.operating_profit_php)],
+                    ["Refunds (already taken off net sales)", moneyOrNA(summary.refund_php)],
                   ]}
                 />
               </section>

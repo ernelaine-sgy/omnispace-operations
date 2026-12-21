@@ -11,7 +11,9 @@ import { Banknote, ChartLine, CircleAlert, FileText, LayoutGrid, Percent, Shoppi
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
 import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
-import { agoLabel, attentionItems, buildExecutiveView, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
+import { agoLabel, attentionItems, buildExecutiveView, fmtKpi, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
+import { kpiDefinition } from "../lib/finance.js";
+import KpiDetailDialog, { STATUS_BADGE, changeText } from "./KpiDetailDialog";
 import { shownFrom } from "../lib/periods.js";
 import { addDays, daysBetween } from "../lib/olap.js";
 import { usePeriod } from "./usePeriod";
@@ -42,6 +44,33 @@ function greeting(name) {
 
 const signed = (v) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
 const FRESH_TONE = { fresh: "success", aging: "warning", stale: "danger", unknown: "neutral" };
+const KPI_ICON = {
+  total_revenue: Banknote,
+  net_sales: ChartLine,
+  net_sales_growth_pct: TrendingUp,
+  gross_margin_pct: Percent,
+  completed_orders: ShoppingBag,
+  avg_order_value: Banknote,
+  inventory_turnover: LayoutGrid,
+};
+const KPI_TONE = { total_revenue: "teal", gross_margin_pct: "purple", completed_orders: "teal" };
+const KPI_EMPTY = {
+  gross_margin_pct: "No organization sends product costs for this period",
+  inventory_turnover: "Needs stock snapshots with costs in the period",
+  net_sales_growth_pct: "No organization can be compared with the previous period",
+};
+// The line under a KPI value: the change against the previous period, or why there is none.
+function kpiNote(kp, chg) {
+  if (kp.value == null) return KPI_EMPTY[kp.code] || "Not available";
+  if (kp.code === "net_sales_growth_pct") return kp.previous == null ? "Against the previous period" : null;
+  if (kp.code === "inventory_turnover") return kp.availability === "partial" ? "Partial: few stock snapshot days" : "Cost of goods sold ÷ average stock value";
+  return chg ? `${chg} vs previous period${kp.availability === "partial" ? " · partial data" : ""}` : kp.availability === "partial" ? "Partial data: open Details" : "Not compared with the previous period";
+}
+function kpiTone(kp) {
+  if (kp.code === "net_sales_growth_pct") return kp.value == null ? undefined : kp.value >= 0 ? "up" : "down";
+  if (kp.change == null) return undefined;
+  return kp.change >= 0 ? "up" : "down";
+}
 
 async function loadLive(bounds, isAdmin, today) {
   // Daily rows for the period, the previous period and this month (month-to-date targets), whichever is earliest,
@@ -50,7 +79,7 @@ async function loadLive(bounds, isAdmin, today) {
   const monthStart = `${yesterday.slice(0, 7)}-01`;
   const from = [monthStart, bounds.from, ...(bounds.noPrevious ? [] : [bounds.prevFrom])].sort()[0];
   const until = bounds.to > yesterday ? bounds.to : yesterday;
-  const [organizations, connections, checkpoints, dailyKpis, targets, inventory] = await Promise.all([
+  const [organizations, connections, checkpoints, dailyKpis, targets, inventory, policy, kpiTargets, kpiThresholds, inventoryDaily] = await Promise.all([
     apiSelect("v_organizations", { order: "org_key", ascending: true }),
     apiSelect("v_org_connections", { order: "org_key", ascending: true }),
     apiSelect("v_sync_checkpoints", { order: "last_success_at", ascending: false }),
@@ -65,6 +94,21 @@ async function loadLive(bounds, isAdmin, today) {
     }),
     optional(apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 60 })),
     optional(apiSelectAll("v_inventory_current", { order: "product_name", ascending: true })),
+    // Financial calculation layer (database update 57). Before it is applied these reads fail and the page uses the
+    // same definitions from lib/finance.js with the default policy, no approved targets and no inventory turnover.
+    optional(apiSelect("v_financial_policy", { order: "org_code", ascending: true })),
+    optional(apiSelect("v_kpi_targets", { order: "target_month", ascending: true, limit: 2000 })),
+    optional(apiSelect("v_kpi_thresholds", { order: "scope", ascending: true })),
+    optional(
+      apiSelectAll("v_inventory_daily", {
+        order: "full_date",
+        ascending: true,
+        filters: [
+          { op: "gte", col: "full_date", val: bounds.from },
+          { op: "lte", col: "full_date", val: bounds.to },
+        ],
+      }),
+    ),
   ]);
   const codes = organizations.map((o) => o.org_code);
   const [batches, reconciliation, newest, held] = await Promise.all([
@@ -124,7 +168,7 @@ async function loadLive(bounds, isAdmin, today) {
   if (held && held.every((n) => n != null)) {
     heldByOrg = Object.fromEntries(codes.map((code, i) => [code, held[i]]));
   }
-  return { organizations, connections, checkpoints, dailyKpis: recognized.rows, recognized: recognized.recognized, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory };
+  return { organizations, connections, checkpoints, dailyKpis: recognized.rows, recognized: recognized.recognized, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory, policy, kpiTargets, kpiThresholds, inventoryDaily };
 }
 
 function loadDemo(today, isAdmin) {
@@ -152,6 +196,7 @@ export default function ExecutiveScreen() {
   const { rangeKey, setRangeKey, pick, setPick, bounds: periodBounds } = usePeriod(today, "30d");
   const [sort, setSort] = useState("sales");
   const [shareMetric, setShareMetric] = useState("sales"); // sales | profit
+  const [openKpi, setOpenKpi] = useState(null);
   const [state, setState] = useState({ status: "loading", data: null, error: null, at: null });
 
   // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
@@ -199,6 +244,7 @@ export default function ExecutiveScreen() {
   const colour = (code) => seriesClass(Math.max(0, Object.keys(orgNames).indexOf(code)));
 
   const k = view?.kpis.current;
+  const fin = view?.finance;
   const ch = view?.kpis.change;
   const live = view ? view.health.filter((s) => s.sales) : [];
   const lastDay = useMemo(
@@ -232,7 +278,6 @@ export default function ExecutiveScreen() {
     const prev = sum(bounds.prevFrom, bounds.prevTo);
     return prev > 0 ? (cur - prev) / prev : null;
   };
-  const noCost = !k || k.gross_profit_php == null || !k.cost_coverage_pct;
   const comparedNote = bounds.noPrevious
     ? "All time has no earlier period to compare with"
     : view && view.kpis.compared.length
@@ -282,52 +327,34 @@ export default function ExecutiveScreen() {
 
       {view ? (
         <>
-          {/* 1. The numbers an executive reads first: total sales, revenue and net sales, then growth, margin, orders. */}
-          <div className="kpi-grid">
+          {/* 1. The seven executive KPIs, then total sales. Every figure comes from the financial calculation layer
+              (lib/finance.js); each card opens its detail: previous period, target, thresholds, causes, actions,
+              organizations and data completeness. */}
+          <div className="kpi-grid four">
+            {fin.kpis.map((kp) => {
+              const st = STATUS_BADGE[kp.status];
+              const chg = changeText(kp);
+              return (
+                <Kpi
+                  key={kp.code}
+                  label={kp.label}
+                  value={kp.unit === "money" ? (kp.value == null ? "N/A" : displayMoney(kp.value)) : fmtKpi(kp, kp.value)}
+                  note={kp.code === "net_sales_growth_pct" && kp.value != null ? comparedNote : kpiNote(kp, chg)}
+                  noteTone={kpiTone(kp)}
+                  hint={`${kp.formula}.${kp.availability === "partial" ? " Some organizations do not send every input: open Details." : ""}`}
+                  icon={KPI_ICON[kp.code]}
+                  tone={KPI_TONE[kp.code]}
+                  badge={kp.status === "no_target" ? null : st ? { tone: st.tone, text: kp.target == null ? st.text : `${st.text} · target ${fmtKpi(kp, kp.target)}` } : null}
+                  onOpen={() => setOpenKpi(kp.code)}
+                />
+              );
+            })}
             <Kpi
               label="Total sales"
               value={displayMoney(k.gross_php)}
-              note="Every completed sale at its price, before discounts and returns"
+              note="Gross sales: every completed sale at its price, before discounts and returns"
               hint="Gross sales: quantity × price. Tax and shipping are not part of it."
               icon={ShoppingBag}
-            />
-            <Kpi
-              label="Revenue"
-              value={displayMoney(k.revenue_php)}
-              note={`Net sales plus ${displayMoney(k.shipping_php)} shipping fees charged`}
-              hint="Net sales plus the shipping fees customers paid. The sales tax collected is left out, because it goes to the government."
-              icon={Banknote}
-              tone="teal"
-            />
-            <Kpi
-              label="Net sales"
-              value={displayMoney(k.net_sales_php)}
-              note={state.data?.recognized ? "Completed sales after discounts and returns" : "Completed sales after discounts"}
-              hint={state.data?.recognized ? "Before tax and shipping. Refunds are taken off on the day of the return." : "Before tax and shipping. Refunds are shown separately, not taken off."}
-              icon={ChartLine}
-            />
-            <Kpi
-              label="Sales growth"
-              value={ch.net_sales_php == null ? "N/A" : signed(ch.net_sales_php)}
-              note={comparedNote}
-              noteTone={ch.net_sales_php == null ? undefined : ch.net_sales_php >= 0 ? "up" : "down"}
-              hint="Only organizations whose data covers both periods in full are compared."
-              icon={TrendingUp}
-            />
-            <Kpi
-              label="Gross margin"
-              value={k.gross_margin_pct == null ? "N/A" : pctValue(k.gross_margin_pct)}
-              note={noCost ? "No organization sends product costs yet" : `${displayMoney(k.gross_profit_php)} gross profit on the ${pctValue(k.cost_coverage_pct, 0)} of sales with a cost`}
-              hint="Worked out from totals, never by averaging the organizations' margins."
-              icon={Percent}
-              tone="purple"
-            />
-            <Kpi
-              label="Completed orders"
-              value={countFmt(k.orders)}
-              note={k.avg_order_value_php == null ? "No orders in the period" : `${displayMoney(k.avg_order_value_php)} per order on average`}
-              icon={ShoppingBag}
-              tone="teal"
             />
           </div>
           {view.kpis.notCompared.length && !bounds.noPrevious ? (
@@ -440,6 +467,33 @@ export default function ExecutiveScreen() {
             </div>
           </div>
 
+          {/* 3a. What the numbers show: findings from the financial layer, each with its evidence. Causes are
+              possibilities to check, never findings. */}
+          {fin.insights.length ? (
+            <section className="card">
+              <CardHead
+                title="What the numbers show"
+                subtitle={`${fin.insights.length} finding${fin.insights.length === 1 ? "" : "s"} for ${dayLabel(bounds.from)} – ${dayLabel(bounds.to)}, most serious first`}
+              />
+              <ul className="health-list">
+                {fin.insights.slice(0, 8).map((i) => (
+                  <li key={`${i.code}-${i.org}`}>
+                    <CircleAlert size={18} className={i.severity === "high" ? "error" : i.severity === "medium" ? "health-warn" : "health-off"} aria-hidden="true" />
+                    <strong>{i.title}</strong>
+                    <p>
+                      {i.evidence}
+                      {i.impact ? ` ${i.impact}` : ""}
+                    </p>
+                    <p className="small muted">
+                      Possible causes to check: {i.causes.join("; ").toLowerCase()}. Next step: {i.action} Owner: {i.department}. Follow-up:{" "}
+                      {kpiDefinition(i.followUp)?.label || i.followUp}.
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           {/* 3b. Why profit changed (diagnostic): only stores whose data covers both periods, as for growth. */}
           {source === "warehouse" && view.kpis.compared.length ? (
             <ProfitBridgePanel from={bounds.from} to={bounds.to} prevFrom={bounds.prevFrom} prevTo={bounds.prevTo} orgCodes={view.kpis.compared} />
@@ -503,6 +557,17 @@ export default function ExecutiveScreen() {
               </table>
             </div>
           </section>
+          {openKpi ? (
+            <KpiDetailDialog
+              kpiCode={openKpi}
+              finance={fin}
+              names={orgNames}
+              periodLabel={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)}`}
+              prevLabel={bounds.noPrevious ? null : bounds.prevLabel}
+              lastDataDay={lastDay}
+              onClose={() => setOpenKpi(null)}
+            />
+          ) : null}
         </>
       ) : state.status === "loading" ? (
         <p className="muted">Loading…</p>

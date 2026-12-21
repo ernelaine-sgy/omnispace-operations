@@ -169,8 +169,11 @@ select pg_temp.chk((select refund_php = 400 and returned_units = 1 and orders = 
                    'a day with only a return still has a KPI row');
 
 -- ============ 3. Targets, channel share, inventory ============
-select pg_temp.chk((select actual = 2910 and attainment_pct = 58.2 from reporting.v_target_vs_actual where org_key = pg_temp.psg() and metric = 'net_sales'),
-                   'target attainment = 2,910 / 5,000 = 58.2%');
+-- From migration 57 the actual is net sales after returns (the dashboards' definition): 2,910 - the 400 refund of 25 Nov.
+select pg_temp.chk((select case when to_regclass('reporting.financial_policy') is null then actual = 2910 and attainment_pct = 58.2
+                                else actual = 2510 and attainment_pct = 50.2 end
+                      from reporting.v_target_vs_actual where org_key = pg_temp.psg() and metric = 'net_sales'),
+                   'target attainment = 2,910 / 5,000 = 58.2% (after returns from migration 57: 2,510 / 5,000 = 50.2%)');
 select pg_temp.chk((select count(*) = 0 from reporting.v_target_vs_actual where org_key = pg_temp.kpop()), 'a month with no target shows no attainment');
 select pg_temp.chk((select array_agg(channel_type || '=' || orders || '/' || orders_share_pct || '/' || net_sales_share_pct order by channel_type)
                        = array['Online=1/33.33/34.48','Unmapped=1/33.33/17.24','Walk-in=1/33.33/48.28']
