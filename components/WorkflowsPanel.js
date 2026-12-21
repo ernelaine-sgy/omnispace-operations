@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, Play, RefreshCw } from "lucide-react";
 import { Badge, CardHead } from "./ui";
-import { getSupabase } from "../lib/supabase";
+import { dispatchWorkflow, listWorkflows } from "../lib/workflows";
 import { dateTimeLabel } from "../lib/format";
 
 function runBadge(run) {
@@ -27,13 +27,7 @@ export default function WorkflowsPanel() {
   const load = useCallback(async () => {
     setState((s) => ({ ...s, status: "loading", error: "" }));
     try {
-      const { data: sess } = await getSupabase().auth.getSession();
-      const token = sess?.session?.access_token || "";
-      const res = await fetch("/api/admin/workflows", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await listWorkflows();
       setState({
         status: "ready",
         configured: Boolean(json.configured),
@@ -54,19 +48,13 @@ export default function WorkflowsPanel() {
     setBusyId(workflowId);
     setNotice({ tone: "", text: "" });
     try {
-      const { data: sess } = await getSupabase().auth.getSession();
-      const token = sess?.session?.access_token || "";
-      const res = await fetch("/api/admin/workflows", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ workflowId, ref: "main" }),
+      const { audited } = await dispatchWorkflow(workflowId);
+      setNotice({
+        tone: audited ? "success" : "error",
+        text: audited
+          ? `${name} started on main and recorded in Activity Logs. Refresh in a few seconds to see the run status.`
+          : `${name} started on main, but it could not be recorded in Activity Logs (database update 58 may not be applied yet).`,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-      setNotice({ tone: "success", text: `${name} dispatched on main. Refresh in a few seconds to see the run status.` });
       setTimeout(load, 2500);
     } catch (err) {
       setNotice({ tone: "error", text: err.message || "Could not dispatch workflow." });

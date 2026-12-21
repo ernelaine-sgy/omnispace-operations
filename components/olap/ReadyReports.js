@@ -16,6 +16,7 @@ import {
   toCsv,
 } from "../../lib/olap";
 import { REPORTS, addChannelShare, lastFullQuarter } from "../../lib/olapReports";
+import { EXPORT_NOT_AUDITED, logExportEvent, logReportRun } from "../../lib/platform";
 import { DEMO_ENABLED } from "../../lib/config";
 import PivotTable from "./PivotTable";
 import ResultTable from "./ResultTable";
@@ -65,7 +66,7 @@ function ReportResult({ report, state, out, source, today, onDownload }) {
           {data.truncated ? " · cut at the row limit" : ""}
         </span>
         <span className="olap-spacer" />
-        <button type="button" className="ghost olap-small-btn" onClick={() => onDownload(rowsToCsv(report, state, data, pivot), `${source === "demo" ? "DEMO-" : ""}${report.id}-${today}.csv`)}>
+        <button type="button" className="ghost olap-small-btn" onClick={() => onDownload(rowsToCsv(report, state, data, pivot), `${source === "demo" ? "DEMO-" : ""}${report.id}-${today}.csv`, report)}>
           <Download size={14} aria-hidden="true" /> Export CSV
         </button>
       </div>
@@ -88,29 +89,47 @@ export default function ReadyReports({ run, today, source, onOpen, onUseDemo }) 
   const [dates, setDates] = useState({ from: addDays(today, -365), to: addDays(today, -1) });
   const [outs, setOuts] = useState({}); // report id -> { status, data, pivot, error, state }
   const [missing, setMissing] = useState(false);
+  const [auditWarn, setAuditWarn] = useState(false);
+
+  // Report runs on warehouse data are recorded in Activity Logs (database update 58). A failed record never stops
+  // the report; it only shows a warning.
+  const audit = (report, payload) => {
+    if (source === "demo") return;
+    logReportRun({ reportKey: report.id, reportTitle: report.name, ...payload }).then((logged) => {
+      if (!logged) setAuditWarn(true);
+    });
+  };
 
   const runReport = async (report) => {
     const state = reportState(report, dates, today);
     setOuts((o) => ({ ...o, [report.id]: { status: "loading", state } }));
+    const started = Date.now();
     try {
       if (report.pivot) {
         const rowDims = state.dimensions.filter((d) => d !== report.pivot.colDim);
         const data = await run(buildPivotRequest(state, rowDims, report.pivot.colDim));
         const pivot = buildPivot(data, rowDims, report.pivot.colDim, report.pivot.measure);
         setOuts((o) => ({ ...o, [report.id]: { status: "ready", data, pivot, state } }));
+        audit(report, { requestPayload: { from: dates.from, to: dates.to }, rowCount: (data?.rows || []).length, durationMs: Date.now() - started });
       } else {
         let data = await run(buildRequest(state));
         if (report.share) data = addChannelShare(data);
         setOuts((o) => ({ ...o, [report.id]: { status: "ready", data, state } }));
+        audit(report, { requestPayload: { from: dates.from, to: dates.to }, rowCount: (data?.rows || []).length, durationMs: Date.now() - started });
       }
     } catch (e) {
       const error = explainError(e);
+      audit(report, { requestPayload: { from: dates.from, to: dates.to }, durationMs: Date.now() - started, status: "error", errorCode: error.kind || "error" });
       if (error.kind === "missing") setMissing(true);
       setOuts((o) => ({ ...o, [report.id]: { status: "error", error, state } }));
     }
   };
 
-  const download = (text, name) => {
+  const download = (text, name, report) => {
+    if (source !== "demo" && report) {
+      logExportEvent({ screen: `report_center:${report.id}`, rowCount: Math.max(0, text.split("\n").length - 2), details: { from: dates.from, to: dates.to } })
+        .then((logged) => { if (!logged) setAuditWarn(true); });
+    }
     const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -134,6 +153,7 @@ export default function ReadyReports({ run, today, source, onOpen, onUseDemo }) 
           </label>
           <span className="muted small">Each report runs through the same query as the Explorer. Open one in the Explorer to keep drilling.</span>
         </div>
+        {auditWarn ? <p className="form-error small" role="status">{EXPORT_NOT_AUDITED}</p> : null}
         {missing && source !== "demo" && onUseDemo ? (
           <p>
             The warehouse cannot run reports yet.{" "}

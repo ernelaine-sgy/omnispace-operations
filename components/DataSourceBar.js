@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { FlaskConical } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { DEMO_ENABLED } from "../lib/config";
+import { getSupabase } from "../lib/supabase";
+import MfaPanel from "./MfaPanel";
 
 // Data source switch (local demo builds only) and an optional note. Amounts are always shown in PHP: the earlier
 // USD option used a fixed 58.50 rate, which would have shown wrong figures, so it was removed.
@@ -59,8 +61,46 @@ export function DemoBanner({ actionNote = "nothing is saved to Supabase" }) {
   );
 }
 
-export function MfaNotice() {
-  return null;
+// Two-step verification prompt for Super Admins (system review G-01, database update 58). It shows only to a Super
+// Admin who has enrolled an authenticator app but whose current session was opened with the password alone (aal1),
+// so their admin changes keep working once two-step verification is switched on in Settings. Executives, demo
+// sessions and Super Admins without an enrolled app see nothing here; Settings → Two-step verification is where an
+// app is enrolled.
+export function MfaNotice({ aal, source = "warehouse" }) {
+  const { role, isDemoAuth } = useAuth();
+  const [hasFactor, setHasFactor] = useState(false);
+  const eligible = role === "super_admin" && !isDemoAuth && source !== "demo" && aal !== "aal2";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!eligible) {
+      setHasFactor(false);
+      return undefined;
+    }
+    getSupabase()
+      .auth.mfa.listFactors()
+      .then(({ data }) => {
+        if (!cancelled) setHasFactor(Boolean(data?.totp?.some((f) => f.status === "verified")));
+      })
+      .catch(() => {
+        if (!cancelled) setHasFactor(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [eligible]);
+
+  if (!eligible || !hasFactor) return null;
+  return (
+    <section className="card" role="note" aria-label="Two-step verification">
+      <strong>Verify this session</strong>
+      <p className="muted small">
+        You signed in with your password only. Enter the code from your authenticator app so your Super Admin changes
+        are accepted when two-step verification is required.
+      </p>
+      <MfaPanel />
+    </section>
+  );
 }
 
 const GOOD_STATES = new Set(["ok", "approved", "active", "matched", "succeeded", "resolved", "success", "In stock", "loaded"]);

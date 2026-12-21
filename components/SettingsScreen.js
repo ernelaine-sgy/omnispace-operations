@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import PageHeader from "./PageHeader";
-import { DataSourceBar, DemoBanner, MfaNotice } from "./DataSourceBar";
+import { DataSourceBar, DemoBanner } from "./DataSourceBar";
+import MfaPanel from "./MfaPanel";
 import { useAuth } from "../lib/auth";
 import { SYSTEM_SETTING_SPECS, apiRpc, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
@@ -29,7 +30,7 @@ function validateSettingInput(spec, rawVal) {
 }
 
 export default function SettingsScreen() {
-  const { aal, displayName } = useAuth();
+  const { aal, displayName, role, isDemoAuth } = useAuth();
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
   const initialDemo = useMemo(() => createDemoStore(today), [today]);
@@ -105,7 +106,6 @@ export default function SettingsScreen() {
         note="Allow-listed keys validated by app.validate_setting()"
       />
       {source === "demo" ? <DemoBanner actionNote="settings changes stay in your browser" /> : null}
-      <MfaNotice aal={aal} source={source} />
 
       {feedback.text ? (
         <div className={`card feedback ${feedback.tone}`} role="status">
@@ -181,6 +181,28 @@ export default function SettingsScreen() {
           </div>
         </form>
       </section>
+
+      {role === "super_admin" && !isDemoAuth && source !== "demo" ? (
+        <section className="card" aria-label="Two-step verification">
+          <div className="section-head">
+            <h2>Two-step verification</h2>
+            <span className={`muted small`}>
+              This session: {aal === "aal2" ? "verified with your authenticator app" : "signed in with password only"}
+            </span>
+          </div>
+          <p className="muted small">
+            A code from an authenticator app (Google Authenticator, 1Password, Authy) protects the platform if a Super
+            Admin password is stolen. Enrol your app here, verify this session, then switch on{" "}
+            <strong>Require two-step verification for Super Admin changes</strong> below. Each Super Admin should enrol
+            before it is switched on.
+          </p>
+          {aal === "aal2" ? (
+            <p className="small">This session is verified. You can switch the requirement on or off below.</p>
+          ) : (
+            <MfaPanel />
+          )}
+        </section>
+      ) : null}
 
       <section className="card">
         <div className="section-head">

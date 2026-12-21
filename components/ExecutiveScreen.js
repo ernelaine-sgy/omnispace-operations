@@ -308,7 +308,7 @@ export default function ExecutiveScreen() {
         status={
           <>
             {view ? (
-              <Badge tone={FRESH_TONE[view.freshness.state]} title="Syncs run about every 2 hours">
+              <Badge tone={FRESH_TONE[view.freshness.state]} title="The warehouse sync is scheduled twice an hour (7 and 37 minutes past); GitHub can start a run late, so up to 3 hours still counts as up to date">
                 Warehouse {view.freshness.label.toLowerCase()}
                 {view.freshness.at ? ` · synced ${agoLabel(view.freshness.at, now)}` : ""}
               </Badge>

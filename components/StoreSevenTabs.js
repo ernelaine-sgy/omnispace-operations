@@ -19,7 +19,9 @@ export const STORE_TABS = [
   { key: "sales", label: "Sales" },
   { key: "profitability", label: "Profitability" },
   { key: "inventory", label: "Inventory" },
-  { key: "customers", label: "Customers" },
+  // The tab shows sales channels, payment methods and regions, not customers (ZPU and KpopHAVEN send one anonymous
+  // customer each), so it is named for what it shows (system review M-03). The key stays for old links.
+  { key: "customers", label: "Channels & payments" },
   { key: "suppliers", label: "Suppliers" },
   { key: "forecasts", label: "Forecasts & Risks" },
 ];
@@ -487,8 +489,8 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     return (
       <div className="grid-2" style={{ alignItems: "start" }}>
         <section className="card">
-          <CardHead title="Channel, Payment & Geography Mix" subtitle={`${orgName} · Customer identities remain anonymized`} />
-          {olapState.status === "loading" ? <p className="muted">Loading customer channel mix…</p> : null}
+          <CardHead title="Channels, payments and regions" subtitle={`${orgName} · Orders and sales before returns by sales channel, payment method and region`} />
+          {olapState.status === "loading" ? <p className="muted">Loading channels and payments…</p> : null}
           {olapState.status === "ready" ? (
             <div className="scroll">
               <table>
@@ -506,7 +508,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
                       <td className="r">{money(r.avg_order_value)}</td>
                     </tr>
                   ))}
-                  {!rows.length ? <tr><td colSpan={6} className="muted">No customer order rows in this period.</td></tr> : null}
+                  {!rows.length ? <tr><td colSpan={6} className="muted">No orders in this period.</td></tr> : null}
                 </tbody>
               </table>
             </div>
