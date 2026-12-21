@@ -1,0 +1,38 @@
+# Removes KpopHAVEN's (KPOP) practice load of 14/15 Dec 2026 from the warehouse and the central database, so only
+# what the sync reads from KpopHAVEN's store is left. Run by hand: Actions > practice-cleanup > Run workflow, then
+# run warehouse-sync with command replay, replay_orgs KPOP, to read the store's whole history.
+# Both scripts touch only the practice rows and stop if they would remove more than was counted; running twice is safe.
+name: practice-cleanup
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/kpop-practice-cleanup]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warehouse-sync     # never while the hourly load or the central copy is running
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Remove KpopHAVEN's practice data
+        env:
+          OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
+          OMNISPACE_WAREHOUSE_DSN: ${{ secrets.OMNISPACE_WAREHOUSE_DSN }}
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 "$OMNISPACE_WAREHOUSE_DSN" -f loader/recovery/2026-12-21_kpop_warehouse_cleanup.sql >/dev/null 2>"$RUNNER_TEMP/err" \
+            || { grep -m1 -E '^(psql:[^ ]+ )?ERROR:' "$RUNNER_TEMP/err" | sed -E 's/^psql:[^ ]+ //' | cut -c1-160; grep -m1 -oE 'line [0-9]+ at [A-Z ]+' "$RUNNER_TEMP/err"; echo "::error::Warehouse clean-up stopped; nothing was changed."; exit 1; }
+          echo "Warehouse clean-up: done"
+          psql -X -q -v ON_ERROR_STOP=1 "$OMNISPACE_CENTRAL_DSN" -f loader/recovery/2026-12-21_kpop_central_cleanup.sql >/dev/null 2>"$RUNNER_TEMP/err" \
+            || { grep -m1 -E '^(psql:[^ ]+ )?ERROR:' "$RUNNER_TEMP/err" | sed -E 's/^psql:[^ ]+ //' | cut -c1-160; grep -m1 -oE 'line [0-9]+ at [A-Z ]+' "$RUNNER_TEMP/err"; echo "::error::Central clean-up stopped; nothing was changed."; exit 1; }
+          echo "Central clean-up: done"
