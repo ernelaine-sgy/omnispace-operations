@@ -54,10 +54,15 @@ and row count; no customer codes).
 3. Masked phone and e-mail (`09** *** 4567`, `j***@gmail.com`) would need the stores to send values already masked at
    the source. OmniSpace does not need them for Top Customers, so this is not proposed.
 
+## Speed
+
+Migration 61 decides the organizations in view once per call instead of once per sale line. On the live
+warehouse the slowest parts then take about 2.4 seconds together, inside the 8-second limit for signed-in users.
+
 ## Tests
 
 - `supabase/tests/m60_top_customers.sql`: 46 checks on fictional customers (spending, refunds, cancelled orders,
   policy, role shapes, small groups, pseudonym secrecy, audit). Five deliberate breaks of the function were each
   caught.
-- `scripts/test_rollback.sh m60`: the rollback restores the exact earlier database.
+- `scripts/test_rollback.sh m60` and `m61`: each rollback restores the exact earlier database.
 - `scripts/test_top_customers.mjs`: the screen's view model and the demo answer follow the same rules.

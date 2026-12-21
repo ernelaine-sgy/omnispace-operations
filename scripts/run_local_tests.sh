@@ -24,4 +24,4 @@ $P -d $DB -f supabase/tests/m57_financial_kpis.sql
 $P -d $DB -f supabase/tests/m58_system_review.sql
 $P -d $DB -f supabase/tests/m59_freshness.sql
 $P -d $DB -f supabase/tests/m60_top_customers.sql
-echo "ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35, 40 TO 42, 57 TO 60 CHECKS PASSED"
+echo "ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35, 40 TO 42, 57 TO 61 CHECKS PASSED"

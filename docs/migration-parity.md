@@ -1,7 +1,7 @@
 # Migrations: repository and live central database
 
 Checked read-only against the live central project (`icoygxjegprsfnilrolq`, `supabase_migrations.schema_migrations`)
-on 22 Dec 2026. Migrations 58 and 59 were applied live on 22 Dec 2026 (versions 20261221222517 and 20261221231703). A migration is applied live only with the owner's approval.
+on 22 Dec 2026. Migrations 58, 59 and 60 were applied live on 22 Dec 2026 (versions 20261221222517, 20261221231703 and 20261221235006). A migration is applied live only with the owner's approval.
 
 ## In the repository, not on the live database
 
@@ -11,7 +11,7 @@ on 22 Dec 2026. Migrations 58 and 59 were applied live on 22 Dec 2026 (versions 
 | 34 OLAP Explorer branch | Wider OLAP dimensions | Unmerged branch, not in `main` |
 | 48 `fix_profit_bridge_rls_initplan` | RLS fix | The live database has its own versions of these fixes (see below) |
 | 55 `drop_old_admin_set_user_role` | Drops the old two-argument role RPC | Not applied |
-| 60 `top_customers_privacy` | Top Customers (`api.top_customers_v1`), keyed customer pseudonyms, role-based customer privacy | Waits for the owner's approval |
+| 61 `top_customers_speed` | Top Customers decides the visible organizations once (migration 60 took about 17 s live, past the 8 s limit) | Waits for the owner's approval |
 
 ## On the live database, not in `supabase/migrations`
 

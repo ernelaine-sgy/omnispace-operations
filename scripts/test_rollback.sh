@@ -11,6 +11,7 @@
 #   m58: A = clean install of migrations 1-57; B = 1-58 with warehouse rows, then rollback_m58_system_review_corrections.sql
 #   m59: A = clean install of migrations 1-58; B = 1-59 with warehouse rows, then rollback_m59_data_freshness_and_sync_alerts.sql
 #   m60: A = clean install of migrations 1-59; B = 1-60 with warehouse rows, then rollback_m60_top_customers_privacy.sql
+#   m61: A = clean install of migrations 1-60; B = 1-61 with warehouse rows, then rollback_m61_top_customers_speed.sql
 #   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
 # Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
 set -uo pipefail
@@ -34,7 +35,8 @@ case "${1:-}" in
   m58) BEFORE=20261221000057; AFTER=20261222000058; RB=supabase/rollback/rollback_m58_system_review_corrections.sql; T=supabase/tests/m58_system_review.sql; TAG=M58; ACT=migration.rollback_m58_system_review_corrections ;;
   m59) BEFORE=20261222000058; AFTER=20261222000059; RB=supabase/rollback/rollback_m59_data_freshness_and_sync_alerts.sql; T=supabase/tests/m59_freshness.sql; TAG=M59; ACT=migration.rollback_m59_data_freshness_and_sync_alerts ;;
   m60) BEFORE=20261222000059; AFTER=20261222000060; RB=supabase/rollback/rollback_m60_top_customers_privacy.sql; T=supabase/tests/m60_top_customers.sql; TAG=M60; ACT=migration.rollback_m60_top_customers_privacy ;;
-  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40|m57|m58|m59|m60"; exit 2 ;;
+  m61) BEFORE=20261222000060; AFTER=20261222000061; RB=supabase/rollback/rollback_m61_top_customers_speed.sql; T=supabase/tests/m60_top_customers.sql; TAG=M60; NTAG=M61; ACT=migration.rollback_m61_top_customers_speed ;;
+  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40|m57|m58|m59|m60|m61"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0
@@ -64,7 +66,7 @@ else echo "FAIL  fingerprints differ after rollback: $diffs"; fail=1; fi
 [ "$(psql -X -At -d rb_after -c "select count(*) from integration.sync_batch")" = 1 ] \
   && echo "PASS  sync batches (M3, append-only) are kept" || { echo "FAIL  sync batches lost"; fail=1; }
 second=$($P -d rb_after -f $RB 2>&1)
-if echo "$second" | grep -q "$TAG is not installed here; nothing to roll back"; then echo "PASS  running the rollback a second time is refused (nothing to roll back)"
+if echo "$second" | grep -q "${NTAG:-$TAG} is not installed here; nothing to roll back"; then echo "PASS  running the rollback a second time is refused (nothing to roll back)"
 else echo "FAIL  second rollback was not refused for the right reason: $(echo "$second" | head -1)"; fail=1; fi
 # roll forward again
 for f in $(ls supabase/migrations/*.sql | sort); do v=$(basename "$f" | cut -c1-14); [ "$v" -gt $BEFORE ] && [ "$v" -le $AFTER ] && $P -d rb_after -f "$f" >/dev/null; done
