@@ -19,16 +19,19 @@ import {
   StatusBadge,
 } from "./DataSourceBar";
 import {
-  DATE_RANGES,
+  apiRpc,
   apiSelect,
   apiSelectAll,
-  dateBounds,
   explainApiError,
   manilaToday,
   summarizeDailyKpis,
 } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
 import { countFmt, dateTimeLabel, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
+import { shownFrom } from "../lib/periods.js";
+import { usePeriod } from "./usePeriod";
+import { channelShares, targetsInPeriod } from "../lib/periodViews.js";
+import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
 
 export default function OrganizationsScreen({ initialOrg = "" }) {
   const { role } = useAuth();
@@ -36,13 +39,12 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
   const currency = "PHP";
-  const [rangeKey, setRangeKey] = useState("30d");
-  const [customRange, setCustomRange] = useState(() => ({ from: "2021-12-01", to: today }));
+  // Same periods and default as the Executive Dashboard and BI Analytics (lib/periods.js).
+  const { rangeKey, setRangeKey, pick, setPick, bounds } = usePeriod(today, "30d");
   const [selectedOrg, setSelectedOrg] = useState(initialOrg || "PSG");
   const [storeTab, setStoreTab] = useState("overview");
   const [state, setState] = useState({ status: "loading", data: null, error: null });
 
-  const bounds = useMemo(() => dateBounds(rangeKey, today, customRange.from, customRange.to), [rangeKey, today, customRange]);
 
   // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
   const liveTick = useLiveTick({ enabled: source !== "demo" });
@@ -53,14 +55,27 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
     let cancelled = false;
     async function load() {
       if (!quiet) setState({ status: "loading", data: null, error: null });
+      // Channel shares for exactly the days of the period, every organization (not the latest month).
+      const channelReq = {
+        p_dimensions: ["organization", "channel"],
+        p_measures: ["net_sales", "orders"],
+        p_mode: "group",
+        p_date_from: bounds.from,
+        p_date_to: bounds.to,
+        p_filters: {},
+        p_limit: 100,
+      };
       if (source === "demo") {
         const demo = createDemoStore(today);
-        if (!cancelled) setState({ status: "ready", data: demo, error: null });
+        const chan = runDemoOlap(generateDemoLines({ endDate: today, days: 365 }), channelReq);
+        if (!cancelled) setState({ status: "ready", data: { ...demo, channelRows: chan.rows || [] }, error: null });
         return;
       }
       try {
-        // The target bars show the last three months; their actuals are counted after returns from these days.
-        const [organizations, connections, sourceSystems, checkpoints, dailyKpis, targetsVsActual, channelMonthly, inventory, targetDays] =
+        // The target bars show the months of the period (or, with none, the last three months); their actuals are
+        // counted after returns from these days.
+        const targetFrom = [monthStartBack(bounds.from, 0), monthStartBack(today, 2)].sort()[0];
+        const [organizations, connections, sourceSystems, checkpoints, dailyKpis, targetsVsActual, chanRes, inventory, targetDays] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
             apiSelect("v_org_connections", { order: "org_key", ascending: true }),
@@ -74,14 +89,14 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                 { op: "lte", col: "full_date", val: bounds.to },
               ],
             }),
-            apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 120 }),
-            apiSelect("v_channel_share_monthly", { order: "year_month", ascending: false, limit: 120 }),
+            apiSelectAll("v_target_vs_actual", { order: "target_month_key", ascending: false }),
+            apiRpc("olap", channelReq),
             apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
             apiSelectAll("v_daily_kpis", {
               order: "full_date",
               ascending: true,
               filters: [
-                { op: "gte", col: "full_date", val: monthStartBack(today, 2) },
+                { op: "gte", col: "full_date", val: targetFrom },
                 { op: "lte", col: "full_date", val: today },
               ],
             }),
@@ -97,7 +112,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
               dailyKpis: recognizedRows(dailyKpis).rows,
               recognized: recognizedRows(dailyKpis).recognized,
               targetsVsActual: targetsAfterReturns(targetsVsActual, targetDays, today),
-              channelMonthly,
+              channelRows: chanRes?.rows || [],
               inventory,
             },
             error: null,
@@ -115,6 +130,12 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
   const d = state.data;
   const orgs = d?.organizations || [];
+  // "All time" starts at the first day with data, so the charts do not run from the year 2000.
+  const shown = useMemo(() => {
+    if (!bounds.allTime || !d?.dailyKpis) return bounds;
+    const from = shownFrom(bounds, d.dailyKpis);
+    return { ...bounds, from, days: daysBetween(from, bounds.to) + 1 };
+  }, [bounds, d]);
   const activeOrg = useMemo(
     () => orgs.find((o) => o.org_code === selectedOrg) || orgs[0] || null,
     [orgs, selectedOrg]
@@ -136,16 +157,13 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
     // The store's own sales days in the period: no-sale days inside them are 0, days after its newest one are "no data".
     const salesDays = kpis.filter((r) => Number(r.orders || 0) > 0).map((r) => r.full_date).sort();
     const coverage = { [code]: { first: salesDays[0] || null, last: salesDays[salesDays.length - 1] || null } };
-    const byOrg = dailySeriesByOrg(kpis, bounds.from, bounds.to, [code], coverage);
+    const byOrg = dailySeriesByOrg(kpis, shown.from, shown.to, [code], coverage);
     const lastSalesDay = salesDays[salesDays.length - 1] || null;
-    // Net sales targets, the three most recent months, newest first.
-    const targets = (d.targetsVsActual || [])
-      .filter((t) => t.org_code === code && t.metric === "net_sales")
-      .sort((x, y) => String(y.year_month).localeCompare(String(x.year_month)))
-      .slice(0, 3);
-    const channels = (d.channelMonthly || []).filter((c) => c.org_code === code);
-    const latestChanMonth = channels.length ? [...new Set(channels.map((c) => c.year_month))].sort().pop() : null;
-    const latestChannels = latestChanMonth ? channels.filter((c) => c.year_month === latestChanMonth) : [];
+    // Net sales targets for the months of the period, newest first (at most 12); none in the period: the latest three.
+    const targetView = targetsInPeriod(d.targetsVsActual || [], bounds, { orgCode: code, perOrg: 12, fallback: 3 });
+    const targets = targetView.rows;
+    // Channel shares for exactly the days of the period.
+    const latestChannels = channelShares(d.channelRows || [], code).stores[0]?.parts || [];
     const inv = (d.inventory || []).filter((i) => i.org_code === code);
     const stock = {
       in: inv.filter((i) => i.stock_status === "In stock").length,
@@ -155,8 +173,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
     const exceptions = inv
       .filter((i) => i.stock_status !== "In stock")
       .sort((x, y) => (x.stock_status === y.stock_status ? Number(y.units_sold_30d || 0) - Number(x.units_sold_30d || 0) : x.stock_status === "Out of stock" ? -1 : 1));
-    return { conn, sys, cps, summary, byOrg, lastSalesDay, targets, latestChanMonth, latestChannels, inv, stock, exceptions };
-  }, [d, activeOrg, bounds]);
+    return { conn, sys, cps, summary, byOrg, lastSalesDay, targets, targetView, latestChannels, inv, stock, exceptions };
+  }, [d, activeOrg, bounds, shown]);
 
   const [showAllStock, setShowAllStock] = useState(false);
   const money = (v) => displayMoney(v, { currency });
@@ -173,18 +191,11 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
         }
       />
       <PeriodStrip
-        title={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)}`}
+        title={shown.from === shown.to ? dayLabel(shown.to) : `${dayLabel(shown.from)} – ${dayLabel(shown.to)}`}
         note="Asia/Manila · complete days, today excluded"
         status={<DataSourceBar source={source} setSource={setSource} note="" />}
       >
-        <PeriodPicker
-          ranges={DATE_RANGES}
-          value={rangeKey}
-          onChange={setRangeKey}
-          customFrom={customRange.from}
-          customTo={customRange.to}
-          onCustomChange={(from, to) => setCustomRange({ from, to })}
-        />
+        <PeriodPicker value={rangeKey} onChange={setRangeKey} pick={pick} onPickChange={setPick} today={today} />
       </PeriodStrip>
       {source === "demo" ? <DemoBanner /> : null}
 
@@ -331,8 +342,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
                 <section className="card">
                   <CardHead
-                    title="Daily net sales"
-                    subtitle={`${activeOrg.org_name} · PHP · days without a sale count as zero${orgDetails.lastSalesDay ? `; no data after ${shortDay(orgDetails.lastSalesDay)}` : ""}`}
+                    title="Net sales"
+                    subtitle={`${activeOrg.org_name} · PHP · by day, week, month or year · days without a sale count as zero${orgDetails.lastSalesDay ? `; no data after ${shortDay(orgDetails.lastSalesDay)}` : ""}`}
                   />
                   <StoreMultiples byOrg={orgDetails.byOrg} names={orgNamesInOrder} wide />
                 </section>
@@ -341,8 +352,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                     that stopped sending data is compared on the days it has. */}
                 {source === "warehouse" && orgDetails.lastSalesDay ? (
                   (() => {
-                    const to = orgDetails.lastSalesDay < bounds.to ? orgDetails.lastSalesDay : bounds.to;
-                    const span = daysBetween(bounds.from, bounds.to);
+                    const to = orgDetails.lastSalesDay < shown.to ? orgDetails.lastSalesDay : shown.to;
+                    const span = daysBetween(shown.from, shown.to);
                     const from = new Date(Date.parse(`${to}T00:00:00Z`) - span * 86400000).toISOString().slice(0, 10);
                     return <ProfitBridgePanel from={from} to={to} orgCodes={[activeOrg.org_code]} title={`Why ${activeOrg.org_name}'s gross profit changed`} />;
                   })()
@@ -350,7 +361,10 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
 
                 <div className="grid-2">
                   <section className="card">
-                    <CardHead title="Monthly targets" subtitle="Net sales against target, last three months; the line marks 100%" />
+                    <CardHead
+                      title="Monthly targets"
+                      subtitle={`${orgDetails.targetView.inPeriod ? "Net sales against target for the months of the period" : "No target month falls in this period, so the latest three months are shown"}${orgDetails.targetView.more ? ", newest 12" : ""}; the line marks 100%`}
+                    />
                     <TargetBars
                       rows={orgDetails.targets.map((t) => ({
                         key: `${t.year_month}-${t.metric}`,
@@ -366,19 +380,19 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   <section className="card">
                     <CardHead
                       title="Sales channels"
-                      subtitle={orgDetails.latestChanMonth ? `Share of sales before returns, ${monthLabel(orgDetails.latestChanMonth)}` : "Share of sales before returns"}
+                      subtitle="Share of sales before returns in the period"
                     />
                     <Breakdown
                       scaleMax={100}
                       rows={orgDetails.latestChannels
                         .slice()
-                        .sort((x, y) => Number(y.net_sales_php) - Number(x.net_sales_php))
+                        .sort((x, y) => y.net - x.net)
                         .map((c, i) => ({
-                          key: c.channel_type,
-                          label: c.channel_type,
-                          value: Number(c.net_sales_share_pct || 0),
-                          display: money(c.net_sales_php),
-                          detail: `${countFmt(c.orders)} orders · ${pctValue(c.net_sales_share_pct, 1)} of sales before returns`,
+                          key: c.channel,
+                          label: c.channel,
+                          value: c.share,
+                          display: money(c.net),
+                          detail: `${countFmt(c.orders)} orders · ${pctValue(c.share, 1)} of sales before returns`,
                           tone: seriesClass(i),
                         }))}
                       empty="No channel data for this organization."

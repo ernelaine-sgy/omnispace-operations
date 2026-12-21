@@ -304,7 +304,6 @@ export default function DataIntegrationScreen() {
                     <thead>
                       <tr>
                         <th>Org</th>
-                        <th>Registry</th>
                         <th>Source System</th>
                         <th>Connection</th>
                         <th>Schedule</th>
@@ -322,9 +321,6 @@ export default function DataIntegrationScreen() {
                             <td>
                               <strong>{org.org_name}</strong>{" "}
                               <span className="muted small">({org.org_code})</span>
-                            </td>
-                            <td>
-                              <StatusBadge value={org.registry_status} />
                             </td>
                             <td>
                               {sys ? (

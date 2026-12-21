@@ -11,7 +11,10 @@ import { Banknote, ChartLine, CircleAlert, FileText, LayoutGrid, Percent, Shoppi
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
 import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
-import { EXEC_RANGES, agoLabel, attentionItems, buildExecutiveView, execBounds, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
+import { agoLabel, attentionItems, buildExecutiveView, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
+import { shownFrom } from "../lib/periods.js";
+import { addDays, daysBetween } from "../lib/olap.js";
+import { usePeriod } from "./usePeriod";
 import { StoreMultiples } from "./ExecCharts";
 import EChartBox from "./EChartBox";
 import ProfitBridgePanel from "./ProfitBridgePanel";
@@ -40,21 +43,24 @@ function greeting(name) {
 const signed = (v) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
 const FRESH_TONE = { fresh: "success", aging: "warning", stale: "danger", unknown: "neutral" };
 
-async function loadLive(bounds, isAdmin) {
-  // Daily rows from the start of the previous period or of this month, whichever is earlier (month-to-date targets).
-  const monthStart = `${bounds.to.slice(0, 7)}-01`;
-  const from = monthStart < bounds.prevFrom ? monthStart : bounds.prevFrom;
+async function loadLive(bounds, isAdmin, today) {
+  // Daily rows for the period, the previous period and this month (month-to-date targets), whichever is earliest,
+  // up to yesterday: a period in an earlier year still needs this month's days for the target panel.
+  const yesterday = addDays(today, -1);
+  const monthStart = `${yesterday.slice(0, 7)}-01`;
+  const from = [monthStart, bounds.from, ...(bounds.noPrevious ? [] : [bounds.prevFrom])].sort()[0];
+  const until = bounds.to > yesterday ? bounds.to : yesterday;
   const [organizations, connections, checkpoints, dailyKpis, targets, inventory] = await Promise.all([
     apiSelect("v_organizations", { order: "org_key", ascending: true }),
     apiSelect("v_org_connections", { order: "org_key", ascending: true }),
     apiSelect("v_sync_checkpoints", { order: "last_success_at", ascending: false }),
-    apiSelect("v_daily_kpis", {
+    // Every row, page by page: three years of three organizations is more than one page.
+    apiSelectAll("v_daily_kpis", {
       order: "full_date",
       ascending: true,
-      limit: 5000,
       filters: [
         { op: "gte", col: "full_date", val: from },
-        { op: "lte", col: "full_date", val: bounds.to },
+        { op: "lte", col: "full_date", val: until },
       ],
     }),
     optional(apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 60 })),
@@ -143,11 +149,10 @@ export default function ExecutiveScreen() {
   const isAdmin = role === "super_admin";
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
-  const [rangeKey, setRangeKey] = useState("30d");
+  const { rangeKey, setRangeKey, pick, setPick, bounds: periodBounds } = usePeriod(today, "30d");
   const [sort, setSort] = useState("sales");
   const [shareMetric, setShareMetric] = useState("sales"); // sales | profit
   const [state, setState] = useState({ status: "loading", data: null, error: null, at: null });
-  const bounds = useMemo(() => execBounds(rangeKey, today), [rangeKey, today]);
 
   // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
   const liveTick = useLiveTick({ enabled: source !== "demo" });
@@ -159,7 +164,7 @@ export default function ExecutiveScreen() {
     async function load() {
       if (!quiet) setState((s) => ({ ...s, status: "loading", error: null }));
       try {
-        const data = source === "demo" ? loadDemo(today, isAdmin) : await loadLive(bounds, isAdmin);
+        const data = source === "demo" ? loadDemo(today, isAdmin) : await loadLive(periodBounds, isAdmin, today);
         if (!cancelled) setState({ status: "ready", data, error: null, at: new Date() });
       } catch (err) {
         if (!cancelled && !quiet) setState({ status: "error", data: null, error: explainApiError(err, "The Executive Dashboard"), at: null });
@@ -169,7 +174,14 @@ export default function ExecutiveScreen() {
     return () => {
       cancelled = true;
     };
-  }, [source, today, bounds, isAdmin, liveTick]);
+  }, [source, today, periodBounds, isAdmin, liveTick]);
+
+  // "All time" starts at the first day with data, so the charts do not run from the year 2000.
+  const bounds = useMemo(() => {
+    if (!periodBounds.allTime || !state.data) return periodBounds;
+    const from = shownFrom(periodBounds, state.data.dailyKpis || []);
+    return { ...periodBounds, from, days: daysBetween(from, periodBounds.to) + 1 };
+  }, [periodBounds, state.data]);
 
   const now = state.at || new Date();
   const view = useMemo(
@@ -188,7 +200,6 @@ export default function ExecutiveScreen() {
 
   const k = view?.kpis.current;
   const ch = view?.kpis.change;
-  const days = bounds.days;
   const live = view ? view.health.filter((s) => s.sales) : [];
   const lastDay = useMemo(
     () => Object.fromEntries((view?.health || []).filter((h) => h.lastDataDay).map((h) => [h.org_code, h.lastDataDay])),
@@ -210,6 +221,7 @@ export default function ExecutiveScreen() {
     if (w.reason === "behind") return `data stops on ${shortDay(w.day)}`;
     if (w.reason === "new") return `data starts on ${shortDay(w.day)}`;
     if (w.reason === "no_previous") return "no sales in the previous period";
+    if (w.reason === "all_time") return "all time has no earlier period";
     return "no sales in this period";
   };
   const changeOf = (code) => {
@@ -221,9 +233,10 @@ export default function ExecutiveScreen() {
     return prev > 0 ? (cur - prev) / prev : null;
   };
   const noCost = !k || k.gross_profit_php == null || !k.cost_coverage_pct;
-  const comparedNote =
-    view && view.kpis.compared.length
-      ? `vs the previous ${days} days${view.kpis.notCompared.length ? `, ${view.kpis.compared.map((c) => orgNames[c] || c).join(" and ")} only` : ""}`
+  const comparedNote = bounds.noPrevious
+    ? "All time has no earlier period to compare with"
+    : view && view.kpis.compared.length
+      ? `vs ${bounds.prevLabel}${view.kpis.notCompared.length ? `, ${view.kpis.compared.map((c) => orgNames[c] || c).join(" and ")} only` : ""}`
       : "No organization can be compared with the previous period";
   const total = live.reduce((a, s) => a + (s.sales?.net_sales_php || 0), 0);
 
@@ -259,7 +272,7 @@ export default function ExecutiveScreen() {
           </>
         }
       >
-        <PeriodPicker ranges={EXEC_RANGES} value={rangeKey} onChange={setRangeKey} />
+        <PeriodPicker value={rangeKey} onChange={setRangeKey} pick={pick} onPickChange={setPick} today={today} />
       </PeriodStrip>
       {source === "demo" ? <DemoBanner /> : null}
 
@@ -317,7 +330,7 @@ export default function ExecutiveScreen() {
               tone="teal"
             />
           </div>
-          {view.kpis.notCompared.length ? (
+          {view.kpis.notCompared.length && !bounds.noPrevious ? (
             <p className="fine-print">
               Net sales include every organization. Growth leaves out{" "}
               {view.kpis.notCompared.map((c) => `${orgNames[c] || c} (${whyText(c)})`).join(" and ")}, so a gap in the data never
@@ -328,7 +341,7 @@ export default function ExecutiveScreen() {
           {/* 2. Visual comparison: shared sales trend + store share donut. */}
           <div className="dashboard-grid">
             <section className="card trend-panel">
-              <CardHead title="Daily net sales by organization" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · every organization on one chart, in pesos or as % of its best day`} />
+              <CardHead title="Net sales by organization" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · every organization on one chart, by day, week, month or year, in pesos or as % of its best point`} />
               <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
             </section>
             <div className="dashboard-side">

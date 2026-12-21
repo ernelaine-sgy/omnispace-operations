@@ -414,6 +414,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -29), dateTo: yesterday }))}>Last 30 days</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -364), dateTo: yesterday }))}>Last 12 months</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${yesterday.slice(0, 4)}-01-01`, dateTo: yesterday }))}>This year</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${Number(yesterday.slice(0, 4)) - 1}-01-01`, dateTo: `${Number(yesterday.slice(0, 4)) - 1}-12-31` }))}>Last year</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -(LIMITS.days - 1)), dateTo: yesterday }))}>Last 5 years</button>
                 </div>
                 <p className="muted small">Complete days only, ending yesterday, as on the dashboards.</p>

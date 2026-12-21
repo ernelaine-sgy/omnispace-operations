@@ -53,6 +53,8 @@ jobs:
         with: { node-version: "22" }
       - name: Executive View logic
         run: node scripts/test_executive_view.mjs
+      - name: Reporting periods, time grains and period-aware cards
+        run: node scripts/test_periods.mjs
       - name: OLAP Explorer screen logic (part A)
         run: node scripts/test_olap_explorer.mjs
       - name: Live page refresh

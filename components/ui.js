@@ -5,6 +5,8 @@
 
 import Link from "next/link";
 import { Clock } from "lucide-react";
+import { GRAINS, PERIOD_OPTIONS, grainNoun, yearChoices } from "../lib/periods.js";
+import { addDays } from "../lib/olap.js";
 
 export function PageTitle({ title, subtitle, actions }) {
   return (
@@ -36,34 +38,114 @@ export function PeriodStrip({ title, note, status, children }) {
   );
 }
 
-// Period choice as the portal's select: "Reporting period [Last 30 completed days]".
-export function PeriodPicker({ ranges, value, onChange, label = "Reporting period", customFrom = "", customTo = "", onCustomChange = null }) {
+// Period choice as the portal's select: "Reporting period [Last 30 days]". Every screen offers the same periods
+// (lib/periods.js): rolling windows, this or last month and year, one day, any month, any year, all time and custom
+// dates. The second control appears only for the options that need one. Dates after yesterday cannot be picked.
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function PeriodPicker({ value, onChange, pick = {}, onPickChange = null, today, options = PERIOD_OPTIONS, label = "Reporting period" }) {
+  const yesterday = today ? addDays(today, -1) : undefined;
+  const years = today ? yearChoices(today) : [];
+  const set = (patch) => onPickChange && onPickChange({ ...pick, ...patch });
+  const chosen = options.find((o) => o.key === value);
+  const month = pick.month || (yesterday ? yesterday.slice(0, 7) : "");
+  const [mYear, mNum] = month ? month.split("-") : ["", ""];
   return (
-    <div className="olap-row" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+    <div className="olap-row period-picker" style={{ gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
       <label className="field">
         <span>{label}</span>
         <select value={value} onChange={(e) => onChange(e.target.value)}>
-          {ranges.map((r) => (
-            <option key={r.key} value={r.key}>
-              {r.label || `Last ${r.days} days`}
-            </option>
-          ))}
-          {onCustomChange ? <option value="custom">Custom dates</option> : null}
+          {options
+            .filter((o) => !o.pick || onPickChange)
+            .map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
         </select>
       </label>
-      {onCustomChange && value === "custom" ? (
+      {onPickChange && chosen?.pick === "day" ? (
+        <label className="field">
+          <span>Day</span>
+          <input type="date" value={pick.day || yesterday || ""} max={yesterday} onChange={(e) => e.target.value && set({ day: e.target.value })} />
+        </label>
+      ) : null}
+      {onPickChange && chosen?.pick === "month" ? (
+        <>
+          <label className="field">
+            <span>Month</span>
+            <select value={mNum} onChange={(e) => set({ month: `${mYear}-${e.target.value}` })}>
+              {MONTH_NAMES.map((n, i) => {
+                const mm = String(i + 1).padStart(2, "0");
+                return (
+                  <option key={mm} value={mm} disabled={yesterday ? `${mYear}-${mm}-01` > yesterday : false}>
+                    {n}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <label className="field">
+            <span>Year</span>
+            <select
+              value={mYear}
+              onChange={(e) => {
+                const y = e.target.value;
+                // A month that has not started in the chosen year moves back to the newest month that has.
+                const next = yesterday && `${y}-${mNum}-01` > yesterday ? yesterday.slice(0, 7) : `${y}-${mNum}`;
+                set({ month: next });
+              }}
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      ) : null}
+      {onPickChange && chosen?.pick === "year" ? (
+        <label className="field">
+          <span>Year</span>
+          <select value={pick.year || years[0] || ""} onChange={(e) => set({ year: e.target.value })}>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {onPickChange && chosen?.pick === "range" ? (
         <>
           <label className="field">
             <span>From</span>
-            <input type="date" value={customFrom} max={customTo || undefined} onChange={(e) => onCustomChange(e.target.value, customTo)} />
+            <input type="date" value={pick.from || ""} max={pick.to || yesterday} onChange={(e) => set({ from: e.target.value })} />
           </label>
           <label className="field">
             <span>To</span>
-            <input type="date" value={customTo} min={customFrom || undefined} onChange={(e) => onCustomChange(customFrom, e.target.value)} />
+            <input type="date" value={pick.to || ""} min={pick.from || undefined} max={yesterday} onChange={(e) => set({ to: e.target.value })} />
           </label>
         </>
       ) : null}
     </div>
+  );
+}
+
+// How a trend is drawn: by day, week, month, quarter or year ("Auto" picks from the period's length).
+export function GrainPicker({ value, onChange, resolved, label = "Show by" }) {
+  return (
+    <label className="grain-picker">
+      <span className="sr-only">{label}</span>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        {GRAINS.map((g) => (
+          <option key={g.key} value={g.key}>
+            {g.key === "auto" && resolved ? `Auto (by ${grainNoun(resolved)})` : `By ${g.label.toLowerCase()}`}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
