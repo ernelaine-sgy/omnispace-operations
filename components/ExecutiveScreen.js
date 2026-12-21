@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
-import { ChartLine, CircleAlert, FileText, LayoutGrid, Percent, ShoppingBag, TrendingUp } from "lucide-react";
+import { Banknote, ChartLine, CircleAlert, FileText, LayoutGrid, Percent, ShoppingBag, TrendingUp } from "lucide-react";
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
 import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
@@ -269,8 +269,23 @@ export default function ExecutiveScreen() {
 
       {view ? (
         <>
-          {/* 1. The four numbers an executive reads first. */}
-          <div className="kpi-grid four">
+          {/* 1. The numbers an executive reads first: total sales, revenue and net sales, then growth, margin, orders. */}
+          <div className="kpi-grid">
+            <Kpi
+              label="Total sales"
+              value={displayMoney(k.gross_php)}
+              note="Every completed sale at its price, before discounts and returns"
+              hint="Gross sales: quantity × price. Tax and shipping are not part of it."
+              icon={ShoppingBag}
+            />
+            <Kpi
+              label="Revenue"
+              value={displayMoney(k.revenue_php)}
+              note={`Net sales plus ${displayMoney(k.shipping_php)} shipping fees charged`}
+              hint="Net sales plus the shipping fees customers paid. The sales tax collected is left out, because it goes to the government."
+              icon={Banknote}
+              tone="teal"
+            />
             <Kpi
               label="Net sales"
               value={displayMoney(k.net_sales_php)}
@@ -313,7 +328,7 @@ export default function ExecutiveScreen() {
           {/* 2. Visual comparison: shared sales trend + store share donut. */}
           <div className="dashboard-grid">
             <section className="card trend-panel">
-              <CardHead title="Daily net sales by organization" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · compare organizations together or view trends side-by-side`} />
+              <CardHead title="Daily net sales by organization" subtitle={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)} · every organization on one chart, in pesos or as % of its best day`} />
               <StoreMultiples byOrg={view.byOrg} names={orgNames} average />
             </section>
             <div className="dashboard-side">

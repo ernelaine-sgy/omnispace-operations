@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
 import { useAuth } from "../lib/auth";
-import { Building2, ChartLine, Table2, Undo2, Wallet } from "lucide-react";
+import { Banknote, Building2, ChartLine, ShoppingBag, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import { StoreMultiples } from "./ExecCharts";
 import ProfitBridgePanel from "./ProfitBridgePanel";
@@ -278,7 +278,20 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
                   />
                 ) : (
                   <>
-                <div className="kpi-grid four">
+                <div className="kpi-grid">
+                  <Kpi
+                    label="Total sales"
+                    value={money(orgDetails.summary.gross_php)}
+                    note="Every completed sale at its price, before discounts and returns"
+                    icon={ShoppingBag}
+                  />
+                  <Kpi
+                    label="Revenue"
+                    value={money(orgDetails.summary.revenue_php)}
+                    note={`Net sales plus ${money(orgDetails.summary.shipping_php)} shipping fees charged`}
+                    icon={Banknote}
+                    tone="teal"
+                  />
                   <Kpi
                     label="Net sales"
                     value={money(orgDetails.summary.net_sales_php)}

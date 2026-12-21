@@ -29,6 +29,7 @@ import { comparisonPanels,
 import { HOME_PATH, NAV, groupOf, homeFor, navFor, navGroupsFor } from "../lib/config.js";
 import { buildAdminOverview, dailyRunOutcomes, manilaDay, runSummary } from "../lib/adminOverview.js";
 import { addDays } from "../lib/olap.js";
+import { summarizeDailyKpis } from "../lib/kpiMath.js";
 import { monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/decision.js";
 
 let pass = 0;
@@ -494,6 +495,18 @@ console.log("== F: System Dashboard");
   check(P.empty && P.points.every((v) => v == null), "an organization with no orders in the period is all gap");
   const gp = comparisonPanels(rows, ["Z"], "2026-11-28", "2026-11-30", "gross_profit_php").panels[0];
   check(gp.points[0] === null && gp.points[1] === 0 && gp.points[2] === 40 && gp.through === null, "a null value (no product costs) stays a gap", JSON.stringify(gp));
+}
+
+// Total sales and revenue (the professor's two figures): total sales is gross sales; revenue is net sales plus the
+// shipping fees charged, without the sales tax collected.
+{
+  const k = summarizeDailyKpis([
+    { gross_php: 1000, discount_php: 100, net_sales_php: 900, tax_php: 108, shipping_php: 50, total_php: 1058, orders: 3 },
+    { gross_php: 500, discount_php: 0, net_sales_php: 450, tax_php: 54, shipping_php: 0, total_php: 554, orders: 1 },
+  ]);
+  check(k.gross_php === 1500, "total sales is the sum of gross sales, before discounts and returns", JSON.stringify(k));
+  check(k.revenue_php === 1400 && k.revenue_php === k.net_sales_php + k.shipping_php, "revenue is net sales plus shipping fees, without tax");
+  check(k.revenue_php !== k.net_sales_php && k.revenue_php < k.total_php, "revenue differs from net sales and from the total collected");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -17,6 +17,8 @@ function withOther(list) {
 
 
 const TREND_METRICS = [
+  { key: "gross_php", label: "Total sales", money: true },
+  { key: "revenue_php", label: "Revenue", money: true },
   { key: "net_sales_php", label: "Net sales", money: true },
   { key: "gross_profit_php", label: "Gross profit", money: true },
   { key: "refund_php", label: "Refunds", money: true },
@@ -24,17 +26,16 @@ const TREND_METRICS = [
   { key: "orders", label: "Orders", money: false },
 ];
 
-// Trend layout (QA review, Dec 2026): one small panel per organization, each on its own scale over a shared date
-// axis, because the stores differ about 100 times in size (ZPU sells a few orders a day, the others hundreds).
-// Lines are straight (a smoothed curve dips below the real values), each organization keeps its colour on every
-// chart, and days after an organization's newest synced day are a gap marked "No data synced", never zero.
-const PANEL_H = 96;
-const PANEL_GAP = 34;
-const PANELS_TOP = 34;
+// Revenue per day: net sales plus the shipping fees charged (see summarizeDailyKpis in lib/kpiMath.js).
+const withRevenue = (rows) => rows.map((r) => ({ ...r, revenue_php: Number(r.net_sales_php || 0) + Number(r.shipping_php || 0) }));
 
+// Trend layout (Dec 2026, the user's call): every organization on one chart so they can be compared directly.
+// Lines are straight (a smoothed curve dips below the real values), each organization keeps its colour on every
+// chart, and days after an organization's newest synced day are left as a gap, never drawn as zero; the chart
+// says under it which organizations stop early.
 export default function BiComparisonCharts({ organizations = [], dailyKpis = [], categoryRows = [], paymentRows = [], orgFilter = "ALL", from = null, to = null }) {
   const [compareMode, setCompareMode] = useState("trend"); // trend | grouped
-  const [trendMetric, setTrendMetric] = useState("net_sales_php");
+  const [trendMetric, setTrendMetric] = useState("gross_php");
   const [shareBy, setShareBy] = useState("category"); // category | payment | store
 
   const orgMap = useMemo(() => {
@@ -53,8 +54,10 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     const byOrg = {};
     for (const r of dailyKpis) {
       if (orgFilter !== "ALL" && r.org_code !== orgFilter) continue;
-      const cur = (byOrg[r.org_code] ||= { code: r.org_code, net: 0, profit: 0, hasCost: false, refund: 0, exp: 0 });
+      const cur = (byOrg[r.org_code] ||= { code: r.org_code, gross: 0, net: 0, ship: 0, profit: 0, hasCost: false, refund: 0, exp: 0 });
+      cur.gross += Number(r.gross_php || 0);
       cur.net += Number(r.net_sales_php || 0);
+      cur.ship += Number(r.shipping_php || 0);
       if (r.gross_profit_php != null) cur.hasCost = true;
       cur.profit += Number(r.gross_profit_php || 0);
       cur.refund += Number(r.refund_php || 0);
@@ -72,56 +75,29 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
       const end = to || known[known.length - 1];
       if (!start || !end) return null;
       const codes = storeTotals.map((s) => s.code).sort((a, b) => orgIndex(a) - orgIndex(b));
-      const { dates, panels } = comparisonPanels(dailyKpis, codes, start, end, metric.key);
-      const labels = dates.length > 366 ? dates : dates.map((d) => d.slice(5)); // MM-DD repeats across years
-      const fmtValue = (v) => (v == null ? "No data synced" : metric.money ? displayMoney(v, { exact: true }) : Number(v).toLocaleString("en-PH"));
-      const fmtAxis = (v) => (metric.money ? `₱${compact(v)}` : compact(v));
-      const n = panels.length;
-      const topOf = (i) => PANELS_TOP + i * (PANEL_H + PANEL_GAP) + 18;
+      const { dates, panels } = comparisonPanels(withRevenue(dailyKpis), codes, start, end, metric.key);
+      const labels = dates.length > 366 ? dates : dates.map((d) => shortDay(d)); // "29 Nov"; full dates past a year
       return {
-        tooltip: { trigger: "axis", valueFormatter: fmtValue },
-        axisPointer: { link: [{ xAxisIndex: "all" }] },
-        legend: { top: 0, type: "scroll", selectedMode: false },
-        title: panels.map((p, i) => ({
-          left: 0,
-          top: topOf(i) - 20,
-          text: `${orgMap[p.org_code] || p.org_code}${p.empty ? " · no data synced in this period" : p.through ? ` · no data synced after ${shortDay(p.through)}` : ""}`,
-          textStyle: { fontSize: 12, fontWeight: 500 },
+        tooltip: {
+          trigger: "axis",
+          valueFormatter: (v) => (v == null ? "No data synced" : metric.money ? displayMoney(v, { exact: true }) : Number(v).toLocaleString("en-PH")),
+        },
+        legend: { top: 0, type: "scroll", icon: "roundRect", itemWidth: 14, itemHeight: 4 },
+        grid: { left: 8, right: 16, top: 40, bottom: 8, containLabel: true },
+        xAxis: { type: "category", boundaryGap: false, data: labels, axisLabel: { hideOverlap: true } },
+        yAxis: { type: "value", splitNumber: 4, axisLabel: { formatter: (v) => (metric.money ? `₱${compact(v)}` : compact(v)) } },
+        series: panels.map((p) => ({
+          name: orgMap[p.org_code] || p.org_code,
+          type: "line",
+          smooth: false,
+          colorIndex: orgIndex(p.org_code),
+          showSymbol: dates.length <= 35,
+          symbolSize: 5,
+          lineStyle: { width: 2 },
+          connectNulls: false,
+          emphasis: { focus: "series" },
+          data: p.points,
         })),
-        grid: panels.map((p, i) => ({ left: 56, right: 16, top: topOf(i), height: PANEL_H - 18 })),
-        xAxis: panels.map((p, i) => ({
-          type: "category",
-          gridIndex: i,
-          boundaryGap: false,
-          data: labels,
-          axisLabel: { show: i === n - 1 },
-          axisTick: { show: i === n - 1 },
-        })),
-        yAxis: panels.map((p, i) => ({ type: "value", gridIndex: i, splitNumber: 2, axisLabel: { formatter: fmtAxis } })),
-        series: panels.map((p, i) => {
-          const gapFrom = p.empty ? 0 : p.through ? dates.indexOf(p.through) + 1 : -1;
-          return {
-            name: orgMap[p.org_code] || p.org_code,
-            type: "line",
-            smooth: false,
-            xAxisIndex: i,
-            yAxisIndex: i,
-            colorIndex: orgIndex(p.org_code),
-            showSymbol: dates.length <= 35,
-            symbolSize: 4,
-            connectNulls: false,
-            data: p.points,
-            markArea:
-              gapFrom >= 0 && gapFrom < dates.length
-                ? {
-                    silent: true,
-                    itemStyle: { color: "rgba(148, 163, 184, 0.12)" },
-                    label: { show: true, position: "inside", color: "#94a3b8", formatter: "No data synced" },
-                    data: [[{ xAxis: gapFrom }, { xAxis: dates.length - 1 }]], // category indexes
-                  }
-                : undefined,
-          };
-        }),
       };
     }
 
@@ -132,6 +108,8 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
       xAxis: { type: "category", data: storeTotals.map((s) => orgMap[s.code] || s.code) },
       yAxis: { type: "value", axisLabel: { formatter: (v) => `₱${compact(v)}` } },
       series: [
+        { name: "Total sales", type: "bar", data: storeTotals.map((s) => Number(s.gross.toFixed(2))) },
+        { name: "Revenue", type: "bar", data: storeTotals.map((s) => Number((s.net + s.ship).toFixed(2))) },
         { name: "Net sales", type: "bar", data: storeTotals.map((s) => Number(s.net.toFixed(2))) },
         // A store that sends no product costs has no gross profit: no bar, not a ₱0 bar.
         { name: "Gross profit", type: "bar", data: storeTotals.map((s) => (s.hasCost ? Number(s.profit.toFixed(2)) : null)) },
@@ -141,7 +119,18 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
     };
   }, [storeTotals, compareMode, trendMetric, dailyKpis, orgMap, orgIndex, from, to]);
 
-  const compareHeight = compareMode === "trend" ? PANELS_TOP + Math.max(1, storeTotals.length) * (PANEL_H + PANEL_GAP) + 10 : 300;
+  // Organizations whose synced data stops before the end of the period, said in words under the trend.
+  const trendNote = useMemo(() => {
+    if (compareMode !== "trend" || !storeTotals.length) return [];
+    const known = [...new Set(dailyKpis.map((r) => r.full_date))].sort();
+    const start = from || known[0];
+    const end = to || known[known.length - 1];
+    if (!start || !end) return [];
+    return comparisonPanels(dailyKpis, storeTotals.map((s) => s.code), start, end, "orders")
+      .panels.filter((p) => p.empty || p.through)
+      .sort((a, b) => orgIndex(a.org_code) - orgIndex(b.org_code))
+      .map((p) => `${orgMap[p.org_code] || p.org_code}: ${p.empty ? "no data synced in this period" : `no data synced after ${shortDay(p.through)}`}`);
+  }, [compareMode, storeTotals, dailyKpis, from, to, orgMap, orgIndex]);
 
   const shareOption = useMemo(() => {
     let items = [];
@@ -188,7 +177,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
           subtitle={
             compareMode === "trend"
               ? `Daily ${(TREND_METRICS.find((m) => m.key === trendMetric)?.label || "Net sales").toLowerCase()} per organization`
-              : "Net sales, gross profit, refunds and expenses per organization for the period"
+              : "Total sales, revenue, net sales, gross profit, refunds and expenses per organization for the period"
           }
           action={
             <div className="olap-row" style={{ gap: "6px", flexWrap: "wrap" }}>
@@ -209,7 +198,10 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
           }
         />
         {compareOption ? (
-          <EChartBox option={compareOption} height={compareHeight} ariaLabel="Organization comparison chart" />
+          <>
+            <EChartBox option={compareOption} height={320} ariaLabel="Organization comparison chart" />
+            {trendNote.length ? <p className="fine-print" style={{ margin: ".5rem 0 0" }}>{trendNote.join(" · ")}. The line stops there instead of dropping to zero.</p> : null}
+          </>
         ) : (
           <p className="muted small">No data in range.</p>
         )}

@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
-import { ChartLine, Percent, Table2, Undo2, Wallet } from "lucide-react";
+import { Banknote, ChartLine, Percent, ShoppingBag, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, MetricList, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import BiComparisonCharts from "./BiComparisonCharts";
-import WhatIfScenarioPanel from "./WhatIfScenarioPanel";
-import StrategyRiskPanel from "./StrategyRiskPanel";
 import { targetStatus } from "../lib/kpiMath.js";
 import {
   DataSourceBar,
@@ -216,7 +214,7 @@ export default function BiAnalyticsScreen() {
   const categoryTop = (d?.categoryRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0));
   const categoryTotal = categoryTop.reduce((a, r) => a + Number(r.net_sales || 0), 0);
   const paymentTotal = (d?.paymentRows || []).reduce((a, r) => a + Number(r.net_sales || 0), 0);
-  const TABS = ["Sales", "Finance", "Products", "Inventory", "What-If Scenarios", "Scorecard & Risks"];
+  const TABS = ["Sales", "Finance", "Products", "Inventory"];
 
   return (
     <>
@@ -270,7 +268,22 @@ export default function BiAnalyticsScreen() {
 
       {state.status === "ready" && d ? (
         <>
-          <div className="kpi-grid four">
+          <div className="kpi-grid">
+            <Kpi
+              label="Total sales"
+              value={money(summary.gross_php)}
+              note="Every completed sale at its price, before discounts and returns"
+              hint="Gross sales: quantity × price. Tax and shipping are not part of it."
+              icon={ShoppingBag}
+            />
+            <Kpi
+              label="Revenue"
+              value={money(summary.revenue_php)}
+              note={`Net sales plus ${money(summary.shipping_php)} shipping fees charged`}
+              hint="Net sales plus the shipping fees customers paid. The sales tax collected is left out, because it goes to the government."
+              icon={Banknote}
+              tone="teal"
+            />
             <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
             <Kpi
               label="Gross margin"
@@ -472,18 +485,6 @@ export default function BiAnalyticsScreen() {
             </div>
           ) : null}
 
-          {tab === "What-If Scenarios" ? (
-            <WhatIfScenarioPanel summary={summary} orgLabel={orgFilter === "ALL" ? "All organizations" : orgName(orgFilter)} />
-          ) : null}
-
-          {tab === "Scorecard & Risks" ? (
-            <StrategyRiskPanel
-              summary={summary}
-              targets={targets}
-              stock={stock}
-              orgLabel={orgFilter === "ALL" ? "All organizations" : orgName(orgFilter)}
-            />
-          ) : null}
         </>
       ) : null}
     </>
