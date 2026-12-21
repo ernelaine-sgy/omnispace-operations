@@ -51,6 +51,7 @@ begin
   delete from integration.reconciliation where org_key = 1;
   get diagnostics n = row_count; if n > 1200 then raise exception 'at most 1,200 reconciliation results expected, found %', n; end if;
   update integration.quarantine_record set status = 'discarded', reviewed_at = now(),
+         reviewed_by = (select id from app.profiles where role = 'super_admin' and is_active order by created_at limit 1),
          review_note = 'Practice data removed on 20 Dec 2026 (sync recovery)'
    where org_key = 1 and status = 'open' and batch_id in
     (select batch_id from integration.sync_batch where org_key = 1 and queued_at < '2026-12-16');
