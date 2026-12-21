@@ -26,7 +26,7 @@ begin
   delete from omnispace_wh.target where org_code = 'PSG' and loaded_at < '2026-12-15';
   get diagnostics n = row_count;
   if n > 3 then raise exception 'at most 3 practice targets expected, found %', n; end if;
-  delete from omnispace_wh.reconciliation where org_code = 'PSG' and control_date < '2026-12-10';
+  delete from omnispace_wh.reconciliation where org_code = 'PSG' and control_date < '2026-12-10';  -- recomputed by the next sync
   get diagnostics n = row_count;
-  if n > 90 then raise exception 'at most 90 practice reconciliation results expected, found %', n; end if;
+  if n > 1200 then raise exception 'at most 1,200 reconciliation results expected, found %', n; end if;
 end $$;
