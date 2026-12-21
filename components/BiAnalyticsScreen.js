@@ -6,6 +6,7 @@ import { useLiveTick } from "../lib/live";
 import { Banknote, ChartLine, Percent, ShoppingBag, Table2, Undo2, Wallet } from "lucide-react";
 import { Breakdown, CardHead, Kpi, MetricList, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
 import BiComparisonCharts from "./BiComparisonCharts";
+import TopCustomersPanel from "./TopCustomersPanel";
 import { targetStatus } from "../lib/kpiMath.js";
 import {
   DataSourceBar,
@@ -216,13 +217,13 @@ export default function BiAnalyticsScreen() {
   const categoryTop = (d?.categoryRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0));
   const categoryTotal = categoryTop.reduce((a, r) => a + Number(r.net_sales || 0), 0);
   const paymentTotal = (d?.paymentRows || []).reduce((a, r) => a + Number(r.net_sales || 0), 0);
-  const TABS = ["Sales", "Finance", "Products", "Inventory"];
+  const TABS = ["Sales", "Finance", "Products", "Customers", "Inventory"];
 
   return (
     <>
       <PageTitle
         title="BI Analytics"
-        subtitle="Sales, finance, products and stock across the organizations, for the period you pick."
+        subtitle="Sales, finance, products, customers and stock across the organizations, for the period you pick."
         actions={
           <Link href="/olap-explorer" className="btn btn-secondary">
             <Table2 size={16} aria-hidden="true" /> Open OLAP Explorer
@@ -447,6 +448,19 @@ export default function BiAnalyticsScreen() {
                 empty="No completed sales in this period."
               />
             </section>
+          ) : null}
+
+          {/* Top Customers (migration 60): the database shapes the answer by role, so this tab cannot show more than the
+              privacy rules allow. */}
+          {tab === "Customers" ? (
+            <TopCustomersPanel
+              source={source}
+              from={shown.from}
+              to={shown.to}
+              orgFilter={orgFilter}
+              organizations={d.organizations}
+              liveTick={liveTick}
+            />
           ) : null}
 
           {tab === "Inventory" ? (
