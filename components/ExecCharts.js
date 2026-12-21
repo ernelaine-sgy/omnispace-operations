@@ -2,11 +2,10 @@
 
 // Charts for the Executive Dashboard and the System Dashboard, drawn as plain SVG in the portal design's colours.
 // Chart choices (data review, Dec 2026):
-// - Stores differ in size by about 100 times (ZPU sells a few orders a day, PSG and KPOP hundreds), so daily sales
-//   are drawn as one small panel per store, each on its own scale, with a shared date axis. One shared chart
-//   flattened the small store into a line on the floor.
-// - Inside a store's data, a day with no sale is 0; after its newest sales day the panel is shaded "no data yet"
-//   instead of falling to zero.
+// - Daily sales put every organization on one chart so they can be compared (the user's call, Dec 2026). A "% of
+//   each organization's best day" view keeps a small store's trend readable. One organization alone gets a panel.
+// - Inside a store's data, a day with no sale is 0; after its newest sales day the line stops (the panel is shaded
+//   "no data yet") instead of falling to zero.
 // - Every axis is labelled in pesos or runs, with gridlines, and the exact numbers are one click away.
 
 import { useMemo, useState } from "react";
@@ -144,12 +143,13 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
   );
 }
 
-// Daily net sales: opens on separate per-store panels (each on its own scale, see the note at the top: ZPU sells
-// about 40 times less a day than the other two, so one shared peso axis flattens it), with toggles for a shared
-// peso comparison or a % of peak trend comparison.
+// Daily net sales: every organization on one chart (the user's call, Dec 2026), in pesos or as % of each
+// organization's best day, which keeps a small store's trend readable next to the large ones.
 export function StoreMultiples({ byOrg, names = {}, wide = false, average = false }) {
   const { dates, series } = byOrg;
-  const [chartMode, setChartMode] = useState("separate"); // separate | shared | indexed
+  // Every organization on one chart by default (the user's call, Dec 2026); separate panels are no longer offered
+  // when there is more than one organization. A single organization still gets its own panel.
+  const [chartMode, setChartMode] = useState("shared"); // shared | indexed
   const order = Object.keys(names);
   const idx = (code) => (order.indexOf(code) >= 0 ? order.indexOf(code) : order.length);
 
@@ -162,12 +162,13 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
         valueFormatter: (val) =>
           val == null ? "No data" : isIndexed ? `${Number(val).toFixed(1)}%` : displayMoney(val, { exact: true }),
       },
-      legend: { top: 0, type: "scroll" },
-      grid: { left: 56, right: 18, top: 36, bottom: 28 },
+      legend: { top: 0, type: "scroll", icon: "roundRect", itemWidth: 14, itemHeight: 4 },
+      grid: { left: 8, right: 18, top: 40, bottom: 8, containLabel: true },
       xAxis: {
         type: "category",
         boundaryGap: false,
         data: dates.map((d) => shortDay(d)),
+        axisLabel: { hideOverlap: true },
       },
       yAxis: {
         type: "value",
@@ -181,7 +182,7 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
           name: names[s.org_code] || s.org_code,
           type: "line",
           // Straight lines: a smoothed curve overshoots below the real values. The colour follows the organization
-          // order, the same as its panel in "Separate panels".
+          // order, the same colour the organization has on every other chart.
           smooth: false,
           colorIndex: idx(s.org_code),
           showSymbol: false,
@@ -197,20 +198,28 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
     <>
       {series.length > 1 ? (
         <div className="olap-row mb-3" style={{ gap: "6px", flexWrap: "wrap" }} role="group" aria-label="Chart comparison mode">
-          <button type="button" className={chartMode === "separate" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("separate")}>
-            Separate panels
-          </button>
           <button type="button" className={chartMode === "shared" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("shared")}>
-            Compare together (₱)
+            Pesos
           </button>
           <button type="button" className={chartMode === "indexed" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("indexed")}>
-            Compare trends (% of peak)
+            % of each organization's best day
           </button>
         </div>
       ) : null}
 
       {series.length > 1 && chartMode !== "separate" && echartOption ? (
-        <EChartBox option={echartOption} height={300} ariaLabel="Daily net sales comparison chart" />
+        <>
+          <EChartBox option={echartOption} height={300} ariaLabel="Daily net sales comparison chart" />
+          {series.some((s) => s.through) ? (
+            <p className="fine-print" style={{ margin: ".5rem 0 0" }}>
+              {series
+                .filter((s) => s.through)
+                .map((s) => `${names[s.org_code] || s.org_code}: no data synced after ${shortDay(s.through)}`)
+                .join(" · ")}
+              . The line stops there instead of dropping to zero.
+            </p>
+          ) : null}
+        </>
       ) : (
         <div className="multiples">
           {series.map((s) => (
