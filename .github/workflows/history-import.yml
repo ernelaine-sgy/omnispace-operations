@@ -67,10 +67,10 @@ jobs:
           OMNISPACE_WAREHOUSE_DSN: ${{ secrets.OMNISPACE_WAREHOUSE_DSN }}
         run: |
           psql -X -q -v ON_ERROR_STOP=1 "$OMNISPACE_CENTRAL_DSN" -f loader/recovery/2026-12-20_psg_central_cleanup.sql >/dev/null 2>"$RUNNER_TEMP/err" \
-            || { grep -oE 'at most [^,]+' "$RUNNER_TEMP/err" | head -1; echo "::error::Central clean-up stopped; nothing was changed."; exit 1; }
+            || { grep -m1 -E '^(psql:[^ ]+ )?ERROR:' "$RUNNER_TEMP/err" | sed -E 's/^psql:[^ ]+ //' | cut -c1-160; grep -m1 -oE 'line [0-9]+ at [A-Z ]+' "$RUNNER_TEMP/err"; echo "::error::Central clean-up stopped; nothing was changed."; exit 1; }
           echo "Central clean-up: done"
           psql -X -q -v ON_ERROR_STOP=1 "$OMNISPACE_WAREHOUSE_DSN" -f loader/recovery/2026-12-20_psg_warehouse_cleanup.sql >/dev/null 2>"$RUNNER_TEMP/err" \
-            || { grep -oE 'at most [^,]+' "$RUNNER_TEMP/err" | head -1; echo "::error::Warehouse clean-up stopped; nothing was changed."; exit 1; }
+            || { grep -m1 -E '^(psql:[^ ]+ )?ERROR:' "$RUNNER_TEMP/err" | sed -E 's/^psql:[^ ]+ //' | cut -c1-160; grep -m1 -oE 'line [0-9]+ at [A-Z ]+' "$RUNNER_TEMP/err"; echo "::error::Warehouse clean-up stopped; nothing was changed."; exit 1; }
           echo "Warehouse clean-up: done"
 
       - name: Import the history

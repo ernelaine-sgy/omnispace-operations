@@ -5,9 +5,10 @@
 --     those batches, 849 PSG-HIST-OP06B products and variants, and 40 KpopHAVEN KPH-... products;
 --   * removes ProGear's 15 Dec practice leftovers (stock snapshots, expenses, targets) and discards the practice
 --     load's open quarantine records; drops ProGear's reconciliation results (recomputed after the import);
---   * rebuilds ProGear's daily summaries from 1 Dec 2023 so dashboards and OLAP agree.
+--   * marks ProGear's dates from 1 Dec 2023 for the summary rebuild that the import runs next.
 -- One transaction; each step stops everything if it would remove more rows than were counted on 21 Dec 2026.
 -- Runs only while something from that load is left, so running it twice is safe.
+set statement_timeout = 0;
 do $$
 declare n int;
   fake uuid[] := array['11111111-2024-4000-8000-000000000001', '11111111-2024-4000-8000-000000000002',
@@ -50,6 +51,7 @@ begin
   delete from integration.reconciliation where org_key = 1;
   get diagnostics n = row_count; if n > 1200 then raise exception 'at most 1,200 reconciliation results expected, found %', n; end if;
   update integration.quarantine_record set status = 'discarded', reviewed_at = now(),
+         reviewed_by = (select id from app.profiles where role = 'super_admin' and is_active order by created_at limit 1),
          review_note = 'Practice data removed on 20 Dec 2026 (sync recovery)'
    where org_key = 1 and status = 'open' and batch_id in
     (select batch_id from integration.sync_batch where org_key = 1 and queued_at < '2026-12-16');
@@ -60,6 +62,5 @@ begin
     from unnest(array['sales', 'returns', 'expenses']) f,
          generate_series('2023-12-01'::date, '2026-12-21'::date, interval '1 day') d
   on conflict do nothing;
-  perform reporting.refresh_changed();
-  perform integration.reconcile(1::smallint, array(select control_date from core.source_control_total where org_key = 1));
+  -- The summaries are rebuilt and every control date reconciled by loader/import_history.py right after this.
 end $$;

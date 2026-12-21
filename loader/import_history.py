@@ -210,6 +210,8 @@ def main(argv) -> int:
 
     import psycopg
     with psycopg.connect(dsn, connect_timeout=30) as conn:
+        conn.execute("set statement_timeout = 0")
+        conn.commit()
         with conn.cursor() as cur:
             cur.execute("""select o.org_key, s.source_system_key from org.organization o join org.source_system s
                             using (org_key) where o.org_code = %s""", (spec["org"],))
