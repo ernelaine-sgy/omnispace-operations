@@ -84,12 +84,31 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
           }
         : ax;
 
+    // A series (or a donut slice) may carry `colorIndex`: its place in the organization order, so one organization
+    // keeps the same colour on every chart whatever the order or number of series drawn (see seriesClass in ui.js).
+    const palette = option.color || seriesPalette(isDark);
+    const fixed = (i) => (Number.isInteger(i) ? palette[i % palette.length] : undefined);
+    const colourSeries = (sr) => {
+      const c = fixed(sr.colorIndex);
+      const data =
+        sr.type === "pie" && Array.isArray(sr.data)
+          ? sr.data.map((d) => (d && Number.isInteger(d.colorIndex) ? { ...d, itemStyle: { color: fixed(d.colorIndex), ...(d.itemStyle || {}) } } : d))
+          : sr.data;
+      if (!c) return { ...sr, data };
+      return { ...sr, data, color: c, itemStyle: { color: c, ...(sr.itemStyle || {}) }, lineStyle: { color: c, ...(sr.lineStyle || {}) } };
+    };
+
     return {
       backgroundColor: "transparent",
       textStyle: { color: ink, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" },
       ...option,
-      color: option.color || seriesPalette(isDark),
+      color: palette,
       legend: option.legend ? { textStyle: { color: ink }, ...option.legend } : undefined,
+      title: Array.isArray(option.title)
+        ? option.title.map((t) => ({ ...t, textStyle: { color: ink, ...(t.textStyle || {}) } }))
+        : option.title
+          ? { ...option.title, textStyle: { color: ink, ...(option.title.textStyle || {}) } }
+          : undefined,
       tooltip: option.tooltip
         ? {
             backgroundColor: tipBg,
@@ -100,7 +119,7 @@ export default function EChartBox({ option, height = 320, ariaLabel = "Chart" })
           }
         : undefined,
       // Labels drawn on the chart use the page's text colour with no dark outline, so they stay readable on glass.
-      series: (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []).map((sr) => ({
+      series: (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []).map(colourSeries).map((sr) => ({
         ...sr,
         label: sr.label || sr.type === "pie" ? { color: ink, textBorderWidth: 0, textShadowBlur: 0, ...(sr.label || {}) } : sr.label,
         labelLine: sr.type === "pie" ? { lineStyle: { color: muted }, ...(sr.labelLine || {}) } : sr.labelLine,

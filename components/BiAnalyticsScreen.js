@@ -311,6 +311,8 @@ export default function BiAnalyticsScreen() {
               categoryRows={d.categoryRows}
               paymentRows={d.paymentRows}
               orgFilter={orgFilter}
+              from={bounds.from}
+              to={bounds.to}
             />
           ) : null}
 

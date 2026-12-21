@@ -1208,7 +1208,7 @@ details > summary::-webkit-details-marker { display: none; }
   --focus: #5866d8;
   --chart-violet: #4552c4;
   --chart-indigo: #0891b2;
-  --chart-blue: #7c3aed;
+  --chart-blue: #db2777; /* third organization: pink, so it never reads as the first one's indigo */
   --chart-cyan: #2563eb;
   --chart-neutral: #8b95a5;
   --success: #2f8f5b;
@@ -1238,7 +1238,7 @@ details > summary::-webkit-details-marker { display: none; }
   --focus: #8c97ec;
   --chart-violet: #8c97ec;
   --chart-indigo: #22d3ee;
-  --chart-blue: #a78bfa;
+  --chart-blue: #f472b6; /* third organization: pink; lavender was too close to the first one's periwinkle */
   --chart-cyan: #60a5fa;
   --chart-neutral: #8b95a5;
   --elevation: none;

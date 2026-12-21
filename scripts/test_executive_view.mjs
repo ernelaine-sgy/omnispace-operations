@@ -6,7 +6,7 @@
 // v_reconciliation, v_daily_kpis). Part C mirrors the situation the live central project showed on 18 Dec 2026
 // (one store with older data and held records, one with old mismatches) so the page says what an admin would say.
 
-import {
+import { comparisonPanels,
   EXEC_RANGES,
   agoLabel,
   buildExecutiveView,
@@ -474,6 +474,26 @@ console.log("== F: System Dashboard");
   const old = targetsAfterReturns(view, [{ org_code: "Z", full_date: "2026-12-01", net_sales_php: 500 }], "2026-12-19");
   check(old === view, "without an after-returns column (older database, demo) the targets are left as they are");
   check(monthStartBack("2026-12-19", 1) === "2026-11-01" && monthStartBack("2026-01-05", 2) === "2025-11-01", "month starts count back across a year");
+}
+
+// BI "Organization comparison" trend: one panel per organization; after its newest day with orders the line stops
+// (a gap marked "no data synced"), never a fall to zero.
+{
+  const rows = [
+    { org_code: "K", full_date: "2026-11-28", orders: 200 },
+    { org_code: "K", full_date: "2026-11-29", orders: 180 },
+    { org_code: "K", full_date: "2026-11-30", orders: 0 },
+    { org_code: "Z", full_date: "2026-11-28", orders: 5, gross_profit_php: null },
+    { org_code: "Z", full_date: "2026-11-30", orders: 3, gross_profit_php: 40 },
+  ];
+  const { dates, panels } = comparisonPanels(rows, ["K", "Z", "P"], "2026-11-28", "2026-12-01", "orders");
+  const [K, Z, P] = panels;
+  check(dates.length === 4 && panels.map((p) => p.org_code).join() === "K,Z,P", "one panel per organization, in the order given, over every day");
+  check(K.points.join() === "200,180,," && K.through === "2026-11-29", "after the newest day with orders the line has a gap, not zero", JSON.stringify(K));
+  check(Z.points.join() === "5,0,3," && Z.through === "2026-11-30", "a day with no row inside the synced days is a day with no sales (0)", JSON.stringify(Z));
+  check(P.empty && P.points.every((v) => v == null), "an organization with no orders in the period is all gap");
+  const gp = comparisonPanels(rows, ["Z"], "2026-11-28", "2026-11-30", "gross_profit_php").panels[0];
+  check(gp.points[0] === null && gp.points[1] === 0 && gp.points[2] === 40 && gp.through === null, "a null value (no product costs) stays a gap", JSON.stringify(gp));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

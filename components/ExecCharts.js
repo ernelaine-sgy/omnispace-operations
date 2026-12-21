@@ -180,7 +180,10 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
         return {
           name: names[s.org_code] || s.org_code,
           type: "line",
-          smooth: 0.25,
+          // Straight lines: a smoothed curve overshoots below the real values. The colour follows the organization
+          // order, the same as its panel in "Separate panels".
+          smooth: false,
+          colorIndex: idx(s.org_code),
           showSymbol: false,
           connectNulls: false,
           data: s.points.map((v) => (v == null ? null : isIndexed ? Number(((v / peak) * 100).toFixed(1)) : v)),
