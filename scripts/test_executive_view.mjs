@@ -25,6 +25,7 @@ import { comparisonPanels,
   stockRisks,
   attentionItems,
   warehouseFreshness,
+  freshnessByOrg,
 } from "../lib/executive.js";
 import { HOME_PATH, NAV, groupOf, homeFor, navFor, navGroupsFor } from "../lib/config.js";
 import { buildAdminOverview, dailyRunOutcomes, manilaDay, runSummary } from "../lib/adminOverview.js";
@@ -75,6 +76,11 @@ console.log("== A: periods, freshness, labels");
   check(warehouseFreshness(hoursAgo(4), NOW).state === "aging", "4 h old sync is a little behind");
   check(warehouseFreshness(hoursAgo(7), NOW).state === "stale", "7 h old sync is out of date");
   check(warehouseFreshness(null, NOW).state === "unknown", "no sync at all is unknown, not fresh");
+  // Database update 59: the newest time new records arrived is carried separately and never changes the state.
+  const fw = warehouseFreshness(hoursAgo(0.2), NOW, hoursAgo(20));
+  check(fw.state === "fresh" && fw.newestAt === hoursAgo(20), "a sync that ran recently is on time, and the newest-data time is kept apart", JSON.stringify(fw));
+  check(warehouseFreshness(hoursAgo(1), NOW).newestAt === null, "without update 59 there is no newest-data time (never invented)");
+  check(freshnessByOrg(null) === null && freshnessByOrg([{ org_code: "PSG", newest_data_at: "x" }]).PSG.newest_data_at === "x", "freshness rows are keyed by organization");
 
   check(agoLabel(hoursAgo(0.5), NOW) === "30 min ago", "minutes label");
   check(agoLabel(hoursAgo(5), NOW) === "5 h ago", "hours label");
@@ -274,6 +280,26 @@ console.log("== D: whole page with a live-like situation");
   check(by.ZPU.reasons.some((r) => /7 days' totals don't match the organization \(from 15 Dec 2023\)/.test(r)), "ZPU names its 7 old mismatches", JSON.stringify(by.ZPU.reasons));
   check(by.NEW.state === "not_live" && view.health[view.health.length - 1].org_code === "NEW", "pending store is listed last as not live");
   check(view.freshness.state === "fresh", "warehouse fresh when any store synced within 3 h");
+  check(view.freshness.newestAt === null, "without freshness rows (before update 59) no newest-data time is shown");
+  const view59 = buildExecutiveView(
+    {
+      organizations,
+      connections,
+      checkpoints: [],
+      batches: [],
+      dailyKpis,
+      lastDataDay: { PSG: "2026-12-01", KPOP: "2026-12-01", ZPU: "2026-12-18" },
+      freshness: [
+        { org_code: "PSG", newest_data_at: hoursAgo(30), newest_sales_at: hoursAgo(30) },
+        { org_code: "ZPU", newest_data_at: hoursAgo(9), newest_sales_at: hoursAgo(26) },
+      ],
+    },
+    { bounds: b, today: TODAY, now: NOW },
+  );
+  check(view59.freshness.state === "fresh" && view59.freshness.newestAt === hoursAgo(9),
+        "with update 59 the badge keeps the sync state and adds when new data last arrived (newest of any store)", JSON.stringify(view59.freshness));
+  const by59 = Object.fromEntries(view59.health.map((s) => [s.org_code, s]));
+  check(by59.ZPU.newestSalesAt === hoursAgo(26) && by59.KPOP.newestDataAt === null, "each store carries its own newest-data and newest-sales times");
   check(eq(view.kpis.compared, ["ZPU"]), "only stores whose data covers both periods are compared", JSON.stringify(view.kpis.compared));
   check(eq(view.kpis.notCompared, ["KPOP", "PSG"]) && view.kpis.why.KPOP.reason === "behind" && view.kpis.why.KPOP.day === "2026-12-01", "stores whose sales stop on 1 Dec are left out of the change, with the reason", JSON.stringify(view.kpis.why));
   check(view.kpis.current.net_sales_php > 0 && view.byOrg.series.find((x) => x.org_code === "KPOP")?.through === "2026-12-01", "their sales still count in the total, marked as ending on 1 Dec");

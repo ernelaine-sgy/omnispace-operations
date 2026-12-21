@@ -1,7 +1,7 @@
 # Migrations: repository and live central database
 
 Checked read-only against the live central project (`icoygxjegprsfnilrolq`, `supabase_migrations.schema_migrations`)
-on 22 Dec 2026. A migration is applied live only with the owner's approval.
+on 22 Dec 2026. Migrations 58 and 59 were applied live on 22 Dec 2026 (versions 20261221222517 and 20261221231703). A migration is applied live only with the owner's approval.
 
 ## In the repository, not on the live database
 
@@ -11,8 +11,6 @@ on 22 Dec 2026. A migration is applied live only with the owner's approval.
 | 34 OLAP Explorer branch | Wider OLAP dimensions | Unmerged branch, not in `main` |
 | 48 `fix_profit_bridge_rls_initplan` | RLS fix | The live database has its own versions of these fixes (see below) |
 | 55 `drop_old_admin_set_user_role` | Drops the old two-argument role RPC | Not applied |
-| 56 `v14_daily_views` | Daily views over contract v1.4 facts (PR 55) | Not applied |
-| 58 `system_review_corrections` | Two-step gate, export/report/dispatch audit, no CSV fact import, retired generated targets | Waits for the owner's yes |
 
 ## On the live database, not in `supabase/migrations`
 

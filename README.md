@@ -27,8 +27,12 @@ checks inside each `api` function); the sidebar is only convenience.
 3. Super Admins can start the sync from Data Integration (Connections → Sync now, or Automation Workflows). Every
    dispatch runs on `main` and is recorded in Activity Logs (database update 58).
 
-The `sync-runner` Edge Function and the store push receiver are alternatives that were built but are not the path in
-use; the system review recommends retiring them.
+The `sync-runner` Edge Function was retired (its code is removed; [ADR 0010](docs/adr/0010-one-ingestion-path.md)), and
+the store push receiver is parked.
+
+Freshness: `api.data_freshness_v1()` (migration 59) gives, per organization, when the sync last ran and, separately,
+when new records and new sales last arrived. If a run fails, Super Admins get a "Warehouse sync failed" item in the
+Action Center and a notification at the end of that run; it clears when a run succeeds.
 
 ## Financial figures
 
