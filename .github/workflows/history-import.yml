@@ -1,0 +1,79 @@
+# Loads ProGear's (PSG) approved history package (1 Dec 2023 to 20 Dec 2026) straight into the central warehouse,
+# with loader/import_history.py. ProGear's live gateway leaves these historical orders out on purpose, so the hourly
+# sync never brings them. Run by hand: Actions > history-import > Run workflow.
+#
+#   check   downloads and verifies the package and reads the central database; changes nothing
+#   run     clean-up of the 20 Dec hand-made load (loader/recovery/*.sql, safe to repeat), then the import
+#
+# Settings > Secrets and variables > Actions > Secrets:
+#   OMNISPACE_PSG_HISTORY_URL   the Google Drive link of ProGear_PSG_Historical_Import_2024-2026.zip
+#                               (kept as a secret so the link never shows in this public repository's logs)
+#   OMNISPACE_CENTRAL_DSN, OMNISPACE_WAREHOUSE_DSN   already set for the sync
+# Only a package whose SHA-256 is listed in loader/import_history.py loads. The log shows statuses only.
+name: history-import
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "check verifies and changes nothing; run cleans up and loads"
+        type: choice
+        options: [check, run]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warehouse-sync     # never while the hourly load or the central copy is running
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: loader/requirements.txt
+
+      - name: Install the loader's packages
+        run: python -m pip install --quiet --disable-pip-version-check -r loader/requirements.txt
+
+      - name: Download the package
+        env:
+          SRC: ${{ secrets.OMNISPACE_PSG_HISTORY_URL }}
+        run: |
+          if [ -z "$SRC" ]; then
+            echo "::error::Add the repository secret OMNISPACE_PSG_HISTORY_URL (the package's Google Drive link) first."
+            exit 1
+          fi
+          id=$(python3 -I -c 'import os, re; s = os.environ["SRC"].strip(); m = re.search(r"/d/([A-Za-z0-9_-]{20,})|[?&]id=([A-Za-z0-9_-]{20,})", s); print((m.group(1) or m.group(2)) if m else s)')
+          echo "::add-mask::$id"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/package.zip" "https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t" \
+            || { echo "::error::The package could not be downloaded. Check that the link opens for anyone with the link."; exit 1; }
+          echo "Downloaded."
+
+      - name: Clean up the 20 Dec hand-made load
+        if: ${{ inputs.command == 'run' }}
+        env:
+          OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
+          OMNISPACE_WAREHOUSE_DSN: ${{ secrets.OMNISPACE_WAREHOUSE_DSN }}
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 "$OMNISPACE_CENTRAL_DSN" -f loader/recovery/2026-12-20_psg_central_cleanup.sql >/dev/null 2>"$RUNNER_TEMP/err" \
+            || { grep -oE 'at most [^,]+' "$RUNNER_TEMP/err" | head -1; echo "::error::Central clean-up stopped; nothing was changed."; exit 1; }
+          echo "Central clean-up: done"
+          psql -X -q -v ON_ERROR_STOP=1 "$OMNISPACE_WAREHOUSE_DSN" -f loader/recovery/2026-12-20_psg_warehouse_cleanup.sql >/dev/null 2>"$RUNNER_TEMP/err" \
+            || { grep -oE 'at most [^,]+' "$RUNNER_TEMP/err" | head -1; echo "::error::Warehouse clean-up stopped; nothing was changed."; exit 1; }
+          echo "Warehouse clean-up: done"
+
+      - name: Import the history
+        env:
+          OMNISPACE_CENTRAL_DSN: ${{ secrets.OMNISPACE_CENTRAL_DSN }}
+        run: python -I loader/import_history.py "${{ inputs.command }}" "$RUNNER_TEMP/package.zip"

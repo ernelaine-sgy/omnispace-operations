@@ -35,3 +35,22 @@
 2. Actions > warehouse-sync > Run workflow: command `replay`, replay_orgs `PSG`, replay_since as given.
 3. central-sync starts by itself after it and copies the new rows into the central warehouse.
 4. Check: ProGear's sale lines, first and last sale date, and that the dashboard total equals the OLAP total.
+
+## ProGear's history package (21 Dec 2026)
+
+ProGear's store holds only its 18 live sales; its live gateway leaves the historical orders (PG-OPS-SALE-...) out
+on purpose. ProGear's developer exported them as `ProGear_PSG_Historical_Import_2024-2026.zip`: contract records
+from 1 Dec 2023 to 20 Dec 2026 (61,313 sale lines, 271 returns, 1,116 daily control totals, 849 variants,
+14,838 receipt lines, 142,047 stock movements), labelled historical_synthetic by ProGear.
+
+`history-import` (Actions > history-import > Run workflow) loads it:
+1. `check` downloads it from the link in the secret `OMNISPACE_PSG_HISTORY_URL`, verifies the zip's SHA-256 and
+   every file's checksum, and reads the central database. Nothing changes.
+2. `run` first runs `loader/recovery/2026-12-20_psg_central_cleanup.sql` and `..._warehouse_cleanup.sql` (they undo
+   the hand-made load of 20 Dec and remove ProGear's old practice rows; a second run changes nothing), then
+   `loader/import_history.py`: v1.3 records through `integration.load_page` (validation, quarantine, reporting marks),
+   v1.4 records upserted by key, summaries refreshed, every control date reconciled. Live sales are kept; a day's
+   control total also counts the store's own sales that day. Live sync checkpoints do not move.
+
+Tested on a local copy built from every migration: all 1,116 days reconcile, and the daily summary equals the sum
+of completed lines.
