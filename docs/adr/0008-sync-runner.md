@@ -1,5 +1,9 @@
 # ADR 0008: the sync runner (Milestone 6, closes D4)
 
+> **Superseded by [ADR 0010](0010-one-ingestion-path.md) (22 Dec 2026).** The runner was never scheduled; the GitHub
+> Actions loader and bridge became the one ingestion path, and the runner's code was removed. Its SQL helpers in
+> migration 29 stay, because the bridge uses them.
+
 Status: **built and tested locally** (2026-12-13). **Not deployed.** Needs:
 - migrations 21 to 29 on the central project (D23, D24, D25);
 - the Edge Function deployed;

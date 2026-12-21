@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
 import { Banknote, ChartLine, CircleAlert, FileText, LayoutGrid, Percent, ShoppingBag, TrendingUp } from "lucide-react";
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
-import { apiCount, apiSelect, apiSelectAll, explainApiError, manilaToday } from "../lib/platform";
+import { apiCount, apiRpc, apiSelect, apiSelectAll, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
 import { agoLabel, attentionItems, buildExecutiveView, fmtKpi, monthToDate, shortDay, stockRisks } from "../lib/executive.js";
 import { kpiDefinition } from "../lib/finance.js";
@@ -111,7 +111,7 @@ async function loadLive(bounds, isAdmin, today) {
     ),
   ]);
   const codes = organizations.map((o) => o.org_code);
-  const [batches, reconciliation, newest, held] = await Promise.all([
+  const [batches, reconciliation, newest, held, freshness] = await Promise.all([
     optional(apiSelect("v_sync_batches", { order: "queued_at", ascending: false, limit: 300 })),
     optional(
       apiSelect("v_reconciliation", {
@@ -153,6 +153,8 @@ async function loadLive(bounds, isAdmin, today) {
           ),
         )
       : null,
+    // When new records last arrived, per store (database update 59); null before it is applied.
+    optional(apiRpc("data_freshness_v1")),
   ]);
   const lastDataDay = {};
   const firstDataDay = {};
@@ -168,7 +170,7 @@ async function loadLive(bounds, isAdmin, today) {
   if (held && held.every((n) => n != null)) {
     heldByOrg = Object.fromEntries(codes.map((code, i) => [code, held[i]]));
   }
-  return { organizations, connections, checkpoints, dailyKpis: recognized.rows, recognized: recognized.recognized, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory, policy, kpiTargets, kpiThresholds, inventoryDaily };
+  return { organizations, connections, checkpoints, dailyKpis: recognized.rows, recognized: recognized.recognized, batches, reconciliation, lastDataDay, firstDataDay, heldByOrg, targets, inventory, policy, kpiTargets, kpiThresholds, inventoryDaily, freshness };
 }
 
 function loadDemo(today, isAdmin) {
@@ -308,9 +310,10 @@ export default function ExecutiveScreen() {
         status={
           <>
             {view ? (
-              <Badge tone={FRESH_TONE[view.freshness.state]} title="The warehouse sync is scheduled twice an hour (7 and 37 minutes past); GitHub can start a run late, so up to 3 hours still counts as up to date">
+              <Badge tone={FRESH_TONE[view.freshness.state]} title="The warehouse sync is scheduled twice an hour (7 and 37 minutes past); GitHub can start a run late, so up to 3 hours still counts as up to date. New data is the last time a sync brought new records; a quiet store can go hours without any.">
                 Warehouse {view.freshness.label.toLowerCase()}
-                {view.freshness.at ? ` · synced ${agoLabel(view.freshness.at, now)}` : ""}
+                {view.freshness.at ? ` · checked ${agoLabel(view.freshness.at, now)}` : ""}
+                {view.freshness.newestAt ? ` · new data ${agoLabel(view.freshness.newestAt, now)}` : ""}
               </Badge>
             ) : null}
             <DataSourceBar source={source} setSource={setSource} note="" />

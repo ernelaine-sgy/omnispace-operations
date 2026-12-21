@@ -71,6 +71,10 @@ export default function DataIntegrationScreen() {
           ),
         ]);
 
+      // When new records last arrived per organization (database update 59). A sync that found nothing new moves
+      // Last Success but not this, so the two together show whether data is really flowing (system review I-06).
+      const freshness = await apiRpc("data_freshness_v1").catch(() => null);
+
       let reconciliation = [];
       let reconNote = "";
       try {
@@ -82,7 +86,7 @@ export default function DataIntegrationScreen() {
 
       setState({
         status: "ready",
-        data: { organizations, connections, sourceSystems, checkpoints, batches, syncLogs, quarantine, reconciliation },
+        data: { organizations, connections, sourceSystems, checkpoints, batches, syncLogs, quarantine, reconciliation, freshness },
         error: null,
         reconNote,
       });
@@ -315,6 +319,7 @@ export default function DataIntegrationScreen() {
                         <th>Connection</th>
                         <th>Schedule</th>
                         <th>Last Success</th>
+                        <th title="The last time a sync brought new records from this organization">New data</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -348,6 +353,18 @@ export default function DataIntegrationScreen() {
                             </td>
                             <td>{conn ? `${conn.schedule_minutes} min` : "–"}</td>
                             <td>{conn?.last_success_at ? dateTimeLabel(conn.last_success_at) : "Never"}</td>
+                            <td>
+                              {(() => {
+                                const f = Array.isArray(d.freshness) ? d.freshness.find((r) => r.org_code === org.org_code) : null;
+                                if (!f) return <span className="muted small">–</span>;
+                                return (
+                                  <>
+                                    {f.newest_data_at ? dateTimeLabel(f.newest_data_at) : "None yet"}
+                                    {f.newest_sales_at ? <div className="muted small">Sales: {dateTimeLabel(f.newest_sales_at)}</div> : null}
+                                  </>
+                                );
+                              })()}
+                            </td>
                             <td>
                               {pending ? (
                                 <span className="muted small">Approve in D9 first</span>

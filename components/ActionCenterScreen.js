@@ -58,6 +58,8 @@ const EVIDENCE_LABELS = {
   pace_pct: "Pace against target",
   month: "Month",
   last_success_at: "Last good sync",
+  failed_at: "Failed at",
+  error_code: "Error",
   hours: "Hours since",
   last_sales_day: "Newest sales day",
   records: "Records held",
@@ -75,7 +77,7 @@ function formatEvidence(key, v) {
   if (/_pct$/.test(key)) return pctValue(v);
   if (MONEY_KEYS.test(key)) return displayMoney(v);
   if (/_(from|to|day|date)$|^(oldest|first_day|last_day)$/.test(key) && /^\d{4}-\d{2}-\d{2}/.test(String(v))) return dayLabel(String(v).slice(0, 10));
-  if (key === "last_success_at") return dateTimeLabel(v);
+  if (key === "last_success_at" || key === "failed_at") return dateTimeLabel(v);
   if (typeof v === "number") return countFmt(v);
   return String(v);
 }
