@@ -68,7 +68,8 @@ console.log("== A: periods, freshness, labels");
   check(b.from === "2026-12-11" && b.to === "2026-12-17", "7-day period ends on the latest complete day (yesterday) and has 7 days", JSON.stringify(b));
   check(b.prevTo === "2026-12-10" && b.prevFrom === "2026-12-04", "previous period is the 7 days right before");
   check(execBounds("nope", TODAY).days === 30, "unknown period falls back to 30 days");
-  check(eq(EXEC_RANGES.map((r) => r.key), ["7d", "30d", "90d"]), "three periods only (calm toolbar)");
+  // User request, 21 Dec 2026: any day, month or year, all time and custom dates, the same list as every screen.
+  check(["7d", "30d", "90d", "mtd", "last_month", "ytd", "last_year", "all", "day", "month", "year", "custom"].every((k) => EXEC_RANGES.some((r) => r.key === k)), "every period is offered: rolling, month, year, day, all time, custom");
 
   check(warehouseFreshness(hoursAgo(1), NOW).state === "fresh", "1 h old sync is fresh");
   check(warehouseFreshness(hoursAgo(4), NOW).state === "aging", "4 h old sync is a little behind");

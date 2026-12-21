@@ -7,6 +7,8 @@
 #   m32: A = clean install of migrations 1-31; B = 1-32 with warehouse rows, then rollback_m32_loader_key_counters.sql
 #   m33: A = clean install of migrations 1-32; B = 1-33 with warehouse rows, then rollback_m33_approve_zpu.sql
 #   m40: A = clean install of migrations 1-33; B = 1-42 with warehouse rows, then rollback_m40_decision.sql (migrations 40 to 42)
+#   m57: A = clean install of migrations 1-56; B = 1-57 with warehouse rows, then rollback_m57_financial_kpi_layer.sql
+#   m58: A = clean install of migrations 1-57; B = 1-58 with warehouse rows, then rollback_m58_system_review_corrections.sql
 #   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
 # Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
 set -uo pipefail
@@ -26,7 +28,9 @@ case "${1:-}" in
   m33) BEFORE=20261212000032; AFTER=20261212000033; RB=supabase/rollback/rollback_m33_approve_zpu.sql; T=supabase/tests/m33_approve_zpu.sql; TAG=M33; ACT=migration.rollback_m33_approve_zpu ;;
   m35) BEFORE=20261212000033; AFTER=20261212000035; RB=supabase/rollback/rollback_m35_store_realtime_push.sql; T=supabase/tests/m35_store_push.sql; TAG=M35; ACT=migration.rollback_m35_store_realtime_push ;;
   m40) BEFORE=20261212000035; AFTER=20261212000042; RB=supabase/rollback/rollback_m40_decision.sql; T=supabase/tests/m40_decision.sql; TAG=M40-42; ACT=migration.rollback_m40_decision ;;
-  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40"; exit 2 ;;
+  m57) BEFORE=20261221000056; AFTER=20261221000057; RB=supabase/rollback/rollback_m57_financial_kpi_layer.sql; T=supabase/tests/m57_financial_kpis.sql; TAG=M57; ACT=migration.rollback_m57_financial_kpi_layer ;;
+  m58) BEFORE=20261221000057; AFTER=20261222000058; RB=supabase/rollback/rollback_m58_system_review_corrections.sql; T=supabase/tests/m58_system_review.sql; TAG=M58; ACT=migration.rollback_m58_system_review_corrections ;;
+  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40|m57|m58"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0

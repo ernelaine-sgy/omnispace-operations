@@ -10,9 +10,11 @@ import {
   StatusBadge,
 } from "./DataSourceBar";
 import {
+  EXPORT_NOT_AUDITED,
   apiSelect,
   downloadCsv,
   explainApiError,
+  logExportEvent,
   manilaToday,
   toCsv,
 } from "../lib/platform";
@@ -27,6 +29,7 @@ export default function ActivityLogsScreen() {
   const [resultFilter, setResultFilter] = useState("ALL");
   const [actorFilter, setActorFilter] = useState("ALL");
   const [expandedId, setExpandedId] = useState(null);
+  const [auditWarn, setAuditWarn] = useState(false);
 
   const loadLogs = useCallback(async () => {
     setState((prev) => ({ ...prev, status: "loading", error: null }));
@@ -86,6 +89,10 @@ export default function ActivityLogsScreen() {
     ]);
     const prefix = source === "demo" ? "DEMO-" : "";
     downloadCsv(`${prefix}omnispace-audit-log-${today}.csv`, toCsv(header, rows));
+    if (source !== "demo") {
+      logExportEvent({ screen: "activity_logs", rowCount: rows.length, details: { search, result: resultFilter, actor: actorFilter } })
+        .then((logged) => setAuditWarn(!logged));
+    }
   }
 
   return (
@@ -97,6 +104,7 @@ export default function ActivityLogsScreen() {
 
       <DataSourceBar source={source} setSource={setSource} note="Latest 300 events · Immutable ledger" />
       {source === "demo" ? <DemoBanner /> : null}
+      {auditWarn ? <p className="form-error" role="status">{EXPORT_NOT_AUDITED}</p> : null}
 
       <div className="olap-toolbar">
         <input
@@ -110,7 +118,7 @@ export default function ActivityLogsScreen() {
           Actor
           <select value={actorFilter} onChange={(e) => setActorFilter(e.target.value)}>
             <option value="ALL">All</option>
-            <option value="super_admin">Super Admin</option>
+            <option value="user">Signed-in users</option>
             <option value="system">System</option>
             <option value="worker">Worker</option>
           </select>
@@ -120,7 +128,8 @@ export default function ActivityLogsScreen() {
           <select value={resultFilter} onChange={(e) => setResultFilter(e.target.value)}>
             <option value="ALL">All</option>
             <option value="success">Success</option>
-            <option value="failure">Failure</option>
+            <option value="warning">Warning</option>
+            <option value="failed">Failed</option>
           </select>
         </label>
         <span className="olap-spacer" />

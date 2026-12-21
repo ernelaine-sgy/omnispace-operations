@@ -11,7 +11,8 @@
 import { useMemo, useState } from "react";
 import { compact, dayLabel, displayMoney } from "../lib/format";
 import { movingAverage, shortDay } from "../lib/executive.js";
-import { seriesClass } from "./ui";
+import { GrainPicker, seriesClass } from "./ui";
+import { bucketLabel, bucketSeries, grainNoun, resolveGrain, sameYearOf } from "../lib/periods.js";
 import EChartBox from "./EChartBox";
 
 
@@ -30,13 +31,14 @@ export function niceAxis(max, steps = 4) {
 const peso = (v) => `₱${compact(v)}`;
 
 function dateTicks(dates, count = 5) {
+  if (!dates.length) return [];
   if (dates.length <= count) return dates.map((d, i) => i);
   const out = [];
   for (let k = 0; k < count; k++) out.push(Math.round((k * (dates.length - 1)) / (count - 1)));
   return [...new Set(out)];
 }
 
-function StorePanel({ s, dates, index, name, wide = false, average = false }) {
+function StorePanel({ s, labels, grain, index, name, wide = false, average = false }) {
   // Drawn at about its shown width so the axis text stays near 12px.
   const W = wide ? 1100 : 760;
   const H = 140;
@@ -45,10 +47,11 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
   const top = 6;
   const bottom = 20;
   const { top: yTop, ticks } = niceAxis(s.max, 2);
-  const n = dates.length;
+  const n = labels.length;
   const plotW = W - left - right;
   const x = (i) => left + (n > 1 ? (i * plotW) / (n - 1) : plotW / 2);
   const y = (v) => top + (H - top - bottom) * (1 - v / yTop);
+  const unit = grainNoun(grain);
 
   // Continuous runs of known values; null = no data.
   const runs = [];
@@ -60,7 +63,8 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
     } else cur.push([i, v]);
   });
   if (cur.length) runs.push(cur);
-  const throughIdx = s.through ? dates.indexOf(s.through) : -1;
+  const throughIdx = s.throughIdx ?? -1;
+  const throughDay = s.throughDay || s.through;
 
   return (
     <div className={`multiple ${seriesClass(index)}`}>
@@ -70,15 +74,15 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
           {name}
         </strong>
         <span className="muted">
-          {displayMoney(s.total)} in the period · best day {displayMoney(s.max)}
-          {s.through ? ` · no data after ${shortDay(s.through)}` : ""}
+          {displayMoney(s.total)} in the period · best {unit} {displayMoney(s.max)}
+          {throughDay ? ` · no data after ${shortDay(throughDay)}` : ""}
         </span>
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="chart"
         role="img"
-        aria-label={`${name}: daily net sales, ${dayLabel(dates[0])} to ${dayLabel(dates[n - 1])}, best day ${displayMoney(s.max)}`}
+        aria-label={`${name}: net sales by ${unit}, ${labels[0]} to ${labels[n - 1]}, best ${unit} ${displayMoney(s.max)}`}
       >
         {throughIdx >= 0 && throughIdx < n - 1 ? (
           <g>
@@ -128,14 +132,14 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
           : null}
         {s.points.map((v, i) =>
           v == null ? null : (
-            <rect key={dates[i]} x={x(i) - plotW / n / 2} y={top} width={plotW / n} height={H - top - bottom} fill="transparent">
-              <title>{`${name}, ${dayLabel(dates[i])}: ${displayMoney(v, { exact: true })}`}</title>
+            <rect key={labels[i]} x={x(i) - plotW / n / 2} y={top} width={plotW / n} height={H - top - bottom} fill="transparent">
+              <title>{`${name}, ${labels[i]}: ${displayMoney(v, { exact: true })}`}</title>
             </rect>
           ),
         )}
-        {dateTicks(dates).map((i) => (
-          <text key={dates[i]} className="axis" x={x(i)} y={H - 5} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>
-            {shortDay(dates[i])}
+        {dateTicks(labels).map((i) => (
+          <text key={labels[i]} className="axis" x={x(i)} y={H - 5} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>
+            {labels[i]}
           </text>
         ))}
       </svg>
@@ -143,19 +147,31 @@ function StorePanel({ s, dates, index, name, wide = false, average = false }) {
   );
 }
 
-// Daily net sales: every organization on one chart (the user's call, Dec 2026), in pesos or as % of each
-// organization's best day, which keeps a small store's trend readable next to the large ones.
+// Net sales: every organization on one chart (the user's call, Dec 2026), in pesos or as % of each organization's
+// best day, week or month, which keeps a small store's trend readable next to the large ones. byOrg holds one point
+// per day; the chart sums them by day, week, month, quarter or year ("Auto" picks from the period's length), so any
+// period, from one day to all three years, reads clearly (user request, 21 Dec 2026).
 export function StoreMultiples({ byOrg, names = {}, wide = false, average = false }) {
-  const { dates, series } = byOrg;
-  // Every organization on one chart by default (the user's call, Dec 2026); separate panels are no longer offered
-  // when there is more than one organization. A single organization still gets its own panel.
   const [chartMode, setChartMode] = useState("shared"); // shared | indexed
+  const [grainChoice, setGrainChoice] = useState("auto");
+  const grain = resolveGrain(grainChoice, byOrg.dates.length);
+  const bucketed = useMemo(() => bucketSeries(byOrg, grain), [byOrg, grain]);
+  const { dates: keys } = bucketed;
+  const series = useMemo(
+    () => bucketed.series.map((s) => ({ ...s, throughIdx: s.through ? keys.indexOf(s.through) : -1 })),
+    [bucketed, keys],
+  );
+  const labels = useMemo(() => {
+    const y = sameYearOf(keys);
+    return keys.map((k) => bucketLabel(k, grain, y));
+  }, [keys, grain]);
+  const unit = grainNoun(grain);
   const order = Object.keys(names);
   const idx = (code) => (order.indexOf(code) >= 0 ? order.indexOf(code) : order.length);
 
   const echartOption = useMemo(() => {
-    if (!series.length || (series.length > 1 && chartMode === "separate")) return null;
-    const isIndexed = series.length > 1 && chartMode === "indexed";
+    if (!series.length || series.length < 2) return null;
+    const isIndexed = chartMode === "indexed";
     return {
       tooltip: {
         trigger: "axis",
@@ -166,8 +182,8 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
       grid: { left: 8, right: 18, top: 40, bottom: 8, containLabel: true },
       xAxis: {
         type: "category",
-        boundaryGap: false,
-        data: dates.map((d) => shortDay(d)),
+        boundaryGap: labels.length === 1,
+        data: labels,
         axisLabel: { hideOverlap: true },
       },
       yAxis: {
@@ -185,36 +201,40 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
           // order, the same colour the organization has on every other chart.
           smooth: false,
           colorIndex: idx(s.org_code),
-          showSymbol: false,
+          showSymbol: labels.length <= 40,
+          symbolSize: 5,
           connectNulls: false,
           data: s.points.map((v) => (v == null ? null : isIndexed ? Number(((v / peak) * 100).toFixed(1)) : v)),
         };
       }),
     };
-  }, [series, dates, names, chartMode]);
+  }, [series, labels, names, chartMode]);
 
   if (!series.length) return <p className="muted small">No sales data in this period.</p>;
   return (
     <>
-      {series.length > 1 ? (
-        <div className="olap-row mb-3" style={{ gap: "6px", flexWrap: "wrap" }} role="group" aria-label="Chart comparison mode">
-          <button type="button" className={chartMode === "shared" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("shared")}>
-            Pesos
-          </button>
-          <button type="button" className={chartMode === "indexed" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("indexed")}>
-            % of each organization's best day
-          </button>
-        </div>
-      ) : null}
+      <div className="olap-row mb-3" style={{ gap: "6px", flexWrap: "wrap" }} role="group" aria-label="Chart options">
+        {series.length > 1 ? (
+          <>
+            <button type="button" className={chartMode === "shared" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("shared")}>
+              Pesos
+            </button>
+            <button type="button" className={chartMode === "indexed" ? "olap-small-btn" : "ghost olap-small-btn"} onClick={() => setChartMode("indexed")}>
+              % of each organization's best {unit}
+            </button>
+          </>
+        ) : null}
+        <GrainPicker value={grainChoice} onChange={setGrainChoice} resolved={grain} />
+      </div>
 
-      {series.length > 1 && chartMode !== "separate" && echartOption ? (
+      {series.length > 1 && echartOption ? (
         <>
-          <EChartBox option={echartOption} height={300} ariaLabel="Daily net sales comparison chart" />
-          {series.some((s) => s.through) ? (
+          <EChartBox option={echartOption} height={300} ariaLabel={`Net sales by ${unit} comparison chart`} />
+          {series.some((s) => s.throughDay) ? (
             <p className="fine-print" style={{ margin: ".5rem 0 0" }}>
               {series
-                .filter((s) => s.through)
-                .map((s) => `${names[s.org_code] || s.org_code}: no data synced after ${shortDay(s.through)}`)
+                .filter((s) => s.throughDay)
+                .map((s) => `${names[s.org_code] || s.org_code}: no data synced after ${shortDay(s.throughDay)}`)
                 .join(" · ")}
               . The line stops there instead of dropping to zero.
             </p>
@@ -223,17 +243,26 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
       ) : (
         <div className="multiples">
           {series.map((s) => (
-            <StorePanel key={s.org_code} s={s} dates={dates} index={idx(s.org_code)} name={names[s.org_code] || s.org_code} wide={wide} average={average} />
+            <StorePanel
+              key={s.org_code}
+              s={s}
+              labels={labels}
+              grain={grain}
+              index={idx(s.org_code)}
+              name={names[s.org_code] || s.org_code}
+              wide={wide}
+              average={average && grain === "day"}
+            />
           ))}
         </div>
       )}
       <details className="chart-values">
-        <summary>View exact daily values</summary>
-        <div className="table-wrap" role="region" aria-label="Daily net sales by organization" tabIndex={0}>
+        <summary>View exact values by {unit}</summary>
+        <div className="table-wrap" role="region" aria-label={`Net sales by ${unit} and organization`} tabIndex={0}>
           <table>
             <thead>
               <tr>
-                <th scope="col">Day</th>
+                <th scope="col">{unit[0].toUpperCase() + unit.slice(1)}</th>
                 {series.map((s) => (
                   <th key={s.org_code} scope="col" className="r">
                     {names[s.org_code] || s.org_code}
@@ -242,10 +271,10 @@ export function StoreMultiples({ byOrg, names = {}, wide = false, average = fals
               </tr>
             </thead>
             <tbody>
-              {dates
-                .map((d, i) => (
-                  <tr key={d}>
-                    <th scope="row">{dayLabel(d)}</th>
+              {keys
+                .map((k, i) => (
+                  <tr key={k}>
+                    <th scope="row">{grain === "day" ? dayLabel(k) : labels[i]}</th>
                     {series.map((s) => (
                       <td key={s.org_code} className="r">
                         {s.points[i] == null ? "No data" : displayMoney(s.points[i], { exact: true })}

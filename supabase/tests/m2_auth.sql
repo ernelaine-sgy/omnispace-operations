@@ -114,12 +114,17 @@ select pg_temp.chk((select count(*) = 1 and bool_and(details = '{"key":"sync_int
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.admin_update_setting(''sync_interval_minutes'', ''4'')::text') like 'ERR:PT400:INVALID_SETTING', 'invalid setting value is rejected');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', 'select api.admin_update_setting(''made_up'', ''1'')::text') like 'ERR:PT400:INVALID_SETTING', 'unknown setting key is rejected');
 
--- 9. The MFA switch, and immediate loss of access. Since migration 47 the require_admin_mfa setting no longer gates
---    Super Admin writes either way.
+-- 9. The MFA switch, and immediate loss of access. Migration 47 stopped the require_admin_mfa setting from gating
+--    Super Admin writes; migration 58 made it gate them again (off by default).
 update app.system_settings set setting_value = 'false' where setting_key = 'require_admin_mfa';
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('pending'))) = '', 'with require_admin_mfa=false an aal1 admin can act');
 update app.system_settings set setting_value = 'true' where setting_key = 'require_admin_mfa';
-select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, false)::text', pg_temp.uid('pending'))) = '', 'with require_admin_mfa=true an aal1 admin can still act (migration 47 removed the check)');
+-- Migration 58 restored the check (the setting stays off until a Super Admin switches it on); before 58, migration 47
+-- had removed it.
+select pg_temp.chk(case when to_regclass('integration.retired_auto_target') is not null
+                        then pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, false)::text', pg_temp.uid('pending'))) like 'ERR:PT403:MFA_REQUIRED'
+                        else pg_temp.run_as(pg_temp.uid('admin'), 'aal1', format('select api.admin_set_user_active(%L, false)::text', pg_temp.uid('pending'))) = '' end,
+                   'with require_admin_mfa=true an aal1 admin is refused (migration 58; before it, migration 47 let them act)');
 select pg_temp.chk(pg_temp.run_as(null, '', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('pending'))) like 'ERR:PT401:UNAUTHENTICATED', 'a call with no identity is UNAUTHENTICATED');
 update app.profiles set is_active = false where id = pg_temp.uid('admin');
 select pg_temp.chk(pg_temp.run_as(pg_temp.uid('admin'), 'aal2', format('select api.admin_set_user_active(%L, true)::text', pg_temp.uid('pending'))) like 'ERR:PT403:FORBIDDEN', 'a deactivated admin loses access immediately, even with a still-valid MFA token');

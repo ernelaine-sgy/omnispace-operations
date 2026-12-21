@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from "react";
 import EChartBox from "./EChartBox";
-import { CardHead } from "./ui";
+import { CardHead, GrainPicker } from "./ui";
+import { bucketLabel, bucketSeries, grainNoun, resolveGrain, sameYearOf } from "../lib/periods.js";
+import { daysBetween } from "../lib/olap.js";
 import { compact, displayMoney } from "../lib/format";
 import { comparisonPanels, shortDay } from "../lib/executive.js";
+import { financialDailyRow } from "../lib/finance.js";
 
 
 // Top 7 slices plus "Other", so every percentage is a share of ALL net sales, not of the slices shown.
@@ -18,7 +21,7 @@ function withOther(list) {
 
 const TREND_METRICS = [
   { key: "gross_php", label: "Total sales", money: true },
-  { key: "revenue_php", label: "Revenue", money: true },
+  { key: "revenue_php", label: "Total revenue", money: true },
   { key: "net_sales_php", label: "Net sales", money: true },
   { key: "gross_profit_php", label: "Gross profit", money: true },
   { key: "refund_php", label: "Refunds", money: true },
@@ -26,8 +29,9 @@ const TREND_METRICS = [
   { key: "orders", label: "Orders", money: false },
 ];
 
-// Revenue per day: net sales plus the shipping fees charged (see summarizeDailyKpis in lib/kpiMath.js).
-const withRevenue = (rows) => rows.map((r) => ({ ...r, revenue_php: Number(r.net_sales_php || 0) + Number(r.shipping_php || 0) }));
+// Total revenue per day (net sales plus other operating revenue), with refunds and expenses left empty for an
+// organization that does not send them (lib/finance.js financialDailyRow).
+const withRevenue = (rows) => rows.map((r) => financialDailyRow(r));
 
 // Trend layout (Dec 2026, the user's call): every organization on one chart so they can be compared directly.
 // Lines are straight (a smoothed curve dips below the real values), each organization keeps its colour on every
@@ -37,6 +41,11 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
   const [compareMode, setCompareMode] = useState("trend"); // trend | grouped
   const [trendMetric, setTrendMetric] = useState("gross_php");
   const [shareBy, setShareBy] = useState("category"); // category | payment | store
+  // Day, week, month, quarter or year; "auto" picks from the period's length (lib/periods.js).
+  const [grainChoice, setGrainChoice] = useState("auto");
+  const spanDays = from && to ? daysBetween(from, to) + 1 : 30;
+  const grain = resolveGrain(grainChoice, spanDays);
+  const unit = grainNoun(grain);
 
   const orgMap = useMemo(() => {
     const m = {};
@@ -75,8 +84,10 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
       const end = to || known[known.length - 1];
       if (!start || !end) return null;
       const codes = storeTotals.map((s) => s.code).sort((a, b) => orgIndex(a) - orgIndex(b));
-      const { dates, panels } = comparisonPanels(withRevenue(dailyKpis), codes, start, end, metric.key);
-      const labels = dates.length > 366 ? dates : dates.map((d) => shortDay(d)); // "29 Nov"; full dates past a year
+      const daily = comparisonPanels(withRevenue(dailyKpis), codes, start, end, metric.key);
+      const { dates, series: panels } = bucketSeries({ dates: daily.dates, series: daily.panels }, grain);
+      const sameYear = sameYearOf(dates);
+      const labels = dates.map((k) => bucketLabel(k, grain, sameYear));
       return {
         tooltip: {
           trigger: "axis",
@@ -91,7 +102,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
           type: "line",
           smooth: false,
           colorIndex: orgIndex(p.org_code),
-          showSymbol: dates.length <= 35,
+          showSymbol: dates.length <= 40,
           symbolSize: 5,
           lineStyle: { width: 2 },
           connectNulls: false,
@@ -117,7 +128,7 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
         { name: "Expenses", type: "bar", data: storeTotals.map((s) => Number(s.exp.toFixed(2))) },
       ],
     };
-  }, [storeTotals, compareMode, trendMetric, dailyKpis, orgMap, orgIndex, from, to]);
+  }, [storeTotals, compareMode, trendMetric, dailyKpis, orgMap, orgIndex, from, to, grain]);
 
   // Organizations whose synced data stops before the end of the period, said in words under the trend.
   const trendNote = useMemo(() => {
@@ -176,11 +187,12 @@ export default function BiComparisonCharts({ organizations = [], dailyKpis = [],
           title="Organization comparison"
           subtitle={
             compareMode === "trend"
-              ? `Daily ${(TREND_METRICS.find((m) => m.key === trendMetric)?.label || "Net sales").toLowerCase()} per organization`
+              ? `${TREND_METRICS.find((m) => m.key === trendMetric)?.label || "Net sales"} per organization, by ${unit}`
               : "Total sales, revenue, net sales, gross profit, refunds and expenses per organization for the period"
           }
           action={
             <div className="olap-row" style={{ gap: "6px", flexWrap: "wrap" }}>
+              {compareMode === "trend" ? <GrainPicker value={grainChoice} onChange={setGrainChoice} resolved={grain} /> : null}
               {compareMode === "trend" ? (
                 <select aria-label="Trend metric" value={trendMetric} onChange={(e) => setTrendMetric(e.target.value)} style={{ minWidth: "120px" }}>
                   {TREND_METRICS.map((m) => (

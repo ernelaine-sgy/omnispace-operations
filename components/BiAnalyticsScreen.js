@@ -13,11 +13,9 @@ import {
   MissingSourceNotice,
 } from "./DataSourceBar";
 import {
-  DATE_RANGES,
   apiRpc,
   apiSelect,
   apiSelectAll,
-  dateBounds,
   explainApiError,
   manilaToday,
   summarizeDailyKpis,
@@ -26,17 +24,20 @@ import { monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/deci
 import { createDemoStore } from "../lib/platformDemo";
 import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
 import { countFmt, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
+import { shownFrom } from "../lib/periods.js";
+import { daysBetween } from "../lib/olap.js";
+import { usePeriod } from "./usePeriod";
+import { channelShares, targetsInPeriod } from "../lib/periodViews.js";
 
 export default function BiAnalyticsScreen() {
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
   const [tab, setTab] = useState("Sales");
-  const [rangeKey, setRangeKey] = useState("30d"); // same default as the Executive Dashboard and Organizations
-  const [customRange, setCustomRange] = useState(() => ({ from: "2021-12-01", to: today }));
+  // Same periods and default as the Executive Dashboard and Organizations (lib/periods.js).
+  const { rangeKey, setRangeKey, pick, setPick, bounds } = usePeriod(today, "30d");
   const [orgFilter, setOrgFilter] = useState("ALL");
   const [state, setState] = useState({ status: "loading", data: null, error: null });
 
-  const bounds = useMemo(() => dateBounds(rangeKey, today, customRange.from, customRange.to), [rangeKey, today, customRange]);
 
   // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
   const liveTick = useLiveTick({ enabled: source !== "demo" });
@@ -66,16 +67,27 @@ export default function BiAnalyticsScreen() {
         p_filters: olapFilters,
         p_limit: 25,
       };
+      // Channel shares for exactly the days of the period (not the latest month).
+      const channelReq = {
+        p_dimensions: ["organization", "channel"],
+        p_measures: ["net_sales", "orders"],
+        p_mode: "group",
+        p_date_from: bounds.from,
+        p_date_to: bounds.to,
+        p_filters: olapFilters,
+        p_limit: 100,
+      };
 
       if (source === "demo") {
         const demo = createDemoStore(today);
         const lines = generateDemoLines({ endDate: today, days: 365 });
         const catRes = runDemoOlap(lines, categoryReq);
         const payRes = runDemoOlap(lines, paymentReq);
+        const chanRes = runDemoOlap(lines, channelReq);
         if (!cancelled) {
           setState({
             status: "ready",
-            data: { ...demo, categoryRows: catRes.rows || [], paymentRows: payRes.rows || [] },
+            data: { ...demo, categoryRows: catRes.rows || [], paymentRows: payRes.rows || [], channelRows: chanRes.rows || [] },
             error: null,
           });
         }
@@ -83,8 +95,10 @@ export default function BiAnalyticsScreen() {
       }
 
       try {
-        // The target bars show this month and last month; their actuals are counted after returns from these days.
-        const [organizations, dailyKpis, targetsVsActual, channelMonthly, inventory, catRes, payRes, targetDays] =
+        // The target bars show the months of the period (or, with none, this month and last month); their actuals are
+        // counted after returns from these days.
+        const targetFrom = [monthStartBack(bounds.from, 0), monthStartBack(today, 1)].sort()[0];
+        const [organizations, dailyKpis, targetsVsActual, chanRes, inventory, catRes, payRes, targetDays] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
             apiSelectAll("v_daily_kpis", {
@@ -95,8 +109,8 @@ export default function BiAnalyticsScreen() {
                 { op: "lte", col: "full_date", val: bounds.to },
               ],
             }),
-            apiSelect("v_target_vs_actual", { order: "target_month_key", ascending: false, limit: 120 }),
-            apiSelect("v_channel_share_monthly", { order: "year_month", ascending: false, limit: 120 }),
+            apiSelectAll("v_target_vs_actual", { order: "target_month_key", ascending: false }),
+            apiRpc("olap", channelReq),
             apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
             apiRpc("olap", categoryReq),
             apiRpc("olap", paymentReq),
@@ -104,7 +118,7 @@ export default function BiAnalyticsScreen() {
               order: "full_date",
               ascending: true,
               filters: [
-                { op: "gte", col: "full_date", val: monthStartBack(today, 1) },
+                { op: "gte", col: "full_date", val: targetFrom },
                 { op: "lte", col: "full_date", val: today },
               ],
             }),
@@ -117,7 +131,7 @@ export default function BiAnalyticsScreen() {
               dailyKpis: recognizedRows(dailyKpis).rows,
               recognized: recognizedRows(dailyKpis).recognized,
               targetsVsActual: targetsAfterReturns(targetsVsActual, targetDays, today),
-              channelMonthly,
+              channelRows: chanRes?.rows || [],
               inventory,
               categoryRows: catRes?.rows || [],
               paymentRows: payRes?.rows || [],
@@ -136,6 +150,12 @@ export default function BiAnalyticsScreen() {
   }, [source, today, bounds.from, bounds.to, orgFilter, liveTick]);
 
   const d = state.data;
+  // "All time" starts at the first day with data, so the charts do not run from the year 2000.
+  const shown = useMemo(() => {
+    if (!bounds.allTime || !d?.dailyKpis) return bounds;
+    const from = shownFrom(bounds, d.dailyKpis);
+    return { ...bounds, from, days: daysBetween(from, bounds.to) + 1 };
+  }, [bounds, d]);
 
   const filteredKpis = useMemo(() => {
     if (!d?.dailyKpis) return [];
@@ -156,35 +176,16 @@ export default function BiAnalyticsScreen() {
       }));
   }, [d, filteredKpis, orgFilter]);
 
-  // Net sales targets only, the two most recent months per store (the month running now and the one before),
-  // newest first: enough to see where each store stands without a long list.
-  const targets = useMemo(() => {
-    if (!d?.targetsVsActual) return [];
-    const rows = d.targetsVsActual.filter((t) => t.metric === "net_sales" && (orgFilter === "ALL" || t.org_code === orgFilter));
-    const byOrg = new Map();
-    for (const t of rows.sort((a, b) => String(b.year_month).localeCompare(String(a.year_month)))) {
-      const list = byOrg.get(t.org_code) || [];
-      if (list.length < 2) list.push(t);
-      byOrg.set(t.org_code, list);
-    }
-    return [...byOrg.values()].flat();
-  }, [d, orgFilter]);
+  // Net sales targets for the months of the period, newest first, up to six per organization; a period with no
+  // target month shows this month and last month instead (targetsInPeriod in lib/periodViews.js).
+  const targetView = useMemo(
+    () => targetsInPeriod(d?.targetsVsActual || [], bounds, { orgFilter, perOrg: 6, fallback: 2 }),
+    [d, bounds, orgFilter],
+  );
+  const targets = targetView.rows;
 
-  // Latest month of channel shares, per store.
-  const channelByStore = useMemo(() => {
-    if (!d?.channelMonthly) return { month: null, stores: [] };
-    const rows = d.channelMonthly.filter((c) => orgFilter === "ALL" || c.org_code === orgFilter);
-    const month = [...new Set(rows.map((r) => r.year_month))].sort().pop() || null;
-    const latest = rows.filter((r) => r.year_month === month);
-    const stores = [...new Set(latest.map((r) => r.org_code))].sort().map((code) => ({
-      code,
-      parts: latest
-        .filter((r) => r.org_code === code)
-        .sort((x, y) => String(x.channel_type).localeCompare(String(y.channel_type)))
-        .map((r) => ({ channel: r.channel_type, share: Number(r.net_sales_share_pct || 0), net: Number(r.net_sales_php || 0) })),
-    }));
-    return { month, stores };
-  }, [d, orgFilter]);
+  // Channel shares per organization for exactly the days of the period.
+  const channelByStore = useMemo(() => channelShares(d?.channelRows || [], orgFilter), [d, orgFilter]);
   const channelNames = [...new Set(channelByStore.stores.flatMap((s) => s.parts.map((p) => p.channel)))].sort();
 
   const stock = useMemo(() => {
@@ -209,6 +210,7 @@ export default function BiAnalyticsScreen() {
   }, [d]);
 
   const money = (v) => displayMoney(v);
+  const moneyOrNA = (v) => (v == null ? "N/A" : money(v)); // not sent by the organization: never ₱0
   const orgName = (code) => (d?.organizations || []).find((o) => o.org_code === code)?.org_name || code;
   const orgIndex = (code) => Math.max(0, (d?.organizations || []).findIndex((o) => o.org_code === code));
   const categoryTop = (d?.categoryRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0));
@@ -228,7 +230,7 @@ export default function BiAnalyticsScreen() {
         }
       />
       <PeriodStrip
-        title={`${dayLabel(bounds.from)} – ${dayLabel(bounds.to)}`}
+        title={shown.from === shown.to ? dayLabel(shown.to) : `${dayLabel(shown.from)} – ${dayLabel(shown.to)}`}
         note="Asia/Manila · complete days, today excluded · PHP"
         status={<DataSourceBar source={source} setSource={setSource} note="" />}
       >
@@ -243,14 +245,7 @@ export default function BiAnalyticsScreen() {
             ))}
           </select>
         </label>
-        <PeriodPicker
-          ranges={DATE_RANGES}
-          value={rangeKey}
-          onChange={setRangeKey}
-          customFrom={customRange.from}
-          customTo={customRange.to}
-          onCustomChange={(from, to) => setCustomRange({ from, to })}
-        />
+        <PeriodPicker value={rangeKey} onChange={setRangeKey} pick={pick} onPickChange={setPick} today={today} />
       </PeriodStrip>
       {source === "demo" ? <DemoBanner /> : null}
 
@@ -277,14 +272,14 @@ export default function BiAnalyticsScreen() {
               icon={ShoppingBag}
             />
             <Kpi
-              label="Revenue"
+              label="Total revenue"
               value={money(summary.revenue_php)}
               note={`Net sales plus ${money(summary.shipping_php)} shipping fees charged`}
               hint="Net sales plus the shipping fees customers paid. The sales tax collected is left out, because it goes to the government."
               icon={Banknote}
               tone="teal"
             />
-            <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders${d?.recognized ? " · after returns" : ""}`} icon={ChartLine} />
+            <Kpi label="Net sales" value={money(summary.net_sales_php)} note={`${countFmt(summary.orders)} completed orders · after discounts and returns`} icon={ChartLine} />
             <Kpi
               label="Gross margin"
               value={summary.gross_margin_pct == null ? "N/A" : pctValue(summary.gross_margin_pct, 1)}
@@ -295,14 +290,14 @@ export default function BiAnalyticsScreen() {
             <Kpi
               label="Return rate"
               value={summary.return_rate_pct == null ? "N/A" : pctValue(summary.return_rate_pct, 1)}
-              note={`${countFmt(summary.returned_units)} units returned ÷ units sold`}
+              note={summary.returned_units == null ? "The selected organizations send no returns" : `${countFmt(summary.returned_units)} units returned ÷ units sold`}
               icon={Undo2}
               tone="amber"
             />
             <Kpi
               label="Expense ratio"
-              value={summary.net_sales_php > 0 ? pctValue((summary.expenses_php * 100) / summary.net_sales_php, 1) : "N/A"}
-              note={`${money(summary.expenses_php)} operating expenses ÷ net sales`}
+              value={summary.net_sales_php > 0 && summary.expenses_php != null ? pctValue((summary.expenses_php * 100) / summary.net_sales_php, 1) : "N/A"}
+              note={summary.expenses_php == null ? "The selected organizations send no operating expenses" : `${money(summary.expenses_php)} operating expenses ÷ net sales${summary.finance?.availability.expenses.status === "partial" ? " (only organizations that send expenses)" : ""}`}
               icon={Wallet}
               tone="teal"
             />
@@ -324,8 +319,8 @@ export default function BiAnalyticsScreen() {
               categoryRows={d.categoryRows}
               paymentRows={d.paymentRows}
               orgFilter={orgFilter}
-              from={bounds.from}
-              to={bounds.to}
+              from={shown.from}
+              to={shown.to}
             />
           ) : null}
 
@@ -347,7 +342,7 @@ export default function BiAnalyticsScreen() {
                 />
               </section>
               <section className="card">
-                <CardHead title="Sales channels" subtitle={channelByStore.month ? `Share of each organization's sales before returns, ${monthLabel(channelByStore.month)}` : "Share of each organization's sales before returns"} />
+                <CardHead title="Sales channels" subtitle="Share of each organization's sales before returns in the period" />
                 {channelByStore.stores.length ? (
                   <>
                     <div className="legend">
@@ -382,7 +377,7 @@ export default function BiAnalyticsScreen() {
                 )}
               </section>
               <section className="card">
-                <CardHead title="Monthly targets" subtitle="Net sales against target for this month and last month; the line marks 100%" />
+                <CardHead title="Monthly targets" subtitle={`${targetView.inPeriod ? "Net sales against target for the months of the period" : "No target month falls in this period, so this month and last month are shown"}${targetView.more ? `, newest ${targetView.perOrg} per organization` : ""}; the line marks 100%`} />
                 <TargetBars
                   rows={targets.map((t, i) => ({
                     key: `${t.org_code}-${t.year_month}-${t.metric}-${i}`,
@@ -423,12 +418,12 @@ export default function BiAnalyticsScreen() {
                 <MetricList
                   rows={[
                     ["Net sales", money(summary.net_sales_php)],
-                    ["Net sales that have a cost", `${money(summary.net_sales_costed_php)} (${pctValue(summary.cost_coverage_pct, 0)})`],
+                    ["Revenue that has a cost", `${money(summary.net_sales_costed_php)} (${pctValue(summary.cost_coverage_pct, 0)} of net sales)`],
                     ["Cost of goods sold", summary.cogs_php == null ? "Not sent" : money(summary.cogs_php)],
                     ["Gross profit", summary.gross_profit_php == null ? "Not sent" : money(summary.gross_profit_php)],
-                    ["Operating expenses", money(summary.expenses_php)],
-                    ["Operating profit", summary.operating_profit_php == null ? "Needs product costs" : money(summary.operating_profit_php)],
-                    [d?.recognized ? "Refunds (already taken off net sales)" : "Refunds (not taken off net sales)", money(summary.refund_php)],
+                    ["Operating expenses", moneyOrNA(summary.expenses_php)],
+                    ["Operating profit", summary.operating_profit_php == null ? "Needs costs and expenses from every organization" : money(summary.operating_profit_php)],
+                    ["Refunds (already taken off net sales)", moneyOrNA(summary.refund_php)],
                   ]}
                 />
               </section>

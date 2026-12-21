@@ -1,7 +1,7 @@
 "use client";
 
 import CategoryMapPanel from "./CategoryMapPanel";
-import CsvImportPanel from "./CsvImportPanel";
+import FinancialGovernancePanel from "./FinancialGovernancePanel";
 import WorkflowsPanel from "./WorkflowsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Settings2 } from "lucide-react";
@@ -16,6 +16,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { apiRpc, apiSelect, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
+import { WAREHOUSE_SYNC_WORKFLOW, dispatchWorkflow } from "../lib/workflows";
 import { countFmt, dateTimeLabel, dayLabel, moneyExact } from "../lib/format";
 
 const TABS = [
@@ -23,7 +24,7 @@ const TABS = [
   { key: "batches", label: "Batches & Logs" },
   { key: "reconciliation", label: "Reconciliation" },
   { key: "mapping", label: "Category Mapping" },
-  { key: "csv", label: "CSV Import" },
+  { key: "finance", label: "Financial Data & KPIs" },
   { key: "workflows", label: "Automation Workflows" },
 ];
 
@@ -120,9 +121,15 @@ export default function DataIntegrationScreen() {
         setFeedback({ tone: "good", text: `Demo sync completed for ${orgCode}.` });
         return;
       }
-      await apiRpc("admin_request_sync", { p_org_code: orgCode });
-      setFeedback({ tone: "good", text: `Sync requested for ${orgCode}. The runner will pick it up on its next cycle.` });
-      await loadData();
+      // The warehouse sync workflow is the one ingestion path (loader → warehouse → central): it reads every
+      // connected organization, so this starts a sync for all of them, not only this row's.
+      const { audited } = await dispatchWorkflow(WAREHOUSE_SYNC_WORKFLOW);
+      setFeedback({
+        tone: audited ? "good" : "bad",
+        text: `Warehouse sync started for every connected organization (requested from ${orgCode}'s row). New data reaches the dashboards in a few minutes, when the central copy finishes.${
+          audited ? "" : " It could not be recorded in Activity Logs."
+        }`,
+      });
     });
   }
 
@@ -304,7 +311,6 @@ export default function DataIntegrationScreen() {
                     <thead>
                       <tr>
                         <th>Org</th>
-                        <th>Registry</th>
                         <th>Source System</th>
                         <th>Connection</th>
                         <th>Schedule</th>
@@ -322,9 +328,6 @@ export default function DataIntegrationScreen() {
                             <td>
                               <strong>{org.org_name}</strong>{" "}
                               <span className="muted small">({org.org_code})</span>
-                            </td>
-                            <td>
-                              <StatusBadge value={org.registry_status} />
                             </td>
                             <td>
                               {sys ? (
@@ -720,7 +723,7 @@ export default function DataIntegrationScreen() {
             </section>
           ) : null}
           {tab === "mapping" && source !== "demo" ? <CategoryMapPanel /> : null}
-          {tab === "csv" && source !== "demo" ? <CsvImportPanel onImported={loadData} /> : null}
+          {tab === "finance" && source !== "demo" ? <FinancialGovernancePanel organizations={d?.organizations || []} /> : null}
           {tab === "workflows" && source !== "demo" ? <WorkflowsPanel /> : null}
         </>
       ) : null}

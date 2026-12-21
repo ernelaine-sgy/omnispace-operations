@@ -5,7 +5,7 @@ import { ArrowLeftRight, ArrowUp, Bookmark, Download, FlaskConical, Pencil, Plus
 import PageHeader from "../PageHeader";
 import { DEMO_ENABLED } from "../../lib/config";
 import { getSupabase } from "../../lib/supabase";
-import { apiRpc, apiSelect } from "../../lib/platform";
+import { EXPORT_NOT_AUDITED, apiRpc, apiSelect, logExportEvent } from "../../lib/platform";
 import {
   DIMENSIONS,
   LIMITS,
@@ -201,6 +201,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
   }
   // res.query is the query the data answers (it can lag behind the builder while a new one runs)
   const [res, setRes] = useState({ status: "idle", data: null, error: null, query: null });
+  const [auditWarn, setAuditWarn] = useState(false);
   const seq = useRef(0);
 
   // A manual change to the builder starts a new path, so the drill breadcrumb is cleared.
@@ -283,6 +284,13 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
     if (!data) return;
     const text = pivot ? pivotCsv(pivot) : tableCsv(data, rDims, rMode, rMeasures);
     downloadCsv(`${source === "demo" ? "DEMO-" : ""}olap-explorer-${today}.csv`, text);
+    if (source === "demo") return;
+    // Every warehouse export is recorded in Activity Logs (database update 58); say so if it could not be.
+    logExportEvent({
+      screen: "olap_explorer",
+      rowCount: (data.rows || []).length,
+      details: { dimensions: rDims, measures: rMeasures, mode: rMode, from: state.dateFrom, to: state.dateTo, filters: state.filters || {} },
+    }).then((logged) => setAuditWarn(!logged));
   };
 
   const unusedDims = DIMENSIONS.filter((d) => !dims.includes(d.key));
@@ -414,6 +422,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -29), dateTo: yesterday }))}>Last 30 days</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -364), dateTo: yesterday }))}>Last 12 months</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${yesterday.slice(0, 4)}-01-01`, dateTo: yesterday }))}>This year</button>
+                  <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: `${Number(yesterday.slice(0, 4)) - 1}-01-01`, dateTo: `${Number(yesterday.slice(0, 4)) - 1}-12-31` }))}>Last year</button>
                   <button type="button" className="olap-link" onClick={() => edit((s) => ({ ...s, dateFrom: addDays(yesterday, -(LIMITS.days - 1)), dateTo: yesterday }))}>Last 5 years</button>
                 </div>
                 <p className="muted small">Complete days only, ending yesterday, as on the dashboards.</p>
@@ -526,6 +535,7 @@ export default function OlapExplorer({ initialTab = "explorer" }) {
               ) : null}
             </div>
 
+            {auditWarn ? <p className="form-error small" role="status">{EXPORT_NOT_AUDITED}</p> : null}
             {problems.length ? (
               <div className="olap-empty">{problems.map((p) => <p key={p}>{p}</p>)}</div>
             ) : res.status === "error" ? (
