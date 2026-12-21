@@ -6,6 +6,8 @@ name: practice-cleanup
 
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/kpop-practice-cleanup]
 
 permissions:
   contents: read
