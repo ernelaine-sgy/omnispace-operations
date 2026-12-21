@@ -562,7 +562,7 @@ update reporting.metric_definition set
   formula = 'net_sales_before_returns / orders', version = version + 1, updated_at = now()
  where metric_code = 'avg_order_value';
 update reporting.metric_definition set
-  definition = 'Gross profit as a share of the revenue that carries a recorded cost. Equals gross profit / total revenue when cost coverage is 100%.',
+  definition = 'Gross profit as a share of the revenue that carries a recorded cost. Equals gross profit / total revenue when every product is costed and there is no other operating revenue.',
   formula = 'gross_profit / revenue with a recorded cost * 100', version = version + 1, updated_at = now()
  where metric_code = 'gross_margin_pct';
 update reporting.metric_definition set
