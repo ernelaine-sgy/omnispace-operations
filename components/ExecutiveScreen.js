@@ -112,7 +112,7 @@ async function loadLive(bounds, isAdmin) {
     if (last) lastDataDay[code] = last.full_date;
     if (first) firstDataDay[code] = first.full_date;
   });
-  // Net sales after returns (KPI dictionary) wherever the database provides it (migration 40).
+  // Net sales after returns wherever the database provides it (migration 40).
   const recognized = recognizedRows(dailyKpis);
   let heldByOrg = null;
   if (held && held.every((n) => n != null)) {
@@ -290,7 +290,7 @@ export default function ExecutiveScreen() {
               label="Net sales"
               value={displayMoney(k.net_sales_php)}
               note={state.data?.recognized ? "Completed sales after discounts and returns" : "Completed sales after discounts"}
-              hint={state.data?.recognized ? "Before tax and shipping. Refunds are taken off on the day of the return (KPI Dictionary)." : "Before tax and shipping. Refunds are shown separately, not taken off."}
+              hint={state.data?.recognized ? "Before tax and shipping. Refunds are taken off on the day of the return." : "Before tax and shipping. Refunds are shown separately, not taken off."}
               icon={ChartLine}
             />
             <Kpi

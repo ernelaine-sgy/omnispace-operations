@@ -1,7 +1,7 @@
-import KpiDictionaryScreen from "../../../components/KpiDictionaryScreen";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "KPI Dictionary" };
-
+// The KPI Dictionary page was removed (Dec 2026). Old links and bookmarks land on BI Analytics, whose cards say
+// in their own words what each figure counts.
 export default function KpiDictionaryPage() {
-  return <KpiDictionaryScreen />;
+  redirect("/bi-analytics");
 }

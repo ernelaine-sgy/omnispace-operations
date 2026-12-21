@@ -316,7 +316,7 @@ console.log("== E: store sales, landing page and sidebar groups");
     JSON.stringify(labels("executive")),
   );
   check(
-    eq(labels("super_admin"), ["System Dashboard", "Action Center", "BI Analytics", "OLAP Explorer", "KPI Dictionary", "Organizations", "Data Integration", "Users & Roles", "Activity Logs", "Settings"]),
+    eq(labels("super_admin"), ["System Dashboard", "Action Center", "BI Analytics", "OLAP Explorer", "Organizations", "Data Integration", "Users & Roles", "Activity Logs", "Settings"]),
     "Super Admin sidebar order",
     JSON.stringify(labels("super_admin")),
   );
@@ -507,6 +507,11 @@ console.log("== F: System Dashboard");
   check(k.gross_php === 1500, "total sales is the sum of gross sales, before discounts and returns", JSON.stringify(k));
   check(k.revenue_php === 1400 && k.revenue_php === k.net_sales_php + k.shipping_php, "revenue is net sales plus shipping fees, without tax");
   check(k.revenue_php !== k.net_sales_php && k.revenue_php < k.total_php, "revenue differs from net sales and from the total collected");
+}
+
+// The KPI Dictionary page was removed (Dec 2026): not in any sidebar; its old address redirects.
+{
+  check(!NAV.some((n) => n.href === "/kpi-dictionary" || /dictionary/i.test(n.label)), "the KPI Dictionary is not in the sidebar");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
