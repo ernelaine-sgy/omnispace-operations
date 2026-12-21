@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Download, X } from "lucide-react";
-import { apiRpc, downloadCsv, explainApiError, logExportEvent, toCsv } from "../lib/platform";
+import { EXPORT_NOT_AUDITED, apiRpc, downloadCsv, explainApiError, logExportEvent, toCsv } from "../lib/platform";
 import { countFmt, dayLabel, displayMoney, pctValue } from "../lib/format";
 
 const SORTS = {
@@ -38,6 +38,7 @@ export default function DrillThroughDrawer({ query, onClose }) {
   const [page, setPage] = useState(1);
   const [state, setState] = useState({ status: "loading" });
   const [exporting, setExporting] = useState(false);
+  const [auditWarn, setAuditWarn] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -94,7 +95,8 @@ export default function DrillThroughDrawer({ query, onClose }) {
       const cols = rows.length ? Object.keys(rows[0]).filter((c) => c !== "batch_id") : [];
       const text = header.map((h) => h.join(",")).join("\r\n") + "\r\n" + toCsv(cols, rows.map((r) => cols.map((c) => r[c])));
       downloadCsv(`omnispace-${kind}-lines-${query.from}-to-${query.to}.csv`, text);
-      logExportEvent({ screen: "drill_through", rowCount: rows.length, details: { kind, from: query.from, to: query.to, filters: query.filters || {}, orgs: query.orgCodes || null } });
+      const logged = await logExportEvent({ screen: "drill_through", rowCount: rows.length, details: { kind, from: query.from, to: query.to, filters: query.filters || {}, orgs: query.orgCodes || null } });
+      setAuditWarn(!logged);
     } catch (error) {
       setState({ status: "error", error: explainApiError(error, "Export") });
     } finally {
@@ -153,6 +155,11 @@ export default function DrillThroughDrawer({ query, onClose }) {
       {state.status === "error" ? (
         <p className="form-error" role="alert">
           {state.error?.text}
+        </p>
+      ) : null}
+      {auditWarn ? (
+        <p className="form-error" role="status">
+          {EXPORT_NOT_AUDITED}
         </p>
       ) : null}
 

@@ -27,7 +27,24 @@ async function verifySuperAdmin(req) {
   if (whoErr || !whoami?.authenticated || !whoami?.is_active || whoami?.role !== "super_admin") {
     return { error: Response.json({ error: "Forbidden: active Super Admin required." }, { status: 403 }) };
   }
-  return { ok: true };
+  return { ok: true, callerClient };
+}
+
+// Every dispatch runs the workflow as it is on main: a branch's code must never run with production secrets
+// (system review G-04). The request body cannot choose the branch.
+const DISPATCH_REF = "main";
+
+// Records the dispatch in the audit log with the Super Admin's own session (migration 58). Returns false if it could
+// not be recorded, so the screen can say so.
+async function auditDispatch(callerClient, workflowId, result) {
+  try {
+    const { error } = await callerClient
+      .schema("api")
+      .rpc("log_workflow_dispatch", { p_workflow: workflowId, p_ref: DISPATCH_REF, p_result: result });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 function githubConfig() {
@@ -100,9 +117,9 @@ export async function POST(req) {
     );
   }
 
-  const body = await req.json();
-  const workflowId = String(body.workflowId || "").trim();
-  const ref = String(body.ref || "main").trim() || "main";
+  const body = await req.json().catch(() => ({}));
+  const workflowId = String(body?.workflowId || "").trim();
+  const ref = DISPATCH_REF;
 
   if (!ALLOWED_WORKFLOWS.some((w) => w.id === workflowId)) {
     return Response.json({ error: "Unsupported workflow." }, { status: 400 });
@@ -121,8 +138,10 @@ export async function POST(req) {
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+    await auditDispatch(auth.callerClient, workflowId, "failure");
     return Response.json({ error: `GitHub API returned ${res.status}: ${text || res.statusText}` }, { status: 502 });
   }
 
-  return Response.json({ ok: true, workflowId, ref });
+  const audited = await auditDispatch(auth.callerClient, workflowId, "success");
+  return Response.json({ ok: true, workflowId, ref, audited });
 }

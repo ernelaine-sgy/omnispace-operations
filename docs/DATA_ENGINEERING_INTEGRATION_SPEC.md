@@ -17,8 +17,8 @@ OmniSpace Operations runs as a **4-project Supabase architecture**:
    - Central runners (`warehouse-sync.yml` + `central-sync.yml` or `sync-runner` Edge Function + `pg_cron`) authenticate via publishable key + dedicated non-human sync user (`omnispace_sync.allowed_user`, password stored in Supabase Vault).
 2. **Real-Time Webhooks (Optional Push):**
    - For low-latency events (orders, stock changes), stores can push signed webhooks while keeping scheduled pulls and daily reconciliation as the recovery baseline.
-3. **Idempotent CSV Import (Fallback / Manual):**
-   - `api.admin_import_csv_rows` (`aal2` MFA) accepts CSV uploads with an `idempotency_key` on `integration.sync_batch` so re-uploads never duplicate facts.
+3. **CSV import of business facts: removed (migration 58).**
+   - `api.admin_import_csv_rows` let a Super Admin load sales, returns, expenses, targets and stock from a file, so central figures could differ from an organization's own books with no trace at the source. Facts now come only through the loader; a missing day is fixed by a `replay` run of `warehouse-sync.yml`.
 
 ## 3. Central Database Schemas (As Built)
 `public` is intentionally kept **empty**; **`api`** is the only schema exposed to PostgREST (`security_invoker = true` views and `SECURITY DEFINER` RPCs).

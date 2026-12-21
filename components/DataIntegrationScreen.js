@@ -2,7 +2,6 @@
 
 import CategoryMapPanel from "./CategoryMapPanel";
 import FinancialGovernancePanel from "./FinancialGovernancePanel";
-import CsvImportPanel from "./CsvImportPanel";
 import WorkflowsPanel from "./WorkflowsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Settings2 } from "lucide-react";
@@ -17,6 +16,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { apiRpc, apiSelect, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
+import { WAREHOUSE_SYNC_WORKFLOW, dispatchWorkflow } from "../lib/workflows";
 import { countFmt, dateTimeLabel, dayLabel, moneyExact } from "../lib/format";
 
 const TABS = [
@@ -25,7 +25,6 @@ const TABS = [
   { key: "reconciliation", label: "Reconciliation" },
   { key: "mapping", label: "Category Mapping" },
   { key: "finance", label: "Financial Data & KPIs" },
-  { key: "csv", label: "CSV Import" },
   { key: "workflows", label: "Automation Workflows" },
 ];
 
@@ -122,9 +121,15 @@ export default function DataIntegrationScreen() {
         setFeedback({ tone: "good", text: `Demo sync completed for ${orgCode}.` });
         return;
       }
-      await apiRpc("admin_request_sync", { p_org_code: orgCode });
-      setFeedback({ tone: "good", text: `Sync requested for ${orgCode}. The runner will pick it up on its next cycle.` });
-      await loadData();
+      // The warehouse sync workflow is the one ingestion path (loader → warehouse → central): it reads every
+      // connected organization, so this starts a sync for all of them, not only this row's.
+      const { audited } = await dispatchWorkflow(WAREHOUSE_SYNC_WORKFLOW);
+      setFeedback({
+        tone: audited ? "good" : "bad",
+        text: `Warehouse sync started for every connected organization (requested from ${orgCode}'s row). New data reaches the dashboards in a few minutes, when the central copy finishes.${
+          audited ? "" : " It could not be recorded in Activity Logs."
+        }`,
+      });
     });
   }
 
@@ -719,7 +724,6 @@ export default function DataIntegrationScreen() {
           ) : null}
           {tab === "mapping" && source !== "demo" ? <CategoryMapPanel /> : null}
           {tab === "finance" && source !== "demo" ? <FinancialGovernancePanel organizations={d?.organizations || []} /> : null}
-          {tab === "csv" && source !== "demo" ? <CsvImportPanel onImported={loadData} /> : null}
           {tab === "workflows" && source !== "demo" ? <WorkflowsPanel /> : null}
         </>
       ) : null}
