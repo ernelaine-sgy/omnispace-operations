@@ -44,3 +44,24 @@ Test locally: `createdb kpop041 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop04
 
 A refund row deleted outright is not taken back automatically (the contract needs the order and product on a
 deletion); set its state instead, or remove it in OmniSpace.
+
+## Patch 042 (sales without VAT)
+
+Every store charges 12% VAT, and OmniSpace shows sales without it. ZPU and ProSportsGear already send prices without
+VAT and the VAT separately; KpopHAVEN sent its VAT-inclusive prices with tax 0, so its sales looked about 12% higher.
+Patch 042 sends each line's price and discount without VAT and the VAT as `tax_amount` (they add back to the amount
+paid, to the centavo), returns refund the value without VAT with the VAT as `tax_refunded`, and control totals add up
+the lines without VAT. `meta()` says `tax_basis` `inclusive` with `tax_rate` `0.12`, like ZPU; the contract requires
+the rate whenever the basis is inclusive. Shipping fees are unchanged.
+
+Applied to the live store on 22 Dec 2026 (08:39 Manila) at the owner's request. OmniSpace now shows KpopHAVEN's net
+sales as PHP 8,851,696.45 before returns and PHP 8,606,785.78 after PHP 244,910.67 of returns, with PHP 1,062,203.55
+of VAT; the same day KpopHAVEN's "prices include VAT" setting was turned on and its targets were divided by 1.12.
+
+Because every line is re-stamped, the next OmniSpace syncs reload all of KpopHAVEN's sales (about 25 minutes each)
+until their read point passes the patch time; after that, syncs are short again.
+
+Undo: `042_kpop_sales_without_vat_rollback.sql` (re-stamps so OmniSpace takes the VAT-inclusive figures back); then
+multiply KpopHAVEN's targets back by 1.12 and turn "prices include VAT" off in OmniSpace.
+
+Test locally: `createdb kpop042 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop042 -f test_042.sql` (10 checks).

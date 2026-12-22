@@ -30,3 +30,6 @@ compares the live migration list with this folder.
 | KpopHAVEN store database | Patch 041: refunds sent as returns (75 refunds, 153 lines, PHP 274,300) | `source_side/kpop/041_kpop_returns_from_refunds.sql`, with rollback and test |
 | Central `reporting.financial_policy` | KPOP `sends_returns` turned on, note updated | Audit event `kpi.financial_policy_set` |
 | Central `reporting.kpi_target` | 48 `net_sales` targets, Dec 2026 to Nov 2027, for KPOP, PSG, ZPU and ALL (same month's average over the prior two years, plus 5%) | 48 audit events `kpi.target_set` |
+| KpopHAVEN store database | Patch 042: sales, returns and control totals sent without VAT, VAT separately; meta `tax_basis` inclusive, `tax_rate` 0.12 | `source_side/kpop/042_kpop_sales_without_vat.sql`, with rollback and test |
+| Central `reporting.financial_policy` | KPOP `prices_include_vat` turned on | Audit event `kpi.financial_policy_set` |
+| Central `reporting.kpi_target` | KPOP `net_sales` targets divided by 1.12 (rounded to PHP 1,000); ALL recomputed | 24 audit events `kpi.target_set` |
