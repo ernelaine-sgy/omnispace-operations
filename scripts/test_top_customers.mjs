@@ -1,6 +1,6 @@
 // Tests for the Top Customers view model and its demo answer (lib/topCustomers.js). The database rules themselves are
 // tested in supabase/tests/m60_top_customers.sql. No database, no browser:   node scripts/test_top_customers.mjs
-import { coverageNotes, customerRows, demoTopCustomers, groupCount, listText } from "../lib/topCustomers.js";
+import { coverageNotes, customerRows, demoTopCustomers, groupCount, listText, maskedName } from "../lib/topCustomers.js";
 
 let pass = 0;
 let fail = 0;
@@ -29,6 +29,25 @@ console.log("== B: rows from the database answer");
     "a Super Admin row carries the allowed details: lifetime totals, first order, status and an honest empty location");
 }
 
+console.log("== B2: masked names");
+{
+  check(maskedName("E******** S*") === "E******** S*" && maskedName("J*** D*** C***") === "J*** D*** C***" && maskedName("Ñ**** A*") === "Ñ**** A*",
+    "masked names in the stores' form are accepted");
+  check(["Ernelaine Sy", "E. S*", "E S", "E* 1*", "A* B* C* D* E* F*", "E********** S*", "", null, 42].every((v) => maskedName(v) === null),
+    "anything that is not a masked name is refused (real names, initials, digits, too many words or stars)");
+  const exec = { role: "executive", top: [
+    { rank: 1, label: "E******** S*", name: "E******** S*", org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 100, orders: 1 },
+    { rank: 2, label: "Customer 2", name: null, org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 90, orders: 1 },
+    { rank: 3, label: "Ernelaine Sy", name: "Ernelaine Sy", org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 80, orders: 1 },
+  ] };
+  const rows = customerRows(exec);
+  check(rows[0].label === "E******** S*", "Executives see the masked name in place of the rank label");
+  check(rows[1].label === "Customer 2" && rows[1].name === null, "with no name sent, the label stays \"Customer N\"");
+  check(rows[2].label === "Customer 3" && rows[2].name === null, "a name that is not masked is never shown, even if a wrong answer carried one");
+  const admin = customerRows({ role: "super_admin", top: [{ rank: 1, customer_id: "KPOP-CUS-0A1B2C3D4E", name: "C**** D*", org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 1, orders: 1 }] })[0];
+  check(admin.label === "KPOP-CUS-0A1B2C3D4E" && admin.name === "C**** D*", "Super Admins see the pseudonym and the masked name beside it");
+}
+
 console.log("== C: small groups and coverage");
 {
   check(groupCount(null, true) === "Fewer than 5" && groupCount(12, false) === "12" && groupCount(null, false) === "Fewer than 5", "withheld counts read 'Fewer than 5', never 0");
@@ -55,7 +74,10 @@ console.log("== D: the demo answer follows the same rules");
   check(JSON.stringify(demoTopCustomers({ role: "executive", from: "2026-11-21", to: "2026-12-20" })) === JSON.stringify(e), "the demo is the same every time for a period");
   const psg = demoTopCustomers({ role: "executive", from: "2026-11-21", to: "2026-12-20", orgCode: "PSG" });
   check(psg.top.every((c) => c.org_code === "PSG") && psg.organizations.length === 1, "the organization filter applies to the demo");
-  check(e.organizations.find((o) => o.org_code === "KPOP").sends_customer_key === false, "the demo shows KpopHAVEN without a customer key, as today");
+  check(e.organizations.find((o) => o.org_code === "KPOP").sends_customer_key === true, "the demo shows KpopHAVEN with customer codes, as after its store update");
+  check([...e.top, ...s.top].every((c) => c.name === null || maskedName(c.name) === c.name), "demo names are all masked (or absent)");
+  check(e.top.every((c) => c.label === (c.name || `Customer ${c.rank}`)), "demo Executive labels are the masked name or \"Customer N\"");
+  check(e.top.some((c) => c.name) && e.top.some((c) => !c.name), "the demo shows both a named and an unnamed customer");
   const card = demoTopCustomers({ role: "super_admin", from: "2026-11-22", to: "2026-12-21", limit: 10 });
   check(card.top.length === 10 && customerRows(card).every((r) => /-CUS-/.test(r.label)), "the System Dashboard card asks for 10 rows and shows pseudonyms");
 }
