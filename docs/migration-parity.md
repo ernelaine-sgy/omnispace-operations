@@ -1,7 +1,7 @@
 # Migrations: repository and live central database
 
 Checked read-only against the live central project (`icoygxjegprsfnilrolq`, `supabase_migrations.schema_migrations`)
-on 22 Dec 2026. Migrations 58 to 61 were applied live on 22 Dec 2026 (versions 20261221222517, 20261221231703, 20261221235006 and 20261222001124). A migration is applied live only with the owner's approval.
+on 22 Dec 2026. Migrations 58 to 61 were applied live on 22 Dec 2026 (versions 20261221222517, 20261221231703, 20261221235006 and 20261222001124). Migration 62 (masked customer names) is in the repository and not yet live. A migration is applied live only with the owner's approval.
 
 ## In the repository, not on the live database
 

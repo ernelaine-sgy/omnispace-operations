@@ -637,10 +637,13 @@ def t_psg(wh):
         "B-nop": (TC.drop(TC.line(source_order_line_id="B-nop", source_updated_at=T(70)), "source_product_id"), "SCHEMA:-:required"),
         "B-card": (TC.line(source_order_line_id="B-card", payment_method="Visa ending 4242", source_updated_at=T(70)), "PERSONAL_DATA_SUSPECTED:payment_method"),
         "B-old": (TC.line(source_order_line_id="B-old", order_ts="2019-06-01T02:00:00.000Z", source_updated_at=T(70)), "DATE_OUTSIDE_CALENDAR:order_ts"),
+        "B-name": (TC.line(source_order_line_id="B-name", customer_name_masked="Ernelaine Sy", source_updated_at=T(70)), "PERSONAL_DATA_SUSPECTED:customer_name_masked"),
+        "B-init": (TC.line(source_order_line_id="B-init", customer_name_masked="E. S*", source_updated_at=T(70)), "PERSONAL_DATA_SUSPECTED:customer_name_masked"),
         "B-cost": (TC.line(source_order_line_id="B-cost", cost_basis="not_tracked", unit_cost="0.00", source_updated_at=T(70)), "SCHEMA:unit_cost:type"),
     }
     good_new = TC.line(source_order_line_id="G-0001", source_updated_at=T(70))
-    rows["order_lines"] += [r for r, _ in bad.values()] + [good_new]
+    good_masked = TC.line(source_order_line_id="G-0002", customer_name_masked="E******** S*", source_updated_at=T(70))
+    rows["order_lines"] += [r for r, _ in bad.values()] + [good_new, good_masked]
     rows["products"].append(dict(rows["products"][1], source_product_id="V-phone", product_name="Call 0917 123 4567",
                                  source_updated_at=T(70)))
     res = lg.run(until_override=now())
@@ -652,6 +655,7 @@ def t_psg(wh):
     check("broken records: none of them reached the warehouse tables",
           not set(bad) & set(wh_records(wh, "PSG", "order_lines")))
     check("broken records: the valid record on the same page still loaded", "G-0001" in wh_records(wh, "PSG", "order_lines"))
+    check("a customer name that arrives already masked (E******** S*) loads", "G-0002" in wh_records(wh, "PSG", "order_lines"))
     check("broken product with a phone number in its name is quarantined", "V-phone" in qrows
           and "PERSONAL_DATA_SUSPECTED:product_name" in qrows["V-phone"], qrows.get("V-phone"))
     check("the watermark still advanced past the quarantined records (they are reported, not retried forever)",

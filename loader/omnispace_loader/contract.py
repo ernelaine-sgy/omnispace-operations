@@ -100,6 +100,9 @@ def entity_supported(meta: dict, entity: str) -> bool:
 MONEY = re.compile(r"\d{1,12}\.\d{2}")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PH_MOBILE = re.compile(r"(?<!\d)(?:\+?63|0)\s?9\d{2}[\s-]?\d{3}[\s-]?\d{4}(?!\d)")
+# A customer's name may only arrive already masked by the store: each word one letter and 1-9 stars, at most five
+# words ("E******** S*"). Anything else (a real name, initials, digits) is held back as suspected personal data.
+MASKED_NAME = re.compile(r"[^\W\d_]\*{1,9}(?: [^\W\d_]\*{1,9}){0,4}")
 FREE_TEXT = ("product_name", "category", "subcategory", "brand", "description", "reason", "platform",
              "region", "province", "city", "source_status", "sku")
 DATE_FIELDS = {"order_lines": ("order_ts",), "returns": ("returned_at",), "inventory_snapshots": ("snapshot_date",),
@@ -130,6 +133,9 @@ def record_errors(entity: str, rec, org: str, calendar: tuple[date, date]) -> li
             errs.append(f"PERSONAL_DATA_SUSPECTED:{k}")
         elif isinstance(v, str) and k in FREE_TEXT and PH_MOBILE.search(v):
             errs.append(f"PERSONAL_DATA_SUSPECTED:{k}")
+    mn = rec.get("customer_name_masked")
+    if mn is not None and not (isinstance(mn, str) and MASKED_NAME.fullmatch(mn)):
+        errs.append("PERSONAL_DATA_SUSPECTED:customer_name_masked")
     pm = rec.get("payment_method")
     if isinstance(pm, str) and re.search(r"\d{4}", pm):
         errs.append("PERSONAL_DATA_SUSPECTED:payment_method")

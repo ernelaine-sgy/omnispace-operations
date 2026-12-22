@@ -1,8 +1,13 @@
 # Top Customers and customer privacy
 
-BI Analytics → **Customers** shows the highest-spending customers for the period and organization picked at the top
-of the page, with the customer base around them. The database decides what each role receives
+BI Analytics → **Customers** shows the top 10 customers for the period across all organizations and the top 10 of each
+organization, each row with every detail the viewer's role may see, and the customer base around them. The privacy
+rules are enforced in the database and are not repeated on screen. The database decides what each role receives
 (`api.top_customers_v1`, migration 60); the screen only lays it out.
+
+Super Admins also see a **Top customers, last 30 days** card (top 10, pseudonyms only) on the System Dashboard, with a
+link to the full tab. Both roles see customers' names masked to the first letter of each word, for example
+`E******** S*` (migration 62). It reads once when the page opens, because each Super Admin read is written to the activity log.
 
 ## What OmniSpace knows about customers
 
@@ -10,8 +15,9 @@ Checked against the sync contract and the live warehouse on 21 Dec 2026.
 
 | Field | Sent by the stores? | Note |
 |---|---|---|
-| Customer key (`customer_ref`) | ProGear only | An opaque store code. The contract rejects e-mail addresses and phone numbers. KpopHAVEN and ZPU send none, so all their sales count as walk-in or unknown. |
-| Name, phone, e-mail, home address, password | No | Never sent, never stored. |
+| Customer key (`customer_ref`) | ProGear; KpopHAVEN after its store update 050 | An opaque store code. The contract rejects e-mail addresses and phone numbers. ZPU sends none, so all its sales count as walk-in or unknown. |
+| Masked name (`customer_name_masked`) | ProGear and KpopHAVEN after their store update 050 | Masked in the store's own database before it is sent: each word's first letter, then one star per remaining letter (1 to 9), at most five words. The loader quarantines and the database refuses anything else. ProGear's history customers have no name on file, so they show without one. |
+| Full name, phone, e-mail, home address, password | No | Never sent, never stored. |
 | City and province | Field exists in the contract | No store fills it yet (every live sale line is "Unknown"). |
 | Date registered | No | OmniSpace uses the date of the customer's first completed order instead. |
 | Account status | No | OmniSpace reads it from orders: Active means a completed order in the 90 days up to the end of the period. |
@@ -20,8 +26,9 @@ Checked against the sync contract and the live warehouse on 21 Dec 2026.
 
 | Customer details | Executive | Super Admin |
 |---|---|---|
-| Customer ID | A rank only ("Customer 1"), so spending stays anonymized | Keyed pseudonym, e.g. `PSG-CUS-3F9A0C7B21` |
-| Full name, phone, e-mail, home address | Hidden | Restricted: not held by OmniSpace |
+| Customer ID | A rank only, so spending stays anonymized | Keyed pseudonym, e.g. `PSG-CUS-3F9A0C7B21` |
+| Name | Masked, e.g. `E******** S*` ("Customer 1" when the store sent none) | Masked, beside the pseudonym ("Not sent" when the store sent none) |
+| Phone, e-mail, home address | Hidden | Restricted: not held by OmniSpace |
 | City / province | Aggregated, groups of 5 or more | From the order's city, when the store sends it |
 | Date registered | Aggregated by year of first order | First order date |
 | Account status | Aggregated (active / inactive counts) | Active or Inactive, read from orders |

@@ -62,6 +62,22 @@ Because every line is re-stamped, the next OmniSpace syncs reload all of KpopHAV
 until their read point passes the patch time; after that, syncs are short again.
 
 Undo: `042_kpop_sales_without_vat_rollback.sql` (re-stamps so OmniSpace takes the VAT-inclusive figures back); then
-multiply KpopHAVEN's targets back by 1.12 and turn "prices include VAT" off in OmniSpace.
+multiply KpopHAVEN's targets back by 1.12 and turn "prices include VAT" off in OmniSpace. Patch 050 is built on 042's
+`v_order_lines`, so roll 050 back first; 042's rollback rebuilds `v_order_lines` without customer codes.
 
 Test locally: `createdb kpop042 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop042 -f test_042.sql` (10 checks).
+
+## Patch 050 (customer codes and masked names)
+
+KpopHAVEN's link sent no customer code, so OmniSpace counted all its sales as walk-in or unknown and could not list its
+top customers. Patch 050 sends each order's customer as `KPH-CUST-` plus the customer's id (an opaque code), and the
+customer's name masked in the store's own database before it leaves: the first letter of each word, then one star per
+remaining letter (at most nine), at most five words, for example `E******** S*`. The real name, e-mail and phone never
+leave the store. Orders without a customer send neither. Needs OmniSpace database update 62.
+
+1. Run `050_kpop_customer_ref_and_masked_names.sql` in the store's SQL editor (one transaction).
+2. OmniSpace re-reads KpopHAVEN's order lines once (warehouse-sync, command `replay`), so earlier lines get their customer.
+3. Undo: `050_kpop_customer_ref_and_masked_names_rollback.sql`.
+
+Test locally: `createdb kpop050 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop050 -f test_050.sql` (17 checks).
+A changed customer name reaches OmniSpace on that customer's next order or the next replay.

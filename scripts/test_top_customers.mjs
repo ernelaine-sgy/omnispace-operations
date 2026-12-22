@@ -1,6 +1,6 @@
 // Tests for the Top Customers view model and its demo answer (lib/topCustomers.js). The database rules themselves are
 // tested in supabase/tests/m60_top_customers.sql. No database, no browser:   node scripts/test_top_customers.mjs
-import { PRIVACY_TABLE, accountCard, coverageNotes, customerRows, demoTopCustomers, groupCount, listText } from "../lib/topCustomers.js";
+import { coverageNotes, customerRows, demoTopCustomers, groupCount, listText, maskedName } from "../lib/topCustomers.js";
 
 let pass = 0;
 let fail = 0;
@@ -9,18 +9,8 @@ function check(ok, name, detail = "") {
   else fail += 1;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${!ok && detail ? `\n      ${detail}` : ""}`);
 }
-const money = (v) => `PHP ${v}`;
 const ADMIN_ONLY = ["customer_id", "lifetime_orders", "lifetime_net_sales_php", "first_order_date", "last_order_date", "account_status", "location"];
 const PII = ["full_name", "phone", "email", "home_address", "password"];
-
-console.log("== A: the privacy table");
-{
-  const fields = PRIVACY_TABLE.map((p) => p.field);
-  check(fields.length === 11 && ["Customer ID", "Full name", "Phone number", "Email address", "Home address", "City / province", "Date registered",
-    "Account status", "Purchase history", "Total spending", "Password"].every((f) => fields.includes(f)), "all eleven fields of the course table are covered");
-  check(PRIVACY_TABLE.find((p) => p.field === "Password").executive === "Prohibited" && PRIVACY_TABLE.find((p) => p.field === "Password").super_admin === "Prohibited", "password is prohibited for both roles");
-  check(PRIVACY_TABLE.filter((p) => ["Full name", "Phone number", "Email address", "Home address"].includes(p.field)).every((p) => p.executive === "Hidden"), "contact details are hidden from Executives");
-}
 
 console.log("== B: rows from the database answer");
 {
@@ -28,7 +18,6 @@ console.log("== B: rows from the database answer");
   const r = customerRows(exec)[0];
   check(r.label === "Customer 1" && r.net === 9600 && Math.abs(r.share - 0.0706) < 1e-9, "an Executive row shows the rank label, spending and share");
   check(r.lifetimeNet === undefined && r.location === undefined && r.status === undefined, "an Executive row carries no Super Admin fields");
-  check(accountCard(r, money) === null, "no account card can be built for an Executive row");
   // even if a wrong answer arrived with extra fields, the Executive layout does not pick them up
   const leaky = customerRows({ role: "executive", top: [{ ...exec.top[0], customer_id: "ZPU-CUS-AAAAAAAAAA", location: "X" }] })[0];
   check(leaky.label === "Customer 1" && leaky.location === undefined, "an Executive row ignores identifiers it should never have received");
@@ -36,9 +25,27 @@ console.log("== B: rows from the database answer");
     lifetime_orders: 3, lifetime_net_sales_php: 8000, first_order_date: "2025-06-10", last_order_date: "2026-11-12", account_status: "Active", location: null }] };
   const a = customerRows(admin)[0];
   check(a.label === "PSG-CUS-0A1B2C3D4E" && a.key === a.label, "a Super Admin row is keyed and labelled by the pseudonym");
-  const card = Object.fromEntries(accountCard(a, money));
-  check(card["Full name"] === "Restricted" && card["Phone number"] === "Restricted" && card["Email address"] === "Restricted", "the account card shows contact fields as restricted");
-  check(card.Location === "Not sent by the store" && card["Total orders"] === "3" && card["Lifetime spending"] === "PHP 8000", "the account card shows lifetime totals and an honest empty location");
+  check(a.lifetimeOrders === 3 && a.lifetimeNet === 8000 && a.firstOrder === "2025-06-10" && a.status === "Active" && a.location === null,
+    "a Super Admin row carries the allowed details: lifetime totals, first order, status and an honest empty location");
+}
+
+console.log("== B2: masked names");
+{
+  check(maskedName("E******** S*") === "E******** S*" && maskedName("J*** D*** C***") === "J*** D*** C***" && maskedName("Ñ**** A*") === "Ñ**** A*",
+    "masked names in the stores' form are accepted");
+  check(["Ernelaine Sy", "E. S*", "E S", "E* 1*", "A* B* C* D* E* F*", "E********** S*", "", null, 42].every((v) => maskedName(v) === null),
+    "anything that is not a masked name is refused (real names, initials, digits, too many words or stars)");
+  const exec = { role: "executive", top: [
+    { rank: 1, label: "E******** S*", name: "E******** S*", org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 100, orders: 1 },
+    { rank: 2, label: "Customer 2", name: null, org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 90, orders: 1 },
+    { rank: 3, label: "Ernelaine Sy", name: "Ernelaine Sy", org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 80, orders: 1 },
+  ] };
+  const rows = customerRows(exec);
+  check(rows[0].label === "E******** S*", "Executives see the masked name in place of the rank label");
+  check(rows[1].label === "Customer 2" && rows[1].name === null, "with no name sent, the label stays \"Customer N\"");
+  check(rows[2].label === "Customer 3" && rows[2].name === null, "a name that is not masked is never shown, even if a wrong answer carried one");
+  const admin = customerRows({ role: "super_admin", top: [{ rank: 1, customer_id: "KPOP-CUS-0A1B2C3D4E", name: "C**** D*", org_code: "KPOP", org_name: "KpopHAVEN PH", net_sales_php: 1, orders: 1 }] })[0];
+  check(admin.label === "KPOP-CUS-0A1B2C3D4E" && admin.name === "C**** D*", "Super Admins see the pseudonym and the masked name beside it");
 }
 
 console.log("== C: small groups and coverage");
@@ -67,7 +74,12 @@ console.log("== D: the demo answer follows the same rules");
   check(JSON.stringify(demoTopCustomers({ role: "executive", from: "2026-11-21", to: "2026-12-20" })) === JSON.stringify(e), "the demo is the same every time for a period");
   const psg = demoTopCustomers({ role: "executive", from: "2026-11-21", to: "2026-12-20", orgCode: "PSG" });
   check(psg.top.every((c) => c.org_code === "PSG") && psg.organizations.length === 1, "the organization filter applies to the demo");
-  check(e.organizations.find((o) => o.org_code === "KPOP").sends_customer_key === false, "the demo shows KpopHAVEN without a customer key, as today");
+  check(e.organizations.find((o) => o.org_code === "KPOP").sends_customer_key === true, "the demo shows KpopHAVEN with customer codes, as after its store update");
+  check([...e.top, ...s.top].every((c) => c.name === null || maskedName(c.name) === c.name), "demo names are all masked (or absent)");
+  check(e.top.every((c) => c.label === (c.name || `Customer ${c.rank}`)), "demo Executive labels are the masked name or \"Customer N\"");
+  check(e.top.some((c) => c.name) && e.top.some((c) => !c.name), "the demo shows both a named and an unnamed customer");
+  const card = demoTopCustomers({ role: "super_admin", from: "2026-11-22", to: "2026-12-21", limit: 10 });
+  check(card.top.length === 10 && customerRows(card).every((r) => /-CUS-/.test(r.label)), "the System Dashboard card asks for 10 rows and shows pseudonyms");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
