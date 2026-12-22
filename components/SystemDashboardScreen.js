@@ -1,14 +1,15 @@
 "use client";
 
-// Super Admin System Dashboard (specification module 06): is every store's data arriving, on time and clean?
+// Super Admin System Dashboard overview (specification module 06): is every store's data arriving, on time and clean?
 // Reads sync and quality metadata only, never sales. Numbers and states come from lib/adminOverview.js.
+// Since 22 Dec 2026 it is the Overview tab of the combined System Dashboard (components/DataIntegrationScreen.js),
+// which passes the shared live/demo `source` and `onOpenTab` to jump to the detail tabs.
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
-import { Building2, CircleAlert, Database, ShieldCheck, Timer } from "lucide-react";
+import { Building2, CircleAlert, ShieldCheck, Timer } from "lucide-react";
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
-import { Badge, CardHead, Kpi, PageTitle, PeriodStrip } from "./ui";
+import { Badge, CardHead, Kpi, PeriodStrip } from "./ui";
 import { RunOutcomesChart } from "./ExecCharts";
 import TopCustomersCard from "./TopCustomersCard";
 import { addDays, apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
@@ -80,9 +81,12 @@ function loadDemo(today) {
   };
 }
 
-export default function SystemDashboardScreen() {
+export default function SystemDashboardScreen({ source: sharedSource, setSource: setSharedSource, onOpenTab }) {
   const today = useMemo(() => manilaToday(), []);
-  const [source, setSource] = useState("warehouse");
+  const [ownSource, setOwnSource] = useState("warehouse");
+  const source = sharedSource ?? ownSource;
+  const setSource = setSharedSource ?? setOwnSource;
+  const openTab = (key) => (onOpenTab ? onOpenTab(key) : undefined);
   const [state, setState] = useState({ status: "loading", data: null, error: null, at: null });
 
   // Re-read when a store pushes a change (lib/live.js); such a re-read keeps the page as it is until new data arrives.
@@ -98,7 +102,7 @@ export default function SystemDashboardScreen() {
         const data = source === "demo" ? loadDemo(today) : await loadLive(today);
         if (!cancelled) setState({ status: "ready", data, error: null, at: new Date() });
       } catch (err) {
-        if (!cancelled && !quiet) setState({ status: "error", data: null, error: explainApiError(err, "The System Dashboard"), at: null });
+        if (!cancelled && !quiet) setState({ status: "error", data: null, error: explainApiError(err, "The System Dashboard overview"), at: null });
       }
     })();
     return () => {
@@ -112,15 +116,6 @@ export default function SystemDashboardScreen() {
 
   return (
     <>
-      <PageTitle
-        title="System Dashboard"
-        subtitle="Whether every organization's data is arriving on time and clean, and who the top customers are under their pseudonyms."
-        actions={
-          <Link className="btn btn-primary" href="/data-integration">
-            <Database size={16} aria-hidden="true" /> Data Integration
-          </Link>
-        }
-      />
       <PeriodStrip
         title="Sync health"
         note={`Runs of the last 7 days · an organization is stale after 6 hours without a good sync${state.at ? ` · as of ${dateTimeLabel(state.at.toISOString())}` : ""}`}
@@ -133,11 +128,11 @@ export default function SystemDashboardScreen() {
                   : "No successful sync yet"}
               </Badge>
             ) : null}
-            <DataSourceBar source={source} setSource={setSource} note="" />
+            {sharedSource ? null : <DataSourceBar source={source} setSource={setSource} note="" />}
           </>
         }
       />
-      {source === "demo" ? <DemoBanner /> : null}
+      {source === "demo" && !sharedSource ? <DemoBanner /> : null}
 
       {state.status === "error" ? (
         <MissingSourceNotice message={state.error?.text} onUseDemo={DEMO_ENABLED ? () => setSource("demo") : undefined} />
@@ -186,7 +181,7 @@ export default function SystemDashboardScreen() {
                 ) : (
                   <p className="small">Nothing open. Every connected organization synced recently with no held records or mismatched days.</p>
                 )}
-                {view.incidents.length > 8 ? <p className="muted small mt-3">{view.incidents.length - 8} more on Data Integration.</p> : null}
+                {view.incidents.length > 8 ? <p className="muted small mt-3">{view.incidents.length - 8} more on the Connections &amp; Sync and Batches &amp; Logs tabs.</p> : null}
               </section>
             </div>
           </div>
@@ -199,9 +194,11 @@ export default function SystemDashboardScreen() {
               title="Organizations and datasets"
               subtitle="Each organization's datasets with the time of their last good sync"
               action={
-                <Link className="btn btn-ghost" href="/data-integration">
-                  Open Data Integration
-                </Link>
+                onOpenTab ? (
+                  <button type="button" className="btn btn-ghost" onClick={() => openTab("connections")}>
+                    Open Connections &amp; Sync
+                  </button>
+                ) : null
               }
             />
             <div className="table-wrap" role="region" aria-label="Organizations and datasets" tabIndex={0}>

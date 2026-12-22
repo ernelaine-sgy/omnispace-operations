@@ -336,6 +336,7 @@ console.log("== E: store sales, landing page and sidebar groups");
   check(eq(adminGroups, ["Overview", "Analysis", "Data sources", "Administration"]), "Super Admin sections run overview, analysis, data sources, administration", JSON.stringify(adminGroups));
   check(!NAV.some((n) => n.href === "/dashboard"), "the old shared Dashboard (a repeat of both home pages) is gone");
   check(!NAV.some((n) => n.href === "/governance"), "the Quality & Risk module is gone from the sidebar");
+  check(!NAV.some((n) => n.href === "/data-integration"), "Data Integration is now tabs of the System Dashboard, not its own sidebar item");
   const labels = (role) => navFor(role).map((n) => n.label);
   check(
     eq(labels("executive"), ["Executive Dashboard", "Action Center", "Organizations", "BI Analytics", "OLAP Explorer"]),
@@ -343,7 +344,7 @@ console.log("== E: store sales, landing page and sidebar groups");
     JSON.stringify(labels("executive")),
   );
   check(
-    eq(labels("super_admin"), ["System Dashboard", "Action Center", "BI Analytics", "OLAP Explorer", "Organizations", "Data Integration", "Users & Roles", "Activity Logs", "Settings"]),
+    eq(labels("super_admin"), ["System Dashboard", "Action Center", "BI Analytics", "OLAP Explorer", "Organizations", "Users & Roles", "Activity Logs", "Settings"]),
     "Super Admin sidebar order",
     JSON.stringify(labels("super_admin")),
   );

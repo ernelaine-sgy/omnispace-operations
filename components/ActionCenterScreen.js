@@ -328,8 +328,8 @@ function InsightDetail({ insight, people, today, me, onChanged, onClose }) {
         </p>
       ) : inv.view === "integration" ? (
         <p>
-          <Link className="btn btn-outline" href="/data-integration">
-            Open Data Integration
+          <Link className="btn btn-outline" href="/admin/dashboard?tab=connections">
+            Open Connections &amp; Sync
           </Link>{" "}
           <span className="muted small">(Super Admins)</span>
         </p>

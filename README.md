@@ -12,7 +12,7 @@ GitHub Actions, and a Next.js app on Vercel.
 | Portal | Pages |
 |---|---|
 | Executives | Executive Dashboard, Action Center, Organizations, BI Analytics, OLAP Explorer (with the Report Center tab) |
-| Super Admins | System Dashboard, Action Center, Organizations, BI Analytics, OLAP Explorer, Data Integration, Users & Roles, Activity Logs, Settings |
+| Super Admins | System Dashboard (Overview plus the data integration tabs), Action Center, Organizations, BI Analytics, OLAP Explorer, Users & Roles, Activity Logs, Settings |
 
 Navigation and landing pages are in `lib/config.js`. The database enforces every permission on its own (RLS and
 checks inside each `api` function); the sidebar is only convenience.
@@ -24,7 +24,7 @@ checks inside each `api` function); the sidebar is only convenience.
    organization) and loads the staging warehouse under contract v1.3/v1.4.
 2. `central-sync` starts when the warehouse sync finishes and copies the new records into the central warehouse
    (`bridge/central_sync.sh`), where `core` facts, `reporting` summaries, reconciliation and the KPI layer live.
-3. Super Admins can start the sync from Data Integration (Connections → Sync now, or Automation Workflows). Every
+3. Super Admins can start the sync from the System Dashboard (Connections & Sync → Sync now, or Automation Workflows). Every
    dispatch runs on `main` and is recorded in Activity Logs (database update 58).
 
 The `sync-runner` Edge Function was retired (its code is removed; [ADR 0010](docs/adr/0010-one-ingestion-path.md)), and
