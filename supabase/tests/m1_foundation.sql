@@ -127,7 +127,9 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
       -- Migration 58 (system review corrections): audit of workflow dispatches; the CSV import of facts is removed
       'api.log_workflow_dispatch',
       -- Migration 59 (data freshness)
-      'api.data_freshness_v1']) x
+      'api.data_freshness_v1',
+      -- Migration 60 (Top Customers, privacy by role)
+      'api.top_customers_v1']) x
       where (x <> 'api.olap' or to_regclass('reporting.daily_org_channel') is not null)
         and (x not in ('api.admin_configure_connection','api.admin_request_sync','api.admin_set_connection_enabled')
              or to_regprocedure('integration.finish_run(smallint,boolean,text,boolean)') is not null)
@@ -139,6 +141,7 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
              or (x in ('api.log_export','api.log_report_run') and to_regclass('integration.retired_auto_target') is not null))
         and (x <> 'api.log_workflow_dispatch' or to_regclass('integration.retired_auto_target') is not null)
         and (x <> 'api.data_freshness_v1' or to_regprocedure('api.data_freshness_v1()') is not null)
+        and (x <> 'api.top_customers_v1' or to_regprocedure('api.top_customers_v1(date,date,text[],integer)') is not null)
         and (x not in ('api.admin_map_category','api.kpi_summary_v1','app.can_see_org') or to_regclass('reporting.metric_definition') is not null)
         and (x not in ('api.drill_lines_v1','api.profit_bridge_v1','reporting.drill_dimensions','reporting.filter_sql',
                        'reporting.return_dimensions') or to_regclass('reporting.v_sales_lines') is not null)

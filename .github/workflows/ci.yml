@@ -43,6 +43,10 @@ jobs:
         run: bash scripts/test_rollback.sh m58
       - name: Migration 59 rollback restores the exact earlier database
         run: bash scripts/test_rollback.sh m59
+      - name: Migration 60 rollback restores the exact earlier database
+        run: bash scripts/test_rollback.sh m60
+      - name: Migration 61 rollback restores the exact earlier database
+        run: bash scripts/test_rollback.sh m61
       - name: Warehouse bridge copies the loader's records into the central warehouse
         run: bash bridge/test_bridge.sh
       - name: Live test files are up to date with the local tests
@@ -67,6 +71,8 @@ jobs:
         run: node scripts/test_olap_explorer.mjs
       - name: Live page refresh
         run: node scripts/test_live_refresh.mjs
+      - name: Top Customers view model and demo privacy rules
+        run: node scripts/test_top_customers.mjs
       - name: Install packages so the decision charts can be drawn
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Action Center, profit bridge and chart logic
