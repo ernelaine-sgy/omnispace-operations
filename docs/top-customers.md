@@ -57,7 +57,8 @@ and row count; no customer codes).
 ## Speed
 
 Migration 61 decides the organizations in view once per call instead of once per sale line. On the live
-warehouse the slowest parts then take about 2.4 seconds together, inside the 8-second limit for signed-in users.
+warehouse a call as an Executive then takes about 0.2 seconds for 30 days and 0.6 seconds for all time (measured 22 Dec
+2026), well inside the 8-second limit for signed-in users. Migrations 60 and 61 are live.
 
 ## Tests
 
