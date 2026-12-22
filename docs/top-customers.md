@@ -4,6 +4,9 @@ BI Analytics → **Customers** shows the highest-spending customers for the peri
 of the page, with the customer base around them. The database decides what each role receives
 (`api.top_customers_v1`, migration 60); the screen only lays it out.
 
+Super Admins also see a **Top customers, last 30 days** card (top 5, pseudonyms only) on the System Dashboard, with a
+link to the full tab. It reads once when the page opens, because each Super Admin read is written to the activity log.
+
 ## What OmniSpace knows about customers
 
 Checked against the sync contract and the live warehouse on 21 Dec 2026.

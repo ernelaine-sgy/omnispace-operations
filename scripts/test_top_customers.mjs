@@ -68,6 +68,8 @@ console.log("== D: the demo answer follows the same rules");
   const psg = demoTopCustomers({ role: "executive", from: "2026-11-21", to: "2026-12-20", orgCode: "PSG" });
   check(psg.top.every((c) => c.org_code === "PSG") && psg.organizations.length === 1, "the organization filter applies to the demo");
   check(e.organizations.find((o) => o.org_code === "KPOP").sends_customer_key === false, "the demo shows KpopHAVEN without a customer key, as today");
+  const card = demoTopCustomers({ role: "super_admin", from: "2026-11-22", to: "2026-12-21", limit: 5 });
+  check(card.top.length === 5 && customerRows(card).every((r) => /-CUS-/.test(r.label)), "the System Dashboard card asks for 5 rows and shows pseudonyms");
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
