@@ -79,6 +79,7 @@ check(waterfallAxisMin(rows) === null, "a bridge with large steps keeps a zero a
 const lbl = opt.series[1].label.formatter({ dataIndex: 1 });
 check(lbl === "−P1375", "a fall is labelled with a minus sign");
 const c = contributionOption(bridge.groups, { money });
+check(c.xAxis.splitNumber <= 3 && c.xAxis.axisLabel.hideOverlap === true, "the category change axis keeps few ticks and hides labels that would overlap");
 check(c._groups.join() === "Balls,Footwear" && c.series[0].data[1].value === -1280, "contribution: biggest change last (top of a horizontal bar chart)");
 check(waterfallSummary(rows, money).startsWith("Prior period: P2500; Volume: minus P1375"), "text summary for screen readers");
 

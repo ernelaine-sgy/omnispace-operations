@@ -235,7 +235,8 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
           </div>
           {activeOrg ? (
             <p className="store-meta">
-              {isAdmin ? <StatusBadge value={activeOrg.registry_status} /> : null}
+              {/* The organization code's registry status (approved / provisional) is no longer shown here (user request,
+                  22 Dec 2026); it only decides whether a store syncs, which the line below already says. */}
               <span>
                 {activeOrg.org_code} · {activeOrg.industry || "Industry not set"} · {activeOrg.hq_city || "City not set"}
               </span>
@@ -254,7 +255,7 @@ export default function OrganizationsScreen({ initialOrg = "" }) {
           {activeOrg && orgDetails ? (
             activeOrg.registry_status === "pending" ? (
               <section className="card">
-                <CardHead title={activeOrg.org_name} subtitle={`${activeOrg.org_code} · waiting for approval`} action={<StatusBadge value={activeOrg.registry_status} />} />
+                <CardHead title={activeOrg.org_name} subtitle={`${activeOrg.org_code} · waiting for approval`} />
                 <p className="small">
                   This organization stays switched off until its organization code and data mappings are approved. Nothing is
                   connected or synced until then.
