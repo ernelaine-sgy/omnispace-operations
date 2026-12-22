@@ -1,6 +1,11 @@
 "use client";
 
+// The combined System Dashboard (22 Dec 2026): the Super Admin home. Its Overview tab is the former System Dashboard
+// (components/SystemDashboardScreen.js); the other tabs are the former Data Integration page. /data-integration
+// redirects here, and ?tab=<key> opens a tab directly.
+
 import CategoryMapPanel from "./CategoryMapPanel";
+import SystemDashboardScreen from "./SystemDashboardScreen";
 import FinancialGovernancePanel from "./FinancialGovernancePanel";
 import WorkflowsPanel from "./WorkflowsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -20,6 +25,7 @@ import { WAREHOUSE_SYNC_WORKFLOW, dispatchWorkflow } from "../lib/workflows";
 import { countFmt, dateTimeLabel, dayLabel, moneyExact } from "../lib/format";
 
 const TABS = [
+  { key: "overview", label: "Overview" },
   { key: "connections", label: "Connections & Sync" },
   { key: "batches", label: "Batches & Logs" },
   { key: "reconciliation", label: "Reconciliation" },
@@ -32,7 +38,12 @@ export default function DataIntegrationScreen() {
   const { aal } = useAuth();
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
-  const [tab, setTab] = useState("connections");
+  const [tab, setTab] = useState("overview");
+  // A link can open a tab directly, e.g. /admin/dashboard?tab=connections (old /data-integration links land there).
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted && TABS.some((t) => t.key === wanted)) setTab(wanted);
+  }, []);
   const [demoStore, setDemoStore] = useState(() => createDemoStore(today));
   const [state, setState] = useState({ status: "loading", data: null, error: null, reconNote: "" });
   const [feedback, setFeedback] = useState({ tone: "", text: "" });
@@ -91,7 +102,7 @@ export default function DataIntegrationScreen() {
         reconNote,
       });
     } catch (err) {
-      setState({ status: "error", data: null, error: explainApiError(err, "Data Integration"), reconNote: "" });
+      setState({ status: "error", data: null, error: explainApiError(err, "The System Dashboard"), reconNote: "" });
     }
   }, [source, demoStore]);
 
@@ -252,8 +263,8 @@ export default function DataIntegrationScreen() {
   return (
     <>
       <PageHeader
-        title="Data Integration"
-        subtitle="Source connections, synchronization batches, quarantine review, and daily reconciliation"
+        title="System Dashboard"
+        subtitle="Whether every organization's data arrives on time and clean, with the connections, sync batches, quarantine review and reconciliation behind it"
       />
 
       <DataSourceBar
@@ -287,9 +298,12 @@ export default function DataIntegrationScreen() {
         ))}
       </div>
 
-      {state.status === "loading" ? <p className="muted">Loading integration status…</p> : null}
+      {/* The Overview tab loads its own data, so the detail tabs' loading and error notes stay off it. */}
+      {tab === "overview" ? <SystemDashboardScreen source={source} setSource={setSource} onOpenTab={setTab} /> : null}
 
-      {state.status === "error" ? (
+      {tab !== "overview" && state.status === "loading" ? <p className="muted">Loading integration status…</p> : null}
+
+      {tab !== "overview" && state.status === "error" ? (
         state.error?.kind === "missing" ? (
           <MissingSourceNotice message={state.error.text} onUseDemo={() => setSource("demo")} />
         ) : (
