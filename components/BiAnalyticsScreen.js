@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useLiveTick } from "../lib/live";
 import { Banknote, ChartLine, Percent, ShoppingBag, Table2, Undo2, Wallet } from "lucide-react";
-import { Breakdown, CardHead, Kpi, MetricList, PageTitle, PeriodPicker, PeriodStrip, StockStatus, TargetBars, seriesClass } from "./ui";
+import { Breakdown, CardHead, Kpi, MetricList, PageTitle, PeriodPicker, PeriodStrip, seriesClass } from "./ui";
 import BiComparisonCharts from "./BiComparisonCharts";
 import TopCustomersPanel from "./TopCustomersPanel";
-import { targetStatus } from "../lib/kpiMath.js";
 import {
   DataSourceBar,
   DemoBanner,
@@ -21,14 +20,17 @@ import {
   manilaToday,
   summarizeDailyKpis,
 } from "../lib/platform";
-import { monthStartBack, recognizedRows, targetsAfterReturns } from "../lib/decision.js";
+import { recognizedRows } from "../lib/decision.js";
 import { createDemoStore } from "../lib/platformDemo";
 import { generateDemoLines, runDemoOlap } from "../lib/olapDemo";
-import { countFmt, dayLabel, displayMoney, monthLabel, pctValue } from "../lib/format";
+import { countFmt, dayLabel, displayMoney, pctValue } from "../lib/format";
 import { shownFrom } from "../lib/periods.js";
 import { daysBetween } from "../lib/olap.js";
 import { usePeriod } from "./usePeriod";
-import { channelShares, targetsInPeriod } from "../lib/periodViews.js";
+
+// Monthly targets, sales channels and stock were taken off this page on 22 Dec 2026: Organizations shows them for each
+// organization, and the Executive Dashboard shows this month's targets and stock to act on.
+const TABS = ["Sales", "Finance", "Products", "Customers"];
 
 export default function BiAnalyticsScreen() {
   const today = useMemo(() => manilaToday(), []);
@@ -37,7 +39,7 @@ export default function BiAnalyticsScreen() {
   // A link can open a tab directly (e.g. /bi-analytics?tab=Customers from the System Dashboard's Top customers card).
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("tab");
-    if (wanted && ["Sales", "Finance", "Products", "Customers", "Inventory"].includes(wanted)) setTab(wanted);
+    if (wanted && TABS.includes(wanted)) setTab(wanted);
   }, []);
   // Same periods and default as the Executive Dashboard and Organizations (lib/periods.js).
   const { rangeKey, setRangeKey, pick, setPick, bounds } = usePeriod(today, "30d");
@@ -73,27 +75,16 @@ export default function BiAnalyticsScreen() {
         p_filters: olapFilters,
         p_limit: 25,
       };
-      // Channel shares for exactly the days of the period (not the latest month).
-      const channelReq = {
-        p_dimensions: ["organization", "channel"],
-        p_measures: ["net_sales", "orders"],
-        p_mode: "group",
-        p_date_from: bounds.from,
-        p_date_to: bounds.to,
-        p_filters: olapFilters,
-        p_limit: 100,
-      };
 
       if (source === "demo") {
         const demo = createDemoStore(today);
         const lines = generateDemoLines({ endDate: today, days: 365 });
         const catRes = runDemoOlap(lines, categoryReq);
         const payRes = runDemoOlap(lines, paymentReq);
-        const chanRes = runDemoOlap(lines, channelReq);
         if (!cancelled) {
           setState({
             status: "ready",
-            data: { ...demo, categoryRows: catRes.rows || [], paymentRows: payRes.rows || [], channelRows: chanRes.rows || [] },
+            data: { ...demo, categoryRows: catRes.rows || [], paymentRows: payRes.rows || [] },
             error: null,
           });
         }
@@ -101,10 +92,7 @@ export default function BiAnalyticsScreen() {
       }
 
       try {
-        // The target bars show the months of the period (or, with none, this month and last month); their actuals are
-        // counted after returns from these days.
-        const targetFrom = [monthStartBack(bounds.from, 0), monthStartBack(today, 1)].sort()[0];
-        const [organizations, dailyKpis, targetsVsActual, chanRes, inventory, catRes, payRes, targetDays] =
+        const [organizations, dailyKpis, catRes, payRes] =
           await Promise.all([
             apiSelect("v_organizations", { order: "org_key", ascending: true }),
             apiSelectAll("v_daily_kpis", {
@@ -115,19 +103,8 @@ export default function BiAnalyticsScreen() {
                 { op: "lte", col: "full_date", val: bounds.to },
               ],
             }),
-            apiSelectAll("v_target_vs_actual", { order: "target_month_key", ascending: false }),
-            apiRpc("olap", channelReq),
-            apiSelectAll("v_inventory_current", { order: "product_name", ascending: true }),
             apiRpc("olap", categoryReq),
             apiRpc("olap", paymentReq),
-            apiSelectAll("v_daily_kpis", {
-              order: "full_date",
-              ascending: true,
-              filters: [
-                { op: "gte", col: "full_date", val: targetFrom },
-                { op: "lte", col: "full_date", val: today },
-              ],
-            }),
           ]);
         if (!cancelled) {
           setState({
@@ -136,9 +113,6 @@ export default function BiAnalyticsScreen() {
               organizations,
               dailyKpis: recognizedRows(dailyKpis).rows,
               recognized: recognizedRows(dailyKpis).recognized,
-              targetsVsActual: targetsAfterReturns(targetsVsActual, targetDays, today),
-              channelRows: chanRes?.rows || [],
-              inventory,
               categoryRows: catRes?.rows || [],
               paymentRows: payRes?.rows || [],
             },
@@ -182,53 +156,18 @@ export default function BiAnalyticsScreen() {
       }));
   }, [d, filteredKpis, orgFilter]);
 
-  // Net sales targets for the months of the period, newest first, up to six per organization; a period with no
-  // target month shows this month and last month instead (targetsInPeriod in lib/periodViews.js).
-  const targetView = useMemo(
-    () => targetsInPeriod(d?.targetsVsActual || [], bounds, { orgFilter, perOrg: 6, fallback: 2 }),
-    [d, bounds, orgFilter],
-  );
-  const targets = targetView.rows;
-
-  // Channel shares per organization for exactly the days of the period.
-  const channelByStore = useMemo(() => channelShares(d?.channelRows || [], orgFilter), [d, orgFilter]);
-  const channelNames = [...new Set(channelByStore.stores.flatMap((s) => s.parts.map((p) => p.channel)))].sort();
-
-  const stock = useMemo(() => {
-    const inv = (d?.inventory || []).filter((i) => orgFilter === "ALL" || i.org_code === orgFilter);
-    return {
-      counts: {
-        in: inv.filter((i) => i.stock_status === "In stock").length,
-        low: inv.filter((i) => i.stock_status === "Low stock").length,
-        out: inv.filter((i) => i.stock_status === "Out of stock").length,
-      },
-      exceptions: inv
-        .filter((i) => i.stock_status !== "In stock")
-        .sort((x, y) => (x.stock_status === y.stock_status ? Number(y.units_sold_30d || 0) - Number(x.units_sold_30d || 0) : x.stock_status === "Out of stock" ? -1 : 1)),
-    };
-  }, [d, orgFilter]);
-
-  // Newest sales day per store, so a running month's target shows "in progress" against the days that have data.
-  const lastSalesDay = useMemo(() => {
-    const out = {};
-    for (const r of d?.dailyKpis || []) if (Number(r.orders || 0) > 0 && (!out[r.org_code] || r.full_date > out[r.org_code])) out[r.org_code] = r.full_date;
-    return out;
-  }, [d]);
-
   const money = (v) => displayMoney(v);
   const moneyOrNA = (v) => (v == null ? "N/A" : money(v)); // not sent by the organization: never ₱0
-  const orgName = (code) => (d?.organizations || []).find((o) => o.org_code === code)?.org_name || code;
   const orgIndex = (code) => Math.max(0, (d?.organizations || []).findIndex((o) => o.org_code === code));
   const categoryTop = (d?.categoryRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0));
   const categoryTotal = categoryTop.reduce((a, r) => a + Number(r.net_sales || 0), 0);
   const paymentTotal = (d?.paymentRows || []).reduce((a, r) => a + Number(r.net_sales || 0), 0);
-  const TABS = ["Sales", "Finance", "Products", "Customers", "Inventory"];
 
   return (
     <>
       <PageTitle
         title="BI Analytics"
-        subtitle="Sales, finance, products, customers and stock across the organizations, for the period you pick."
+        subtitle="Sales, finance, products and customers across the organizations, for the period you pick. Each organization's targets, channels and stock are on Organizations."
         actions={
           <Link href="/olap-explorer" className="btn btn-secondary">
             <Table2 size={16} aria-hidden="true" /> Open OLAP Explorer
@@ -331,70 +270,21 @@ export default function BiAnalyticsScreen() {
           ) : null}
 
           {tab === "Sales" ? (
-            <div className="grid-2">
-              <section className="card">
-                <CardHead title="Payment mix" subtitle="Sales before returns, by payment method" />
-                <Breakdown
-                  rows={(d.paymentRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0)).map((r, i) => ({
-                    key: `${r.payment_method}-${i}`,
-                    label: r.payment_method || "Not recorded",
-                    value: Number(r.net_sales || 0),
-                    display: money(r.net_sales),
-                    detail: `${countFmt(r.orders)} orders · ${displayMoney(r.avg_order_value)} per order`,
-                    share: paymentTotal > 0 ? Number(r.net_sales || 0) / paymentTotal : null,
-                    shareOf: "sales before returns",
-                  }))}
-                  empty="No completed sales in this period."
-                />
-              </section>
-              <section className="card">
-                <CardHead title="Sales channels" subtitle="Share of each organization's sales before returns in the period" />
-                {channelByStore.stores.length ? (
-                  <>
-                    <div className="legend">
-                      {channelNames.map((c, i) => (
-                        <span key={c} className={seriesClass(i)}>
-                          <i aria-hidden="true" />
-                          {c}
-                        </span>
-                      ))}
-                    </div>
-                    <ul className="breakdown">
-                      {channelByStore.stores.map((st) => (
-                        <li key={st.code}>
-                          <div className="breakdown-top">
-                            <strong>{orgName(st.code)}</strong>
-                            <span>{money(st.parts.reduce((a, p) => a + p.net, 0))}</span>
-                          </div>
-                          <div className="stack-bar" aria-hidden="true">
-                            {st.parts.map((p) => (
-                              <i key={p.channel} className={seriesClass(channelNames.indexOf(p.channel))} style={{ width: `${p.share}%` }} title={`${p.channel}: ${pctValue(p.share, 1)}`} />
-                            ))}
-                          </div>
-                          <div className="breakdown-meta">
-                            <span>{st.parts.map((p) => `${p.channel} ${pctValue(p.share, 0)}`).join(" · ")}</span>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                ) : (
-                  <p className="muted small">No channel data for this organization.</p>
-                )}
-              </section>
-              <section className="card">
-                <CardHead title="Monthly targets" subtitle={`${targetView.inPeriod ? "Net sales against target for the months of the period" : "No target month falls in this period, so this month and last month are shown"}${targetView.more ? `, newest ${targetView.perOrg} per organization` : ""}; the line marks 100%`} />
-                <TargetBars
-                  rows={targets.map((t, i) => ({
-                    key: `${t.org_code}-${t.year_month}-${t.metric}-${i}`,
-                    label: `${orgName(t.org_code)} · ${monthLabel(t.year_month)}`,
-                    t,
-                    status: targetStatus(t, today, lastSalesDay[t.org_code] || null),
-                    money,
-                  }))}
-                />
-              </section>
-            </div>
+            <section className="card">
+              <CardHead title="Payment mix" subtitle="Sales before returns, by payment method" />
+              <Breakdown
+                rows={(d.paymentRows || []).slice().sort((x, y) => Number(y.net_sales || 0) - Number(x.net_sales || 0)).map((r, i) => ({
+                  key: `${r.payment_method}-${i}`,
+                  label: r.payment_method || "Not recorded",
+                  value: Number(r.net_sales || 0),
+                  display: money(r.net_sales),
+                  detail: `${countFmt(r.orders)} orders · ${displayMoney(r.avg_order_value)} per order`,
+                  share: paymentTotal > 0 ? Number(r.net_sales || 0) / paymentTotal : null,
+                  shareOf: "sales before returns",
+                }))}
+                empty="No completed sales in this period."
+              />
+            </section>
           ) : null}
 
           {tab === "Finance" ? (
@@ -467,36 +357,6 @@ export default function BiAnalyticsScreen() {
             />
           ) : null}
 
-          {tab === "Inventory" ? (
-            <div className="grid-2">
-              <section className="card">
-                <CardHead title="Current stock status" subtitle="Latest stock snapshot from each organization, independent of the period" />
-                <StockStatus counts={stock.counts} />
-              </section>
-              <section className="card">
-                <CardHead title="Stock to act on" subtitle={`${countFmt(stock.exceptions.length)} products low or out of stock; out of stock and best sellers first`} />
-                {stock.exceptions.length ? (
-                  <MetricList
-                    rows={stock.exceptions.slice(0, 12).map((i) => [
-                      `${i.product_name} · ${orgName(i.org_code)}`,
-                      `${i.stock_status}: ${countFmt(i.quantity_on_hand)} on hand${i.reorder_level_missing ? "" : `, reorder at ${countFmt(i.reorder_level)}`}`,
-                    ])}
-                  />
-                ) : (
-                  <p className="muted small">Nothing is low or out of stock.</p>
-                )}
-                {stock.exceptions.length > 12 ? (
-                  <p className="muted small mt-3">
-                    Showing 12 of {countFmt(stock.exceptions.length)}. Open an organization in{" "}
-                    <Link className="table-link" href="/organizations">
-                      Organizations
-                    </Link>{" "}
-                    for its full list.
-                  </p>
-                ) : null}
-              </section>
-            </div>
-          ) : null}
 
         </>
       ) : null}

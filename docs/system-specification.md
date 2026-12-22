@@ -69,7 +69,7 @@ Every screen in the application must expose a clear data-source indicator (`Ware
 2. **Profitability & Cost Coverage Matrix (Amendment A1):** Explicit side-by-side columns (`Net Sales`, `Costed Sales`, `Cost Coverage %`, `COGS`, `Gross Profit`, `Gross Margin %`) preventing apples-to-oranges comparisons between costed (`PSG` partial, `ZPU` full) and uncosted (`KPOP` 0%) organizations.
 3. **KPI Health Banding (linked to `app.system_settings` thresholds):** Visual status indicators using `margin_good_pct`, `margin_watch_pct`, `return_rate_good_pct`, and `return_rate_watch_pct`.
 4. **Category & Payment Method Breakdown (`api.olap`):** Top categories by Net Sales, Orders, and Gross Margin; payment method mix and AOV.
-5. **Target Attainment & Low/Out-of-Stock Alerts:** Cross-org target scorecard and actionable inventory exceptions, with one-click deep links to `/olap-explorer`.
+5. **Target Attainment & Low/Out-of-Stock Alerts:** Cross-org target scorecard and actionable inventory exceptions, with one-click deep links to `/olap-explorer`. *Moved on 22 Dec 2026 to avoid repeating other pages: each organization's targets, sales channels and stock are on `/organizations`, and this month's targets and stock to act on are on the Executive Dashboard.*
 
 #### D. `/olap-explorer` (+ `?tab=reports`) — Multidimensional OLAP & Ready-Made Reports
 1. **Allow-Listed Query Builder (`api.olap`):**
