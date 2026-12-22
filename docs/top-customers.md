@@ -15,8 +15,8 @@ Checked against the sync contract and the live warehouse on 21 Dec 2026.
 
 | Field | Sent by the stores? | Note |
 |---|---|---|
-| Customer key (`customer_ref`) | ProGear; KpopHAVEN after its store update 050 | An opaque store code. The contract rejects e-mail addresses and phone numbers. ZPU sends none, so all its sales count as walk-in or unknown. |
-| Masked name (`customer_name_masked`) | ProGear and KpopHAVEN after their store update 050 | Masked in the store's own database before it is sent: each word's first letter, then one star per remaining letter (1 to 9), at most five words. The loader quarantines and the database refuses anything else. ProGear's history customers have no name on file, so they show without one. |
+| Customer key (`customer_ref`) | ProGear, KpopHAVEN and ZPU (store update 050) | An opaque store code. The contract rejects e-mail addresses and phone numbers. |
+| Masked name (`customer_name_masked`) | ProGear, KpopHAVEN and ZPU after their store update 050 | Masked in the store's own database before it is sent: each word's first letter, then one star per remaining letter (1 to 9), at most five words. The loader quarantines and the database refuses anything else. ProGear's history customers have no name on file, so they show without one. |
 | Full name, phone, e-mail, home address, password | No | Never sent, never stored. |
 | City and province | Field exists in the contract | No store fills it yet (every live sale line is "Unknown"). |
 | Date registered | No | OmniSpace uses the date of the customer's first completed order instead. |
