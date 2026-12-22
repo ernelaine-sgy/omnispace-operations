@@ -20,7 +20,7 @@
 
 ## 3. Operational & Accessibility Checklist
 - **Charts & UI:** Apache ECharts (`components/EChartBox.js`) provides responsive resize handling, `role="img"` `aria-label` descriptions, synchronized tooltips, and exact-value fallback tables.
-- **Forecasting Boundaries:** `loader/forecast_job.py` evaluates baselines (`seasonal_naive_7`, `moving_avg_14`) with rolling-origin backtesting (`MAE`, `WAPE`, `bias`, 80% coverage) and requires explicit human approval (`api.review_reorder_recommendation`) before any reorder action.
+- **Forecasting:** removed in December 2026 (migration 63). There is no forecast job, forecast table or reorder recommendation any more.
 
 ## 4. Phase 1–7 Migration Inventory (Live on `icoygxjegprsfnilrolq`)
 - Migrations `01`–`29`, `31`–`33`: Foundation, Auth/MFA, Sync Foundation, Warehouse (`core`), Reporting (`reporting` + `api.olap`), Sync Runner, ZPU Approval.
@@ -28,4 +28,5 @@
 - Migration `43`: Phase 2 (Store Accounts RLS, Account Monitoring, Collaboration & Data Requests, Data Quality Issues, Risk & Compliance).
 - Migration `44`: Phase 4 (Saved OLAP Queries, Returns OLAP view).
 - Migration `45`: Phase 5 (Forecasting Runs, Prediction Intervals, Reorder Recommendations).
+- Migration `63`: Forecasting & Risks removed (forecast runs and points, reorder recommendations, risk register, their views and functions).
 - Migration `46`: Phase 6 (Masked Quarantine View, Idempotent CSV Import).

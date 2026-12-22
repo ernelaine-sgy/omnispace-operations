@@ -49,6 +49,10 @@ jobs:
         run: bash scripts/test_rollback.sh m61
       - name: Migration 62 rollback restores the exact earlier database
         run: bash scripts/test_rollback.sh m62
+      - name: Migration 63 rollback restores the exact earlier database
+        run: bash scripts/test_rollback.sh m63
+      - name: Migration 63 removal keeps live-only changes for its rollback
+        run: bash scripts/test_m63_removal.sh
       - name: Migration 64 rollback restores the exact earlier database
         run: bash scripts/test_rollback.sh m64
       - name: Warehouse bridge copies the loader's records into the central warehouse

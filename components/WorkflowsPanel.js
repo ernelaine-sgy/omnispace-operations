@@ -67,7 +67,7 @@ export default function WorkflowsPanel() {
     <section className="card">
       <CardHead
         title="Automation Workflows"
-        subtitle={state.repo ? `GitHub Actions · ${state.repo}` : "Run sync and forecast jobs directly from Super Admin"}
+        subtitle={state.repo ? `GitHub Actions · ${state.repo}` : "Run sync jobs directly from Super Admin"}
         action={
           <button type="button" className="btn btn-secondary" onClick={load} disabled={state.status === "loading"}>
             <RefreshCw size={15} aria-hidden="true" /> Refresh

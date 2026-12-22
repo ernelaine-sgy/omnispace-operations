@@ -144,7 +144,7 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
         and (x not in ('api.action_close','api.action_create','api.action_update','api.admin_evaluate_insights',
                        'api.admin_set_insight_rule','api.insight_acknowledge','api.insight_dismiss','api.notifications_mark_read')
              or to_regclass('decision.insight') is not null)
-        and (x not in ('api.admin_create_dq_issue','api.admin_create_risk_item','api.admin_list_account_monitoring',
+        and (x not in ('api.admin_create_dq_issue','api.admin_list_account_monitoring',
                        'api.admin_update_dq_issue','api.create_collab_thread','api.create_data_request',
                        'api.post_collab_message','api.update_data_request_status','app.can_access_org','app.user_org_key')
              or to_regprocedure('app.user_org_key()') is not null)
@@ -152,6 +152,9 @@ select pg_temp.ok((select array_agg(n.nspname||'.'||p.proname order by (n.nspnam
         and (x <> 'api.review_reorder_recommendation' or to_regprocedure('api.review_reorder_recommendation(bigint,text,text)') is not null)
         and (x <> 'api.generate_baseline_forecast' or to_regprocedure('api.generate_baseline_forecast(text,integer)') is not null)
         and (x <> 'api.admin_update_risk_item' or to_regprocedure('api.admin_update_risk_item(bigint,text,text)') is not null)
+        -- Migration 63 removes Forecasting & Risks: its functions are approved only where they still exist.
+        and (x <> 'api.admin_create_risk_item' or (to_regprocedure('app.user_org_key()') is not null
+             and to_regprocedure('api.admin_create_risk_item(text,text,text,smallint,smallint,text)') is not null))
         and (x <> 'api.rename_olap_query' or to_regprocedure('api.rename_olap_query(bigint,text)') is not null)
         and (x not in ('api.admin_set_financial_policy','api.admin_set_kpi_target','api.admin_set_kpi_threshold',
                        'api.financial_kpis_v1','reporting.kpi_status') or to_regclass('reporting.financial_policy') is not null)

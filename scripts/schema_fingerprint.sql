@@ -3,7 +3,7 @@
 -- Read-only. Audit rows are excluded on purpose (append-only: a rollback adds an event, it never removes one).
 \pset format unaligned
 \pset tuples_only on
-with s(n) as (values ('app'),('org'),('integration'),('core'),('reporting'),('audit'),('api'))
+with s(n) as (values ('app'),('org'),('integration'),('core'),('reporting'),('audit'),('api'),('governance'))
 select 'functions|'   || md5(coalesce(string_agg(p.oid::regprocedure::text || pg_get_functiondef(p.oid) || coalesce(p.proacl::text,''), '' order by p.oid::regprocedure::text), ''))
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace join s on s.n = n.nspname
 union all
