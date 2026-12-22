@@ -1,4 +1,6 @@
-# KpopHAVEN PH store: patch 040 (stock received for the Suppliers tab)
+# KpopHAVEN PH store patches
+
+## Patch 040 (stock received for the Suppliers tab)
 
 KpopHAVEN's store link sends an empty Contract v1.4 `v14_purchase_receipts` entity, so OmniSpace has no supplier
 deliveries for KpopHAVEN. The store keeps no purchase orders, but it records every stock-in as an inventory movement
@@ -17,5 +19,28 @@ Test locally: `createdb kpop040 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop04
 Until the patch runs, OmniSpace's Suppliers tab shows the stock KpopHAVEN added (from its inventory movements,
 which it already sends) and says that supplier deliveries are not recorded.
 
-Not covered here: returns (the store's refunds are money-only, with no products or quantities) and product costs
-(the store has no cost field). OmniSpace shows those as not sent.
+Not covered by 040: returns (see patch 041) and product costs (the store has no cost field; OmniSpace shows cost as
+not sent).
+
+## Patch 041 (refunds sent as returns)
+
+KpopHAVEN's link sent an empty `returns` entity, while the store holds completed refunds. Every refund so far pays
+back the whole total of a completed order and is recorded as a customer return, so patch 041 sends each one as a
+return of every line of that order, at the line's merchandise value after its discount share. The shipping fee the
+refund also paid back is left out, since OmniSpace counts shipping as other operating revenue. A partial refund or a
+refund on an unfinished order is not sent; it shows in `omnispace_api.v_withheld` with the reason. Restocked is left
+empty because the store records no stock coming back.
+
+Applied to the live store on 22 Dec 2026 (07:42 Manila) at the owner's request: 75 refunds, 153 return lines,
+236 units, PHP 274,300.00 of merchandise (plus PHP 1,980.00 shipping not counted), nothing withheld.
+
+1. Run `041_kpop_returns_from_refunds.sql` in the store's SQL editor (one transaction).
+2. The next OmniSpace warehouse sync copies the returns. Then turn on "sends returns" for KpopHAVEN in OmniSpace
+   (Financial governance, or `api.admin_set_financial_policy('KPOP', '{"sends_returns": true}')`) so net sales are
+   shown after returns.
+3. Undo: turn "sends returns" off in OmniSpace, then run `041_kpop_returns_from_refunds_rollback.sql`.
+
+Test locally: `createdb kpop041 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop041 -f test_041.sql` (12 checks).
+
+A refund row deleted outright is not taken back automatically (the contract needs the order and product on a
+deletion); set its state instead, or remove it in OmniSpace.

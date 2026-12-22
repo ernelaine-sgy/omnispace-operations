@@ -22,3 +22,11 @@ on 22 Dec 2026. Migrations 58 to 61 were applied live on 22 Dec 2026 (versions 2
 
 The next step (system review G-07) is to decide each row above, add the missing files, and add a CI check that
 compares the live migration list with this folder.
+
+## Data and store changes made outside migrations (22 Dec 2026, at the owner's request)
+
+| Where | Change | Record |
+|---|---|---|
+| KpopHAVEN store database | Patch 041: refunds sent as returns (75 refunds, 153 lines, PHP 274,300) | `source_side/kpop/041_kpop_returns_from_refunds.sql`, with rollback and test |
+| Central `reporting.financial_policy` | KPOP `sends_returns` turned on, note updated | Audit event `kpi.financial_policy_set` |
+| Central `reporting.kpi_target` | 48 `net_sales` targets, Dec 2026 to Nov 2027, for KPOP, PSG, ZPU and ALL (same month's average over the prior two years, plus 5%) | 48 audit events `kpi.target_set` |
