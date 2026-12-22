@@ -33,3 +33,4 @@ compares the live migration list with this folder.
 | KpopHAVEN store database | Patch 042: sales, returns and control totals sent without VAT, VAT separately; meta `tax_basis` inclusive, `tax_rate` 0.12 | `source_side/kpop/042_kpop_sales_without_vat.sql`, with rollback and test |
 | Central `reporting.financial_policy` | KPOP `prices_include_vat` turned on | Audit event `kpi.financial_policy_set` |
 | Central `reporting.kpi_target` | KPOP `net_sales` targets divided by 1.12 (rounded to PHP 1,000); ALL recomputed | 24 audit events `kpi.target_set` |
+| Central database | Migration 64 applied (target screens read `reporting.kpi_target`, faster stock movement policies, one entry per payment method name) | Audit event `migration.screen_check_fixes`; numbered 64 because 63 is taken by the forecasting removal |
