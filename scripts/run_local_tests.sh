@@ -26,4 +26,5 @@ $P -d $DB -f supabase/tests/m59_freshness.sql
 $P -d $DB -f supabase/tests/m60_top_customers.sql
 $P -d $DB -f supabase/tests/m62_masked_names.sql
 $P -d $DB -f supabase/tests/m63_forecasting_removed.sql
-echo "ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35, 40 TO 42, 57 TO 63 CHECKS PASSED"
+$P -d $DB -f supabase/tests/m64_screen_fixes.sql
+echo "ALL MILESTONE 1 TO 6 AND MIGRATIONS 31 TO 35, 40 TO 42, 57 TO 64 CHECKS PASSED"
