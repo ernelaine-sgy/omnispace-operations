@@ -464,7 +464,6 @@ export default function BiAnalyticsScreen() {
               to={shown.to}
               orgFilter={orgFilter}
               organizations={d.organizations}
-              liveTick={liveTick}
             />
           ) : null}
 

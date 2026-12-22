@@ -1,6 +1,6 @@
 "use client";
 
-// Top 5 customers of the last 30 days for the System Dashboard (Super Admins). Reads api.top_customers_v1, which
+// Top 10 customers of the last 30 days for the System Dashboard (Super Admins). Reads api.top_customers_v1, which
 // returns pseudonyms only (migration 60) and records each Super Admin read in the activity log, so this card reads
 // once when the page opens rather than on every live refresh. The full view is BI Analytics, Customers tab.
 
@@ -23,11 +23,11 @@ export default function TopCustomersCard({ source }) {
     let cancelled = false;
     (async () => {
       if (source === "demo") {
-        setState({ status: "ready", data: demoTopCustomers({ role: "super_admin", from: range.from, to: range.to, limit: 5 }), error: null });
+        setState({ status: "ready", data: demoTopCustomers({ role: "super_admin", from: range.from, to: range.to, limit: 10 }), error: null });
         return;
       }
       try {
-        const data = await apiRpc("top_customers_v1", { p_from: range.from, p_to: range.to, p_org_codes: null, p_limit: 5 });
+        const data = await apiRpc("top_customers_v1", { p_from: range.from, p_to: range.to, p_org_codes: null, p_limit: 10 });
         if (!cancelled) setState({ status: "ready", data, error: null });
       } catch (err) {
         if (!cancelled) setState({ status: "error", data: null, error: explainApiError(err, "Top customers") });

@@ -1,10 +1,11 @@
 # Top Customers and customer privacy
 
-BI Analytics → **Customers** shows the highest-spending customers for the period and organization picked at the top
-of the page, with the customer base around them. The database decides what each role receives
+BI Analytics → **Customers** shows the top 10 customers for the period across all organizations and the top 10 of each
+organization, each row with every detail the viewer's role may see, and the customer base around them. The privacy
+rules are enforced in the database and are not repeated on screen. The database decides what each role receives
 (`api.top_customers_v1`, migration 60); the screen only lays it out.
 
-Super Admins also see a **Top customers, last 30 days** card (top 5, pseudonyms only) on the System Dashboard, with a
+Super Admins also see a **Top customers, last 30 days** card (top 10, pseudonyms only) on the System Dashboard, with a
 link to the full tab. It reads once when the page opens, because each Super Admin read is written to the activity log.
 
 ## What OmniSpace knows about customers
