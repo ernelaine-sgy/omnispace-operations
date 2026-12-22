@@ -15,3 +15,9 @@ example `E******** S*`. The real name, e-mail, phone and address never leave the
 Test locally: `createdb zpu050 && cd tests && psql -v ON_ERROR_STOP=1 -d zpu050 -f test_050.sql` (10 checks).
 Checked read-only against the live store on 22 Dec 2026: all 5,003 lines keep every other field, 84 customers get a
 masked name, none malformed.
+
+## Patch 051 (city and province)
+
+Sends each sale line's city and province, never the street (see the header of `051_zpu_customer_city_province.sql` for where they come from).
+Run `051_zpu_customer_city_province.sql` in the store's SQL editor after 050, then OmniSpace re-reads the store's order lines once.
+Undo: `051_zpu_customer_city_province_rollback.sql`. Test locally: `createdb t051 && cd tests && psql -v ON_ERROR_STOP=1 -d t051 -f test_051.sql`.

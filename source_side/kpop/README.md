@@ -81,3 +81,9 @@ leave the store. Orders without a customer send neither. Needs OmniSpace databas
 
 Test locally: `createdb kpop050 && cd tests && psql -v ON_ERROR_STOP=1 -d kpop050 -f test_050.sql` (17 checks).
 A changed customer name reaches OmniSpace on that customer's next order or the next replay.
+
+## Patch 051 (city and province)
+
+Sends each sale line's city and province, never the street (see the header of `051_kpop_customer_city_province.sql` for where they come from).
+Run `051_kpop_customer_city_province.sql` in the store's SQL editor after 050, then OmniSpace re-reads the store's order lines once.
+Undo: `051_kpop_customer_city_province_rollback.sql`. Test locally: `createdb t051 && cd tests && psql -v ON_ERROR_STOP=1 -d t051 -f test_051.sql`.
