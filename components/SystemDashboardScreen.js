@@ -10,6 +10,7 @@ import { Building2, CircleAlert, Database, ShieldCheck, Timer } from "lucide-rea
 import { DataSourceBar, DemoBanner, MissingSourceNotice } from "./DataSourceBar";
 import { Badge, CardHead, Kpi, PageTitle, PeriodStrip } from "./ui";
 import { RunOutcomesChart } from "./ExecCharts";
+import TopCustomersCard from "./TopCustomersCard";
 import { addDays, apiCount, apiSelect, explainApiError, manilaToday } from "../lib/platform";
 import { createDemoStore } from "../lib/platformDemo";
 import { agoLabel } from "../lib/executive.js";
@@ -113,7 +114,7 @@ export default function SystemDashboardScreen() {
     <>
       <PageTitle
         title="System Dashboard"
-        subtitle="Whether every organization's data is arriving on time and clean. This page reads sync records only, never sales."
+        subtitle="Whether every organization's data is arriving on time and clean, and who the top customers are under their pseudonyms."
         actions={
           <Link className="btn btn-primary" href="/data-integration">
             <Database size={16} aria-hidden="true" /> Data Integration
@@ -189,6 +190,9 @@ export default function SystemDashboardScreen() {
               </section>
             </div>
           </div>
+
+          {/* Top customers (user request, 22 Dec 2026): pseudonyms only; the full view is BI Analytics, Customers tab. */}
+          <TopCustomersCard source={source} />
 
           <section className="card">
             <CardHead

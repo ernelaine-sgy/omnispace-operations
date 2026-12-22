@@ -34,6 +34,11 @@ export default function BiAnalyticsScreen() {
   const today = useMemo(() => manilaToday(), []);
   const [source, setSource] = useState("warehouse");
   const [tab, setTab] = useState("Sales");
+  // A link can open a tab directly (e.g. /bi-analytics?tab=Customers from the System Dashboard's Top customers card).
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted && ["Sales", "Finance", "Products", "Customers", "Inventory"].includes(wanted)) setTab(wanted);
+  }, []);
   // Same periods and default as the Executive Dashboard and Organizations (lib/periods.js).
   const { rangeKey, setRangeKey, pick, setPick, bounds } = usePeriod(today, "30d");
   const [orgFilter, setOrgFilter] = useState("ALL");
@@ -459,7 +464,6 @@ export default function BiAnalyticsScreen() {
               to={shown.to}
               orgFilter={orgFilter}
               organizations={d.organizations}
-              liveTick={liveTick}
             />
           ) : null}
 
