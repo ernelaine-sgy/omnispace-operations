@@ -118,7 +118,12 @@ select pg_temp.chk((select count(*) = 6 from pg_constraint where contype in ('u'
                                      'fact_inventory_snapshot_pkey','fact_targets_pkey')),
                    'every fact grain key from 22.4 is enforced by a unique constraint');
 select pg_temp.chk((select count(*) = 0 from information_schema.columns where table_schema = 'core' and table_name = 'dim_customer'
-                     and column_name ~ '(name|email|phone|address)'), 'customer dimension has no personal-data columns');
+                     and column_name ~ '(name|email|phone|address)' and column_name <> 'display_name_masked')
+               -- migration 62's store-masked name (E******** S*) is the one allowed name column, and only with its form check
+               and (not exists (select 1 from information_schema.columns where table_schema = 'core' and table_name = 'dim_customer'
+                                 and column_name = 'display_name_masked')
+                    or exists (select 1 from pg_constraint where conname = 'dim_customer_display_name_masked_form')),
+                   'customer dimension has no personal-data columns (only a store-masked name, form-checked)');
 
 -- ============ 2. Products, categories, placeholders ============
 insert into core.dim_category (org_key, department_key, category_name)

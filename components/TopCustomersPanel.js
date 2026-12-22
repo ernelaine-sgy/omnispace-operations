@@ -2,8 +2,9 @@
 
 // The Customers tab of BI Analytics: the top 10 customers for the period, across all organizations and for each
 // organization, with every detail the caller's role may see. api.top_customers_v1 shapes the answer by role in the
-// database (migrations 60 and 61), so this screen cannot show more than the privacy rules allow: Executives get ranked,
-// anonymized rows; Super Admins get pseudonymized account details. The rules themselves live in the database, not here.
+// database (migrations 60 to 62), so this screen cannot show more than the privacy rules allow: Executives get ranked
+// rows with masked names (E******** S*); Super Admins get pseudonymized account details and the masked name. The rules
+// themselves live in the database, not here.
 
 import { useEffect, useMemo, useState } from "react";
 import { Repeat, ShieldCheck, Trophy, Users } from "lucide-react";
@@ -20,6 +21,7 @@ function CustomerTable({ result, label, showOrg = true }) {
   const admin = result?.role === "super_admin";
   const money = (v) => (v == null ? "N/A" : displayMoney(v));
   if (!rows.length) return <p className="muted small">No identified customers to list for this period.</p>;
+  const unnamed = rows.some((r) => !r.name);
   return (
     <div className="table-wrap" tabIndex={0} role="region" aria-label={label}>
       <table>
@@ -27,6 +29,7 @@ function CustomerTable({ result, label, showOrg = true }) {
           <tr>
             <th scope="col">#</th>
             <th scope="col">{admin ? "Customer ID" : "Customer"}</th>
+            {admin ? <th scope="col">Name</th> : null}
             {showOrg ? <th scope="col">Organization</th> : null}
             <th scope="col" className="r">Spending</th>
             <th scope="col" className="r">Orders</th>
@@ -40,7 +43,6 @@ function CustomerTable({ result, label, showOrg = true }) {
                 <th scope="col">Last order</th>
                 <th scope="col" className="r">Lifetime orders</th>
                 <th scope="col" className="r">Lifetime spending</th>
-                <th scope="col">Name and contact</th>
               </>
             ) : null}
           </tr>
@@ -50,6 +52,7 @@ function CustomerTable({ result, label, showOrg = true }) {
             <tr key={r.key}>
               <td>{r.rank}</td>
               <th scope="row">{r.label}</th>
+              {admin ? <td>{r.name || <span className="muted">Not sent</span>}</td> : null}
               {showOrg ? <td>{r.orgName}</td> : null}
               <td className="r">{money(r.net)}</td>
               <td className="r">{countFmt(r.orders)}</td>
@@ -65,13 +68,13 @@ function CustomerTable({ result, label, showOrg = true }) {
                   <td>{r.lastOrder || "Unknown"}</td>
                   <td className="r">{countFmt(r.lifetimeOrders)}</td>
                   <td className="r">{money(r.lifetimeNet)}</td>
-                  <td className="muted">Restricted</td>
                 </>
               ) : null}
             </tr>
           ))}
         </tbody>
       </table>
+      {unnamed && !admin ? <p className="muted small mt-3">"Customer" and a rank means the store sent no name for that customer.</p> : null}
     </div>
   );
 }

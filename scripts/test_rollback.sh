@@ -12,6 +12,7 @@
 #   m59: A = clean install of migrations 1-58; B = 1-59 with warehouse rows, then rollback_m59_data_freshness_and_sync_alerts.sql
 #   m60: A = clean install of migrations 1-59; B = 1-60 with warehouse rows, then rollback_m60_top_customers_privacy.sql
 #   m61: A = clean install of migrations 1-60; B = 1-61 with warehouse rows, then rollback_m61_top_customers_speed.sql
+#   m62: A = clean install of migrations 1-61; B = 1-62 with warehouse rows, then rollback_m62_masked_customer_names.sql
 #   both: A must equal B in every fingerprint category; then re-applying the milestone must pass its tests again.
 # Local disposable databases only (PGHOST/PGPORT/PGUSER). Exit 0 only if everything holds.
 set -uo pipefail
@@ -36,7 +37,8 @@ case "${1:-}" in
   m59) BEFORE=20261222000058; AFTER=20261222000059; RB=supabase/rollback/rollback_m59_data_freshness_and_sync_alerts.sql; T=supabase/tests/m59_freshness.sql; TAG=M59; ACT=migration.rollback_m59_data_freshness_and_sync_alerts ;;
   m60) BEFORE=20261222000059; AFTER=20261222000060; RB=supabase/rollback/rollback_m60_top_customers_privacy.sql; T=supabase/tests/m60_top_customers.sql; TAG=M60; ACT=migration.rollback_m60_top_customers_privacy ;;
   m61) BEFORE=20261222000060; AFTER=20261222000061; RB=supabase/rollback/rollback_m61_top_customers_speed.sql; T=supabase/tests/m60_top_customers.sql; TAG=M60; NTAG=M61; ACT=migration.rollback_m61_top_customers_speed ;;
-  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40|m57|m58|m59|m60|m61"; exit 2 ;;
+  m62) BEFORE=20261222000061; AFTER=20261222000062; RB=supabase/rollback/rollback_m62_masked_customer_names.sql; T=supabase/tests/m62_masked_names.sql; TAG=M62; ACT=migration.rollback_m62_masked_customer_names ;;
+  *) echo "usage: $0 m4|m5|m6|m31|m32|m33|m35|m40|m57|m58|m59|m60|m61|m62"; exit 2 ;;
 esac
 pg_isready -q || { echo "FAIL  local Postgres is not reachable; nothing was tested"; exit 2; }
 fail=0

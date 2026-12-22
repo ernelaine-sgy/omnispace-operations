@@ -45,7 +45,7 @@ export default function TopCustomersCard({ source }) {
     <section className="card">
       <CardHead
         title="Top customers, last 30 days"
-        subtitle="Highest net sales after returns, by pseudonymized customer ID"
+        subtitle="Highest net sales after returns, by pseudonymized customer ID and masked name"
         action={
           <Link className="btn btn-ghost" href="/bi-analytics?tab=Customers">
             Open Customers
@@ -62,6 +62,7 @@ export default function TopCustomersCard({ source }) {
                 <tr>
                   <th scope="col">#</th>
                   <th scope="col">Customer ID</th>
+                  <th scope="col">Name</th>
                   <th scope="col">Organization</th>
                   <th scope="col" className="r">Spending</th>
                   <th scope="col" className="r">Orders</th>
@@ -73,6 +74,7 @@ export default function TopCustomersCard({ source }) {
                   <tr key={r.key}>
                     <td>{r.rank}</td>
                     <th scope="row">{r.label}</th>
+                    <td>{r.name || <span className="muted">Not sent</span>}</td>
                     <td>{r.orgName}</td>
                     <td className="r">{displayMoney(r.net)}</td>
                     <td className="r">{countFmt(r.orders)}</td>
