@@ -29,10 +29,10 @@ OmniSpace Operations runs as a **4-project Supabase architecture**:
 | `org` | Organization registry, `org_connection` (Vault secret IDs), `source_system`, `org_capability`, `connection_check` |
 | `integration` | `sync_batch`, `sync_checkpoint`, `sync_watermark`, `sync_log`, `raw_record` (30d retention), `quarantine_record`, `reconciliation` |
 | `core` | Star/galaxy warehouse: `dim_date`, `dim_organization`, `dim_channel`, `dim_order_status`, `dim_customer`, `dim_product` snowflake, `fact_sales_line`, `fact_returns`, `fact_inventory_snapshot`, `fact_expenses`, `fact_targets`, `fact_adjustment` |
-| `reporting` | Incremental daily marts (`daily_org_channel`, `daily_product_sales`, `daily_returns`, `daily_expenses`), `v_daily_kpis`, `v_olap_sales`, `saved_olap_query`, `forecast_run`, `forecast_point`, `reorder_recommendation` |
+| `reporting` | Incremental daily marts (`daily_org_channel`, `daily_product_sales`, `daily_returns`, `daily_expenses`), `v_daily_kpis`, `v_olap_sales`, `saved_olap_query` (the forecast tables were removed by migration 63) |
 | `decision` | Rules (`insight_rule`), detected exceptions (`insight`), `action`, and append-only `action_event` |
 | `collab` | Parent–store `thread`, `message`, `shared_document`, and `data_request` (RLS-scoped by `org_key`) |
-| `governance` | `dq_issue`, `risk_item`, and `control_check` (compliance score) |
+| `governance` | `dq_issue` and `control_check` (compliance score); `risk_item` was removed by migration 63 |
 | `audit` | Immutable, append-only `audit_log` |
 
 ## 4. Reliability, Quality & Security Controls

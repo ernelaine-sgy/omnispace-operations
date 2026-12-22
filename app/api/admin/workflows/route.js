@@ -5,7 +5,6 @@ export const dynamic = "force-dynamic";
 const ALLOWED_WORKFLOWS = [
   { id: "warehouse-sync.yml", name: "Warehouse Sync", description: "Pull latest data from PSG, ZPU, and KPOP into the warehouse." },
   { id: "central-sync.yml", name: "Central Sync", description: "Copy warehouse tables into the central reporting database." },
-  { id: "forecast-job.yml", name: "Forecast Job", description: "Generate 14-day demand projections and reorder recommendations." },
 ];
 
 async function verifySuperAdmin(req) {

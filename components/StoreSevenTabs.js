@@ -23,7 +23,6 @@ export const STORE_TABS = [
   // customer each), so it is named for what it shows (system review M-03). The key stays for old links.
   { key: "customers", label: "Channels & payments" },
   { key: "suppliers", label: "Suppliers" },
-  { key: "forecasts", label: "Forecasts & Risks" },
 ];
 
 // A view whose data the organization does not send yet. Super Admins see which fields are missing and why;
@@ -101,10 +100,6 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
   // all-time summaries (migration 54) that say whether the organization sends them at all. daily: false = the daily
   // views are not in the database yet, so the all-time summaries are shown and labelled as such.
   const [stockState, setStockState] = useState({ status: "idle", daily: false, receiptDays: [], moveDays: [], receiptsAll: [], movesAll: [] });
-  const [riskState, setRiskState] = useState({ status: "idle", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
-  const [reviewBusy, setReviewBusy] = useState(false);
-  const [forecastBusy, setForecastBusy] = useState(false);
-  const [forecastReload, setForecastReload] = useState(0);
   const cfg = STORE_CONFIG[orgCode] || STORE_CONFIG.PSG;
   const money = (v) => displayMoney(v, "PHP");
   const periodText = bounds.from === bounds.to ? shortDayText(bounds.from) : `${shortDayText(bounds.from)} – ${shortDayText(bounds.to)}`;
@@ -155,45 +150,6 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
         if (!cancelled) {
           setV14State((prev) => ({ ...prev, variants: rows || [], fallbackCatalog: fallbackCatalog || [] }));
         }
-      }
-      if (activeTab === "forecasts") {
-        if (source === "demo") {
-          setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
-          return;
-        }
-        setRiskState((s) => ({ ...s, status: "loading" }));
-        try {
-          const [insights, dqIssues, risks, fRuns, reorders] = await Promise.all([
-            apiSelect("v_insights", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "last_detected_at", ascending: false, limit: 30 }).catch(() => []),
-            apiSelect("v_dq_issues", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 30 }).catch(() => []),
-            apiSelect("v_risk_register", { order: "score", ascending: false, limit: 30 }).catch(() => []),
-            apiSelect("v_forecast_runs", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 1 }).catch(() => []),
-            apiSelect("v_reorder_recommendations", { filters: [{ op: "eq", col: "org_code", val: orgCode }], order: "created_at", ascending: false, limit: 30 }).catch(() => []),
-          ]);
-          const latestRun = fRuns?.[0] || null;
-          const fPoints = latestRun
-            ? await apiSelect("v_forecast_points", {
-                filters: [{ op: "eq", col: "run_id", val: latestRun.run_id }],
-                order: "forecast_date",
-                ascending: true,
-                limit: 120,
-              }).catch(() => [])
-            : [];
-          if (!cancelled) {
-            setRiskState({
-              status: "ready",
-              insights: insights || [],
-              dqIssues: dqIssues || [],
-              risks: (risks || []).filter((r) => !r.org_code || r.org_code === orgCode),
-              forecastRun: latestRun,
-              forecastPoints: fPoints || [],
-              reorders: reorders || [],
-            });
-          }
-        } catch {
-          if (!cancelled) setRiskState({ status: "ready", insights: [], dqIssues: [], risks: [], forecastRun: null, forecastPoints: [], reorders: [] });
-        }
-        return;
       }
 
       if (activeTab === "inventory") return;
@@ -250,7 +206,7 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     return () => {
       cancelled = true;
     };
-  }, [activeTab, orgCode, source, bounds.from, bounds.to, today, forecastReload]);
+  }, [activeTab, orgCode, source, bounds.from, bounds.to, today]);
 
   if (activeTab === "sales") {
     const rows = (olapState.data || []).slice().sort((a, b) => Number(b.net_sales || 0) - Number(a.net_sales || 0));
@@ -575,144 +531,8 @@ export default function StoreSevenTabs({ activeTab, orgCode, orgName, source, bo
     );
   }
 
-  // forecasts tab
-  async function handleGenerateForecast() {
-    setForecastBusy(true);
-    try {
-      await apiRpc("generate_baseline_forecast", { p_org_code: orgCode, p_horizon_days: 14 });
-      setForecastReload((n) => n + 1);
-    } catch {
-      // ignore
-    } finally {
-      setForecastBusy(false);
-    }
-  }
-
-  async function reviewReorder(recId, nextStatus) {
-    setReviewBusy(true);
-    try {
-      await apiRpc("review_reorder_recommendation", { p_rec_id: recId, p_status: nextStatus });
-      setRiskState((s) => ({
-        ...s,
-        reorders: s.reorders.map((r) => (r.rec_id === recId ? { ...r, status: nextStatus } : r)),
-      }));
-    } catch {
-      // ignore
-    } finally {
-      setReviewBusy(false);
-    }
-  }
-
-  const fRun = riskState.forecastRun;
-  const fPts = riskState.forecastPoints || [];
-  const forecastOption = fPts.length
-    ? {
-        tooltip: { trigger: "axis" },
-        legend: { top: 0 },
-        grid: { left: 56, right: 16, top: 36, bottom: 28 },
-        xAxis: { type: "category", data: fPts.map((p) => p.forecast_date) },
-        yAxis: { type: "value" },
-        series: [
-          { name: "Actual", type: "line", data: fPts.map((p) => (p.is_future ? null : p.actual_value)), smooth: 0.2 },
-          { name: "Forecast", type: "line", lineStyle: { type: "dashed" }, data: fPts.map((p) => p.predicted_value), smooth: 0.2 },
-          { name: "Upper 80%", type: "line", lineStyle: { opacity: 0.35, width: 1 }, showSymbol: false, data: fPts.map((p) => p.upper_bound) },
-          { name: "Lower 80%", type: "line", lineStyle: { opacity: 0.35, width: 1 }, showSymbol: false, data: fPts.map((p) => p.lower_bound) },
-        ],
-      }
-    : null;
-
-  return (
-    <div className="grid-2" style={{ alignItems: "start" }}>
-      <section className="card">
-        <CardHead
-          title={`Active Risks & Alerts (${orgName})`}
-          subtitle={isAdmin ? "Live Decision Support rules & Phase 2 Data Quality issues" : "Active business alerts for this organization"}
-        />
-        {riskState.status === "loading" ? <p className="muted">Loading risks and alerts…</p> : null}
-        {riskState.status === "ready" ? (
-          <>
-            <h3 className="small">{isAdmin ? `Decision Insights (${riskState.insights.length})` : `Business Alerts (${riskState.insights.length})`}</h3>
-            <ul className="muted small" style={{ paddingLeft: "18px" }}>
-              {riskState.insights.slice(0, 8).map((ins) => (
-                <li key={ins.insight_id}>
-                  <strong>[{ins.severity}]</strong> {ins.title} — {ins.summary}
-                </li>
-              ))}
-              {!riskState.insights.length ? <li>No active alerts for {orgCode}.</li> : null}
-            </ul>
-
-            {isAdmin ? (
-              <>
-                <h3 className="small mt-3">Data Quality Issues ({riskState.dqIssues.length})</h3>
-                <ul className="muted small" style={{ paddingLeft: "18px" }}>
-                  {riskState.dqIssues.slice(0, 8).map((dq) => (
-                    <li key={dq.issue_id}>
-                      <strong>[{dq.severity}]</strong> {dq.title} ({dq.status})
-                    </li>
-                  ))}
-                  {!riskState.dqIssues.length ? <li>No open DQ issues logged for {orgCode}.</li> : null}
-                </ul>
-              </>
-            ) : null}
-          </>
-        ) : null}
-      </section>
-
-      <section className="card" style={{ borderLeft: "4px solid var(--indigo, #4f46e5)" }}>
-        <CardHead
-          title="Demand & Sales Forecast"
-          subtitle={
-            fRun
-              ? isAdmin
-                ? `Model: ${fRun.model_name} · MAE ${money(fRun.mae)} · WAPE ${fRun.wape_pct}% · 80% coverage ${fRun.interval_coverage_pct}%`
-                : "14-day sales outlook · 80% prediction interval"
-              : "14-day sales outlook & human-approved reorder recommendations"
-          }
-          action={
-            source !== "demo" ? (
-              <button type="button" className="btn btn-primary" disabled={forecastBusy} onClick={handleGenerateForecast}>
-                {forecastBusy ? "Generating…" : fRun ? "Refresh Forecast" : "Generate Forecast"}
-              </button>
-            ) : null
-          }
-        />
-        {forecastOption ? (
-          <EChartBox option={forecastOption} height={260} ariaLabel={`${orgName} sales forecast chart`} />
-        ) : (
-          <p className="muted small">
-            No forecast run recorded for {orgCode} yet. Click Generate Forecast to create a 14-day sales outlook and 80% prediction interval.
-          </p>
-        )}
-
-        <h3 className="small mt-3">Reorder Recommendations (Human Approval Required)</h3>
-        <div className="scroll">
-          <table>
-            <thead><tr><th>Product</th><th className="r">On hand</th><th className="r">14d Demand</th><th className="r">Rec. Qty</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              {(riskState.reorders || []).map((r) => (
-                <tr key={r.rec_id}>
-                  <td>{r.product_name}</td>
-                  <td className="r">{countFmt(r.on_hand)}</td>
-                  <td className="r">{r.forecast_demand_14d}</td>
-                  <td className="r"><strong>{countFmt(r.recommended_qty)}</strong></td>
-                  <td><StatusBadge value={r.status === "approved" ? "ok" : r.status === "rejected" ? "error" : "warning"} label={r.status} /></td>
-                  <td>
-                    {r.status === "pending" ? (
-                      <div className="olap-row" style={{ gap: "4px" }}>
-                        <button type="button" className="btn btn-primary" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "approved")}>Approve</button>
-                        <button type="button" className="btn btn-secondary" disabled={reviewBusy} onClick={() => reviewReorder(r.rec_id, "rejected")}>Reject</button>
-                      </div>
-                    ) : "–"}
-                  </td>
-                </tr>
-              ))}
-              {!(riskState.reorders || []).length ? <tr><td colSpan={6} className="muted">No pending reorder recommendations.</td></tr> : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  );
+  // An unknown tab (none today) shows nothing.
+  return null;
 }
 
 
